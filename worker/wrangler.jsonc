@@ -29,10 +29,6 @@
 		{
 			"binding": "DATA",
 			"bucket_name": "domstad-live-data"
-		},
-		{
-			"bucket_name": "domstad-live-data",
-			"binding": "domstad_live_data"
 		}
 	],
 	"vars": {

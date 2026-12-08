@@ -12,11 +12,10 @@ with public transport moving through it in (near) real time. Inspired by
   route. Trips without realtime data (such as the U-OV trams) follow the timetable and are drawn paler.
 - **Click anything**: a vehicle shows line, destination, operator and delay, with an option to follow it.
   A building shows its construction year, height and roof type, with a link to the BAG viewer.
-- **Time and seasons**: the sun follows the real time of day (or pick an hour), windows light up at
-  night, and the palette changes with the season, snow included.
-- **Pixel look**: adjustable render resolution, from crisp to chunky.
+- **Time and seasons**: the sun follows the real time of day (or untick *live* and pick an hour),
+  windows light up at night, and the palette follows the current season (snow via `?season=snow`).
 
-Controls: drag to pan, right-drag to rotate, scroll to zoom, click for info, *⌂ Dom* to reset the view.
+Controls: drag to pan, right-drag to rotate, scroll to zoom, click for info, *Dom* to reset the view.
 
 <img src="docs/screenshot-day.png" width="49%" alt="Daytime view"> <img src="docs/screenshot-night.png" width="49%" alt="Night view with lit windows">
 
@@ -27,7 +26,7 @@ Controls: drag to pan, right-drag to rotate, scroll to zoom, click for info, *�
 | **City** | [3DBAG](https://3dbag.nl) buildings (LoD2.2 near, LoD1.2 far) and [PDOK BGT](https://www.pdok.nl) ground (roads, water, green, cycle paths), baked offline into 100 static 500 m tiles (`.glb`, meshopt-compressed). |
 | **Live positions** | A Cloudflare Worker cron fetches OVapi GTFS-realtime (buses) and the NS Virtual Train API (trains) once a minute, filters them to the scene and writes `vehicles.json` to R2. Visitors read that file and never call OVapi or NS directly. |
 | **Timetable** | A nightly GitHub Action bakes today's and tomorrow's timetable for the scene (`day-YYYYMMDD.json`) and uploads it to R2. Vehicles drive along their trip by the timetable, shifted by the delay their realtime position shows, so they move smoothly between fixes. |
-| **Client** | Svelte 5 + [Threlte](https://threlte.xyz) (three.js). Tiles stream in by distance. A palette shader handles season and time of day, [suncalc](https://github.com/mourner/suncalc) places the sun, and the pixel look comes from a low device-pixel ratio + `image-rendering: pixelated`. |
+| **Client** | Svelte 5 + [Threlte](https://threlte.xyz) (three.js). Tiles stream in by distance. A palette shader handles season and time of day, [suncalc](https://github.com/mourner/suncalc) places the sun, and the optional pixel look (`?pixel=`) comes from a low device-pixel ratio + `image-rendering: pixelated`. |
 
 ```text
 pipeline/   Python + Node bake: fetch_3dbag.py, fetch_bgt.py, build_tiles.py, compress.mjs,
@@ -94,7 +93,7 @@ it, buses still work.
 | --- | --- |
 | `?hour=21.5` | fixed time of day instead of the real time |
 | `?season=spring\|summer\|autumn\|winter\|snow` | fixed season |
-| `?pixel=1` … `6` | pixel size (`1` = off, default `3`) |
+| `?pixel=1` … `6` | pixel size (`1` = off, the default) |
 | `?cam=x,y,z,targetX,targetZ` | camera position, in scene metres with the Dom as origin |
 | `?debug=1\|albedo\|noshadow` | debug views; exposes `window.__u` |
 

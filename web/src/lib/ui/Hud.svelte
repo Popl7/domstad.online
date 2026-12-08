@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { stats, ui, currentSeason, type Season } from '../state.svelte';
+  import { stats, ui } from '../state.svelte';
   import { world } from '../world';
 
   let now = $state(Date.now());
@@ -29,7 +29,6 @@
     return m === 0 ? 'op tijd' : m > 0 ? `+${m} min` : `${m} min (vroeg)`;
   }
 
-  const seasons: (Season | 'auto')[] = ['auto', 'spring', 'summer', 'autumn', 'winter', 'snow'];
   const MODE_NL = { bus: 'Bus', tram: 'Tram', train: 'Trein' };
   const ROOF = { slanted: 'schuin', multiple_horizontal: 'plat, meerdere niveaus', single_horizontal: 'plat', horizontal: 'plat' } as Record<string, string>;
 </script>
@@ -53,26 +52,24 @@
 </header>
 
 <section class="panel controls">
-  <div class="clock">{clock}</div>
-  <label class="row">
-    <input type="checkbox" checked={ui.timeMode === 'live'}
-      onchange={(e) => (ui.timeMode = e.currentTarget.checked ? 'live' : 'manual')} />
-    echte tijd
-  </label>
+  <div class="row top">
+    <div class="clock">{clock}</div>
+    <label class="row">
+      <input type="checkbox" checked={ui.timeMode === 'live'}
+        onchange={(e) => (ui.timeMode = e.currentTarget.checked ? 'live' : 'manual')} />
+      live
+    </label>
+  </div>
   {#if ui.timeMode === 'manual'}
     <input type="range" min="0" max="23.75" step="0.25" bind:value={ui.hour} />
   {/if}
-  <label>
-    seizoen
-    <select bind:value={ui.season}>
-      {#each seasons as s}<option value={s}>{s === 'auto' ? `auto (${currentSeason()})` : s}</option>{/each}
-    </select>
-  </label>
-  <label>
-    pixels
-    <input type="range" min="1" max="6" step="1" bind:value={ui.pixel} />
-  </label>
-  <button onclick={() => world.resetView?.()}>⌂ Dom</button>
+  <button class="dom" onclick={() => world.resetView?.()}>
+    <!-- Dom tower outline: two square stages, octagonal lantern, spire, door -->
+    <svg viewBox="-0.5 0 11 24.5" aria-hidden="true">
+      <path d="M1 23V13H2V8H3.4V3.6L5 1l1.6 2.6V8H8V13H9V23Z M4 23v-4.5a1 1 0 0 1 2 0V23" />
+    </svg>
+    Dom
+  </button>
 </section>
 
 {#if ui.selection}

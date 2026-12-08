@@ -25,10 +25,11 @@ html, body, #app { margin: 0; height: 100%; overflow: hidden; background: #0b132
 .title h1 { margin: 0 0 6px; font-size: 18px; letter-spacing: 0.02em; }
 .live { font-size: 11px; color: #5bd98a; vertical-align: middle; margin-left: 4px; }
 .live.off { color: #e06a5a; }
-.controls { top: 12px; right: 12px; display: grid; gap: 6px; width: 190px; }
+.controls { top: 12px; right: 12px; display: grid; gap: 8px; width: 150px; }
+.controls .top { justify-content: space-between; }
 .controls label { display: grid; gap: 2px; color: var(--muted); }
 .controls label.row { display: flex; align-items: center; gap: 6px; color: var(--fg); }
-.clock { font-size: 22px; font-variant-numeric: tabular-nums; }
+.clock { font-size: 22px; line-height: 1.1; font-variant-numeric: tabular-nums; }
 .inspect { left: 12px; bottom: 36px; width: 250px; }
 .inspect h2 { margin: 0 0 6px; font-size: 15px; }
 .inspect dl { display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; margin: 0 0 6px; }
@@ -45,6 +46,9 @@ a { color: #9cc7ff; }
 select, button, input[type='range'] { font: inherit; }
 select, button { background: #2a3140; color: var(--fg); border: 1px solid #3a4354; border-radius: 6px; padding: 3px 6px; }
 button { cursor: pointer; }
+button.dom { display: inline-flex; align-items: center; justify-content: center; gap: 5px; }
+button.dom svg { width: 7px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.25px; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+button.dom svg path { vector-effect: non-scaling-stroke; }
 .attribution {
   position: fixed; bottom: 0; left: 0; right: 0;
   padding: 4px 10px; font-size: 11px; color: var(--muted);
@@ -52,7 +56,7 @@ button { cursor: pointer; }
   text-align: right;
 }
 @media (max-width: 640px) {
-  .controls { top: auto; bottom: 36px; right: 12px; width: 150px; }
+  .controls { top: auto; bottom: 36px; right: 12px; }
   .inspect { bottom: auto; top: 120px; }
   .attribution { text-align: left; }
 }

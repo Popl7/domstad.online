@@ -18,7 +18,7 @@ export const ui = $state({
   timeMode: 'live' as 'live' | 'manual',
   hour: 12,
   season: 'auto' as Season | 'auto',
-  pixel: 3, // render-pixel size in CSS px (1 = off)
+  pixel: 1, // render-pixel size in CSS px (1 = off: native resolution, max 2x)
   follow: false,
   selection: null as Selection | null,
 });
