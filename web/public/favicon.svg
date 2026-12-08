@@ -1,8 +1,1 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
-  <rect width="32" height="32" rx="6" fill="#1e222a"/>
-  <!-- Dom tower: base, upper stage, lantern, spire; lit left faces, shaded right faces -->
-  <path fill="#e07a50" d="M10 28V14h6v14z M12 14V9h4v5z M14 9V5.5h2V9z M14 5.5 16 2v3.5z"/>
-  <path fill="#a8472b" d="M16 28V14h6v14z M16 14V9h4v5z M16 9V5.5h2V9z M16 5.5V2l2 3.5z"/>
-  <path fill="#1e222a" opacity=".55" d="M12 17h2v4h-2z M18 17h2v4h-2z M13.5 10.5h1.5v2.5h-1.5z M17 10.5h1.5v2.5H17z"/>
-  <rect x="6" y="28" width="20" height="1.5" fill="#3d7fbf"/>
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="#b3442a"/><path fill="none" stroke="#fff6ea" stroke-width="3.6" stroke-linejoin="round" d="M23 55V34h1.5V22H27V12l5-7 5 7v10h2.5v12H41v21Z M29.5 55v-5a2.5 2.5 0 0 1 5 0v5"/></svg>
