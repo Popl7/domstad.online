@@ -56,3 +56,4 @@ button { cursor: pointer; }
   .inspect { bottom: auto; top: 120px; }
   .attribution { text-align: left; }
 }
+.sched-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #f7dc9a; margin-right: 6px; vertical-align: middle; }

@@ -113,8 +113,10 @@ def main():
           f"{len(rail)} rail shapes -> {out.stat().st_size // 1024} KB")
 
 
-def clip_shape(p, xmin, ymin, xmax, ymax):
-    """Longest contiguous run of the shape inside the scene box (+ margin), as flat scene x,z."""
+def clip_shape(p, xmin, ymin, xmax, ymax, span=False):
+    """Longest contiguous run of the shape inside the scene box (+ margin), as flat scene x,z.
+    span=True: from the first to the last point inside instead, keeping excursions outside
+    the box (loop lines that leave the scene and come back)."""
     p = sorted(p)
     x, y = to_rd.transform([q[1] for q in p], [q[2] for q in p])
     x, y = np.asarray(x), np.asarray(y)
@@ -130,7 +132,7 @@ def clip_shape(p, xmin, ymin, xmax, ymax):
             start = None
     if start is not None:
         runs.append((start, len(inside)))
-    a, b = max(runs, key=lambda r: r[1] - r[0])
+    a, b = (runs[0][0], runs[-1][1]) if span else max(runs, key=lambda r: r[1] - r[0])
     a, b = max(a - 1, 0), min(b + 1, len(x))
     return np.column_stack([x[a:b] - OX, -(y[a:b] - OY)]).round(1).reshape(-1).tolist()
 

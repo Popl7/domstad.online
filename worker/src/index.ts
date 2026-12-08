@@ -1,113 +1,155 @@
-// Cloudflare Worker: serves the static site (Workers Static Assets) and /api/vehicles.
-// /api/vehicles merges OVapi GTFS-RT (bus + tram) and the NS Virtual Train API (trains),
-// filtered to the scene bbox and edge-cached for a few seconds so upstream load is
-// independent of the number of visitors.
+// Domstad Live Worker
+//  - serves the static site (Workers Static Assets)
+//  - cron (every minute): fetches OVapi GTFS-RT + NS Virtual Train API once, filters to the
+//    scene and writes vehicles.json to R2. Browsers read it from the R2 custom domain
+//    (data.domstad.online), so visitors cost no Worker requests and OVapi sees one client.
+//  - /api/vehicles.json and /api/day-YYYYMMDD.json: same data through the Worker (local dev,
+//    and fallback when the data domain is unreachable). Refreshes inline if the cron is idle.
 import { decodeVehiclePositions } from './pb';
 
 export interface Env {
   ASSETS: Fetcher;
+  DATA: R2Bucket;
   NS_API_KEY?: string;
   BBOX: string; // "minLon,minLat,maxLon,maxLat"
 }
 
 const OVAPI = 'https://gtfs.ovapi.nl/nl/vehiclePositions.pb';
 const NS = 'https://gateway.apiportal.ns.nl/virtual-train-api/vehicle';
-const CACHE_SECONDS = 30; // OVapi rate-limits per IP; its data is ~30-60 s old anyway
-const MAX_AGE_S = 300; // drop vehicles whose last fix is older than this
-const LAST_GOOD_S = 600; // keep each source's last good result this long for upstream outages
-const BACKOFF_S = 60;    // after an upstream error (e.g. HTTP 429), don't call it again for this long
-const UA = 'utrecht-poly (hobby 3D transit map)';
+const UA = 'domstad-live (hobby 3D transit map)';
+const MAX_FIX_AGE_S = 300;  // drop vehicles whose last fix is older than this
+const LAST_GOOD_S = 600;    // keep a failed source's previous vehicles this long
+const STALE_S = 150;        // /api refreshes inline when vehicles.json is older than this
+const VEHICLES_KEY = 'vehicles.json';
 
 export interface OutVehicle {
   id: string;
   src: 'ov' | 'ns';
   la: number;
   lo: number;
-  ts: number;         // unix seconds of the fix
-  r?: string;         // GTFS route_id (ov)
-  d?: number;         // direction_id (ov)
-  l?: string;         // vehicle label / train number
-  tt?: string;        // train type (ns), e.g. SPR / IC
-  sp?: number;        // speed km/h (ns)
-  b?: number;         // bearing degrees (ns)
+  ts: number;   // unix seconds of the fix
+  tr?: string;  // GTFS trip_id (ov)
+  r?: string;   // GTFS route_id (ov)
+  d?: number;   // direction_id (ov)
+  l?: string;   // vehicle label / train number
+  tt?: string;  // train type (ns)
+  sp?: number;  // speed km/h (ns)
+  b?: number;   // bearing degrees (ns)
+}
+
+interface SourceState { ok?: number; backoff?: number; err?: string }
+export interface VehiclesFile {
+  t: number;
+  v: OutVehicle[];
+  errors: string[];
+  src: Record<string, SourceState>;
 }
 
 export default {
   async fetch(req: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
-    const url = new URL(req.url);
-    if (url.pathname === '/api/vehicles') return vehicles(req, env, ctx);
-    if (url.pathname.startsWith('/api/')) return new Response('not found', { status: 404 });
+    const { pathname } = new URL(req.url);
+    if (pathname === '/api/vehicles.json' || pathname === '/api/vehicles') return serveVehicles(env, ctx);
+    const day = pathname.match(/^\/api\/(day-\d{8}\.json)$/);
+    if (day) return serveDay(req, env, day[1]);
+    if (pathname.startsWith('/api/')) return new Response('not found', { status: 404 });
     return env.ASSETS.fetch(req);
+  },
+
+  async scheduled(_ev: ScheduledController, env: Env, ctx: ExecutionContext) {
+    ctx.waitUntil(refresh(env));
   },
 };
 
-async function vehicles(req: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
-  const cache = caches.default;
-  const key = new Request(new URL('/api/vehicles', req.url).toString());
-  const hit = await cache.match(key);
-  if (hit) return hit;
-
-  const bbox = env.BBOX.split(',').map(Number) as [number, number, number, number];
-  const inBox = (lo: number, la: number) => lo >= bbox[0] && lo <= bbox[2] && la >= bbox[1] && la <= bbox[3];
-  const now = Math.floor(Date.now() / 1000);
-
-  const origin = new URL(req.url).origin;
-  const results = await Promise.all([
-    withLastGood('ovapi', () => fetchOvapi(inBox, now), origin, ctx),
-    withLastGood('ns', () => fetchNs(env, inBox, now), origin, ctx),
-  ]);
-  const out = results.flatMap((r) => r.v);
-  const errors = results.flatMap((r) => (r.err ? [r.err] : []));
-
-  const res = new Response(JSON.stringify({ t: now, v: out, errors }), {
+const json = (body: string, maxAge: number) =>
+  new Response(body, {
     headers: {
       'content-type': 'application/json',
-      'cache-control': `public, max-age=${CACHE_SECONDS}`,
+      'cache-control': `public, max-age=${maxAge}`,
+      'access-control-allow-origin': '*',
     },
   });
-  if (out.length) ctx.waitUntil(cache.put(key, res.clone()));
-  return res;
-}
 
-/** Run an upstream fetch; on failure (e.g. HTTP 429 rate limiting) fall back to its last good result. */
-async function withLastGood(
-  name: string, fn: () => Promise<OutVehicle[]>, origin: string, ctx: ExecutionContext,
-): Promise<{ v: OutVehicle[]; err?: string }> {
-  const key = new Request(`${origin}/api/_last/${name}`);
-  const backoff = new Request(`${origin}/api/_backoff/${name}`);
-  try {
-    if (await caches.default.match(backoff)) throw new Error('backing off after upstream error');
-    const v = await fn();
-    ctx.waitUntil(caches.default.put(key, new Response(JSON.stringify(v), {
-      headers: { 'content-type': 'application/json', 'cache-control': `public, max-age=${LAST_GOOD_S}` },
-    })));
-    return { v };
-  } catch (e) {
-    if (!(e as Error).message.startsWith('backing off')) {
-      ctx.waitUntil(caches.default.put(backoff, new Response('1', {
-        headers: { 'cache-control': `public, max-age=${BACKOFF_S}` },
-      })));
-    }
-    const hit = await caches.default.match(key);
-    const v: OutVehicle[] = hit ? await hit.json() : [];
-    return { v, err: `${name}: ${(e as Error).message}${hit ? ' (showing last known positions)' : ''}` };
+async function serveVehicles(env: Env, ctx: ExecutionContext): Promise<Response> {
+  const obj = await env.DATA.get(VEHICLES_KEY);
+  const now = Math.floor(Date.now() / 1000);
+  if (obj) {
+    const text = await obj.text();
+    const t = Number(text.match(/^\{"t":(\d+)/)?.[1] ?? 0);
+    if (now - t < STALE_S) return json(text, 15);
+    // stale: cron not running (e.g. local dev) -> refresh now, but answer with what we have if that fails
+    const fresh = await refresh(env).catch(() => null);
+    return json(fresh ? JSON.stringify(fresh) : text, 15);
   }
+  const fresh = await refresh(env);
+  return json(JSON.stringify(fresh), 15);
 }
 
-async function fetchOvapi(inBox: (lo: number, la: number) => boolean, now: number): Promise<OutVehicle[]> {
-  const r = await fetch(OVAPI, { headers: { 'user-agent': UA }, cf: { cacheTtl: 5 } });
+async function serveDay(req: Request, env: Env, key: string): Promise<Response> {
+  const obj = await env.DATA.get(key);
+  if (obj) return json(await obj.text(), 3600);
+  // local dev / not uploaded yet: fall back to the copy bundled with the site
+  const asset = await env.ASSETS.fetch(new Request(new URL(`/data/${key}`, req.url)));
+  if (asset.ok) return json(await asset.text(), 600);
+  return new Response('no timetable for that day', { status: 404, headers: { 'access-control-allow-origin': '*' } });
+}
+
+/** Fetch every source once, keep last-good data for failing ones, write vehicles.json to R2. */
+export async function refresh(env: Env): Promise<VehiclesFile> {
+  const now = Math.floor(Date.now() / 1000);
+  const prevObj = await env.DATA.get(VEHICLES_KEY);
+  const prev: VehiclesFile | null = prevObj ? await prevObj.json() : null;
+  const bbox = env.BBOX.split(',').map(Number);
+  const keep = (la: number, lo: number) => lo >= bbox[0] && lo <= bbox[2] && la >= bbox[1] && la <= bbox[3];
+
+  const sources: Record<'ov' | 'ns', () => Promise<OutVehicle[]>> = {
+    ov: () => fetchOvapi(keep, now),
+    ns: () => fetchNs(env, keep, now),
+  };
+  const out: VehiclesFile = { t: now, v: [], errors: [], src: {} };
+  await Promise.all((Object.keys(sources) as ('ov' | 'ns')[]).map(async (name) => {
+    const st: SourceState = { ...(prev?.src[name] ?? {}) };
+    const reuse = () => {
+      if (prev && st.ok && now - st.ok < LAST_GOOD_S) {
+        out.v.push(...prev.v.filter((v) => v.src === name && now - v.ts < MAX_FIX_AGE_S + LAST_GOOD_S));
+        return ' (showing last known positions)';
+      }
+      return '';
+    };
+    if (st.backoff && st.backoff > now) {
+      out.errors.push(`${name}: ${st.err ?? 'upstream error'}, retrying soon${reuse()}`);
+    } else {
+      try {
+        out.v.push(...(await sources[name]()));
+        st.ok = now; st.backoff = undefined; st.err = undefined;
+      } catch (e) {
+        st.err = (e as Error).message;
+        st.backoff = now + (st.err.includes('429') ? 180 : 60);
+        out.errors.push(`${name}: ${st.err}${reuse()}`);
+      }
+    }
+    out.src[name] = st;
+  }));
+
+  await env.DATA.put(VEHICLES_KEY, JSON.stringify(out), {
+    httpMetadata: { contentType: 'application/json', cacheControl: 'public, max-age=15' },
+  });
+  return out;
+}
+
+async function fetchOvapi(keep: (la: number, lo: number) => boolean, now: number): Promise<OutVehicle[]> {
+  const r = await fetch(OVAPI, { headers: { 'user-agent': UA } });
   if (!r.ok) throw new Error(`HTTP ${r.status}`);
-  const { vehicles } = decodeVehiclePositions(new Uint8Array(await r.arrayBuffer()));
+  const { vehicles } = decodeVehiclePositions(new Uint8Array(await r.arrayBuffer()), keep);
   return vehicles
-    .filter((v) => inBox(v.lon, v.lat) && (!v.ts || now - v.ts < MAX_AGE_S))
+    .filter((v) => !v.ts || now - v.ts < MAX_FIX_AGE_S)
     .map((v) => ({
       id: v.id, src: 'ov' as const,
       la: round(v.lat, 6), lo: round(v.lon, 6), ts: v.ts ?? now,
-      r: v.routeId, d: v.dir, l: v.label,
+      tr: v.tripId, r: v.routeId, d: v.dir, l: v.label,
     }));
 }
 
-async function fetchNs(env: Env, inBox: (lo: number, la: number) => boolean, now: number): Promise<OutVehicle[]> {
+async function fetchNs(env: Env, keep: (la: number, lo: number) => boolean, now: number): Promise<OutVehicle[]> {
   if (!env.NS_API_KEY) return [];
   const r = await fetch(NS, { headers: { 'Ocp-Apim-Subscription-Key': env.NS_API_KEY, 'user-agent': UA } });
   if (!r.ok) throw new Error(`HTTP ${r.status}`);
@@ -117,7 +159,7 @@ async function fetchNs(env: Env, inBox: (lo: number, la: number) => boolean, now
   const out: OutVehicle[] = [];
   for (const t of list) {
     const la = Number(t.lat ?? t.latitude), lo = Number(t.lng ?? t.lon ?? t.longitude);
-    if (!Number.isFinite(la) || !Number.isFinite(lo) || !inBox(lo, la)) continue;
+    if (!Number.isFinite(la) || !Number.isFinite(lo) || !keep(la, lo)) continue;
     const nr = String(t.treinNummer ?? t.ritId ?? '');
     out.push({
       id: `ns:${nr}`, src: 'ns', la: round(la, 6), lo: round(lo, 6), ts: now,

@@ -24,21 +24,29 @@
     return s?.kind === 'vehicle' ? world.vehicles?.vehicles.get(s.vid) : undefined;
   });
 
+  function delayText(d: number) {
+    const m = Math.round(d / 60);
+    return m === 0 ? 'op tijd' : m > 0 ? `+${m} min` : `${m} min (vroeg)`;
+  }
+
   const seasons: (Season | 'auto')[] = ['auto', 'spring', 'summer', 'autumn', 'winter', 'snow'];
   const MODE_NL = { bus: 'Bus', tram: 'Tram', train: 'Trein' };
   const ROOF = { slanted: 'schuin', multiple_horizontal: 'plat, meerdere niveaus', single_horizontal: 'plat', horizontal: 'plat' } as Record<string, string>;
 </script>
 
 <header class="panel title">
-  <h1>Utrecht <span class="live" class:off={!!stats.error}>● live</span></h1>
+  <h1>Domstad <span class="live" class:off={!!stats.error}>● live</span></h1>
   <div class="row">
     <span class="chip bus">{stats.vehicles.bus} bus</span>
     <span class="chip tram">{stats.vehicles.tram} tram</span>
     <span class="chip train">{stats.vehicles.train} trein</span>
   </div>
   <div class="muted">
-    {#if stats.error}{stats.error}{:else if ago != null}{total} voertuigen · {ago}s geleden bijgewerkt{:else}verbinden…{/if}
+    {#if stats.error}{stats.error}{:else if ago != null}{total} voertuigen · data {stats.dataAge + ago}s oud{:else}verbinden…{/if}
   </div>
+  {#if stats.scheduled > 0}
+    <div class="muted"><span class="sched-dot"></span>{stats.scheduled} volgens dienstregeling (geen live positie)</div>
+  {/if}
   {#if stats.tilesLoading > 0}
     <div class="muted">stad laden… {stats.tilesLoaded}/100</div>
   {/if}
@@ -89,10 +97,15 @@
           <dt>Treinnr.</dt><dd>{vehicle.label}</dd>
           {#if vehicle.speed != null}<dt>Snelheid</dt><dd>{vehicle.speed} km/u</dd>{/if}
         {:else}
-          <dt>Voertuig</dt><dd>{vehicle.label ?? '–'}</dd>
+          {#if vehicle.live}<dt>Voertuig</dt><dd>{vehicle.label ?? '–'}</dd>{/if}
         {/if}
         <dt>Vervoerder</dt><dd>{vehicle.operator}</dd>
-        <dt>Positie</dt><dd>{Math.max(0, Math.round(now / 1000 - vehicle.fixTs))}s oud</dd>
+        {#if !vehicle.live}
+          <dt>Positie</dt><dd>volgens dienstregeling<br /><span class="muted">geen live data voor deze rit</span></dd>
+        {:else}
+          {#if vehicle.trip}<dt>Vertraging</dt><dd>{delayText(vehicle.delay)}</dd>{/if}
+          <dt>Laatste fix</dt><dd>{Math.max(0, Math.round(now / 1000 - vehicle.fixTs))}s oud</dd>
+        {/if}
       </dl>
       <label class="row"><input type="checkbox" bind:checked={ui.follow} /> volgen</label>
     {:else}

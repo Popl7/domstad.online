@@ -1,0 +1,41 @@
+# Bakes today's and tomorrow's timetable (pipeline/build_day.py) from the national GTFS
+# and uploads day-YYYYMMDD.json to the R2 bucket that serves https://data.domstad.online.
+#
+# Repository secrets needed:
+#   CLOUDFLARE_API_TOKEN   token with "Workers R2 Storage: Edit" permission
+#   CLOUDFLARE_ACCOUNT_ID  your Cloudflare account id
+name: daily timetable
+
+on:
+  schedule:
+    - cron: "20 1 * * *"   # 01:20 UTC = 02:20/03:20 Amsterdam, after OVapi's nightly GTFS update
+  workflow_dispatch:
+
+jobs:
+  bake:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install pipeline dependencies
+        run: pip install pyproj numpy requests
+
+      - name: Bake timetable for today and tomorrow
+        working-directory: pipeline
+        run: python build_day.py --download
+
+      - name: Upload to R2
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          for f in data/out/day-*.json; do
+            npx --yes wrangler@4 r2 object put "domstad-live-data/$(basename "$f")" \
+              --file "$f" --content-type application/json \
+              --cache-control "public, max-age=3600" --remote
+          done

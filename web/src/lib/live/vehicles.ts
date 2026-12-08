@@ -4,32 +4,47 @@ import {
 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { stats, type Mode } from '../state.svelte';
-import { loadTransit, Polyline, type RouteInfo } from './transit';
+import { amsClock } from './clock';
+import { fromDay, fromStatic, Polyline, type Network, type RouteInfo, type Trip } from './transit';
 
-const POLL_MS = 15_000;
+const POLL_MS = 30_000;
+const SNAP_MAX = 90;          // m: a fix farther than this from every candidate line moves freely
+const TRIP_SNAP = 120;        // m: a fix farther than this from its trip's line doesn't update the delay
+const DELAY_EASE = 0.5;       // s of delay correction per second (keeps vehicles moving forward)
+const DELAY_SNAP = 150;       // s: larger corrections jump instead of easing
+// Where vehicles.json / day-*.json live: the R2 data domain in production, the Worker as fallback.
+const DATA_BASES = [import.meta.env.VITE_DATA_BASE, '/api'].filter(Boolean) as string[];
+
 const OPERATORS: Record<string, string> = {
-  CXX: 'U-OV (Transdev)', QBUZZ: 'Qbuzz', KEOLIS: 'Keolis (Syntus)', ARR: 'Arriva', EBS: 'EBS', GVB: 'GVB',
+  CXX: 'U-OV (Transdev)', UOV: 'U-OV', QBUZZ: 'Qbuzz', KEOLIS: 'Keolis (Syntus)', ARR: 'Arriva', EBS: 'EBS', GVB: 'GVB',
+  'BRAVO:ARR': 'Arriva', NS: 'NS',
 };
 const operatorName = (code?: string) => (code ? OPERATORS[code] ?? code : '–');
-const SNAP_MAX = 90; // metres: farther from every candidate route shape than this -> free movement
 
 interface ApiVehicle {
   id: string; src: 'ov' | 'ns'; la: number; lo: number; ts: number;
-  r?: string; d?: number; l?: string; tt?: string; sp?: number; b?: number;
+  tr?: string; r?: string; d?: number; l?: string; tt?: string; sp?: number; b?: number;
 }
 
 export interface LiveVehicle {
   id: string;
   mode: Mode;
+  /** live = realtime positions; scheduled = timetable only (no realtime for this trip) */
+  live: boolean;
+  // timetable-driven
+  trip?: Trip;
+  delay: number;
+  delayTarget: number;
+  // free movement (no timetable): glide along a snapped line or straight towards the fix
   line?: Polyline;
-  dir: 1 | -1;           // +1: travels towards increasing s
-  s: number;             // current distance along line
-  sTarget: number;
-  rate: number;          // m/s along line
+  dir: 1 | -1;
+  s: number; sTarget: number; rate: number;
+  fx: number; fz: number; vx: number; vz: number;
+  // pose
   x: number; z: number; h: number;
-  fx: number; fz: number; // free-mode target
-  vx: number; vz: number; // free-mode velocity
+  visible: boolean;
   seen: number;
+  fixTs: number;
   // display
   route?: RouteInfo;
   headsign?: string;
@@ -37,7 +52,6 @@ export interface LiveVehicle {
   trainType?: string;
   speed?: number;
   operator?: string;
-  fixTs: number;
 }
 
 const SPEC: Record<Mode, { cars: number; len: number; w: number; h: number; color: string }> = {
@@ -45,7 +59,8 @@ const SPEC: Record<Mode, { cars: number; len: number; w: number; h: number; colo
   tram: { cars: 2, len: 15.5, w: 2.65, h: 3.5, color: '#e0503d' },
   train: { cars: 4, len: 26, w: 2.9, h: 4.1, color: '#2f6fd6' },
 };
-const MAX_INSTANCES = { bus: 300, tram: 80, train: 240 };
+const MAX_INSTANCES = { bus: 400, tram: 120, train: 240 };
+const modeOf = (r?: RouteInfo): Mode => (r?.t === 0 ? 'tram' : r?.t === 2 ? 'train' : 'bus');
 
 function carGeometry(len: number, w: number, h: number): BufferGeometry {
   const body = new BoxGeometry(w, h - 0.45, len).translate(0, (h - 0.45) / 2 + 0.45, 0);
@@ -62,19 +77,42 @@ function carGeometry(len: number, w: number, h: number): BufferGeometry {
   return mergeGeometries([paint(body, '#ffffff'), paint(band, '#26303b'), paint(roof, '#d0d4d8')])!;
 }
 
+// Index into DATA_BASES of the base that last answered; tried first next time.
+let goodBase = 0;
+async function fetchFirst(path: string): Promise<Response> {
+  let last: unknown;
+  const order = [goodBase, ...DATA_BASES.keys()].filter((v, i, a) => a.indexOf(v) === i);
+  for (const i of order) {
+    // Give up on a base that doesn't answer (headers) within 6 s, e.g. a misconfigured
+    // data domain that accepts the connection but never responds; then try the next one.
+    const ctl = new AbortController();
+    const timer = setTimeout(() => ctl.abort(), 6000);
+    try {
+      const r = await fetch(`${DATA_BASES[i]}/${path}`, { cache: 'no-cache', signal: ctl.signal });
+      clearTimeout(timer);
+      if (r.ok) { goodBase = i; return r; }
+      last = new Error(`HTTP ${r.status}`);
+    } catch (e) { last = e; }
+  }
+  throw last;
+}
+
 export class VehicleManager {
   group = new Group();
   vehicles = new Map<string, LiveVehicle>();
   meshes = {} as Record<Mode, InstancedMesh>;
-  /** instanceId -> vehicle id, per mode (rebuilt every frame) */
   private instanceOwner: Record<Mode, string[]> = { bus: [], tram: [], train: [] };
-  private transit!: Awaited<ReturnType<typeof loadTransit>>;
+  private net?: Network;
+  private netDate = '';
+  private everLive = new Set<string>(); // trip ids that had realtime this session
   private timer?: ReturnType<typeof setInterval>;
-  private lastPoll = 0;
+  private schedTimer = 0;
   readonly material = new MeshLambertMaterial({ vertexColors: true, flatShading: true });
+  private colors: Record<Mode, { live: Color; sched: Color }>;
 
   constructor() {
     this.group.name = 'vehicles';
+    this.colors = {} as typeof this.colors;
     for (const mode of ['bus', 'tram', 'train'] as Mode[]) {
       const sp = SPEC[mode];
       const m = new InstancedMesh(carGeometry(sp.len, sp.w, sp.h), this.material, MAX_INSTANCES[mode]);
@@ -83,107 +121,135 @@ export class VehicleManager {
       m.castShadow = true;
       m.frustumCulled = false;
       m.userData.mode = mode;
-      const c = new Color(sp.color);
-      for (let k = 0; k < MAX_INSTANCES[mode]; k++) m.setColorAt(k, c);
+      const live = new Color(sp.color);
+      this.colors[mode] = { live, sched: live.clone().lerp(new Color('#ffffff'), 0.5) };
+      for (let k = 0; k < MAX_INSTANCES[mode]; k++) m.setColorAt(k, live);
       this.meshes[mode] = m;
       this.group.add(m);
     }
   }
 
   async start() {
-    this.transit = await loadTransit();
+    await this.loadNetwork();
     await this.poll();
     this.timer = setInterval(() => this.poll(), POLL_MS);
   }
 
   stop() { clearInterval(this.timer); }
 
+  get timetable() { return !!this.net?.trips.size; }
+
+  /** Today's timetable bundle; falls back to the static route file (no timetable). */
+  private async loadNetwork() {
+    const { ymd } = amsClock();
+    try {
+      this.net = fromDay(await (await fetchFirst(`day-${ymd}.json`)).json());
+      this.netDate = ymd;
+    } catch {
+      if (!this.net) this.net = fromStatic(await (await fetch('/data/transit.json')).json());
+      this.netDate = ymd; // don't retry every poll; next try is after midnight
+      stats.error = 'geen dienstregeling voor vandaag – alleen live posities';
+    }
+    // vehicles tied to the old day's trips are rebuilt from the new bundle
+    for (const [id, v] of this.vehicles) if (v.trip) this.vehicles.delete(id);
+  }
+
   private async poll() {
     try {
-      const res = await fetch('/api/vehicles', { cache: 'no-store' });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const body: { t: number; v: ApiVehicle[]; errors?: string[] } = await res.json();
+      if (amsClock().ymd !== this.netDate) await this.loadNetwork();
+      const body: { t: number; v: ApiVehicle[]; errors?: string[] } = await (await fetchFirst('vehicles.json')).json();
       const now = performance.now();
-      const interval = this.lastPoll ? Math.min(40, Math.max(5, (now - this.lastPoll) / 1000)) : POLL_MS / 1000;
-      this.lastPoll = now;
-      for (const a of body.v) this.ingest(a, now, interval);
-      for (const [id, v] of this.vehicles) if (now - v.seen > 3 * POLL_MS) this.vehicles.delete(id);
+      for (const a of body.v) this.ingest(a, now);
+      for (const [id, v] of this.vehicles) if (v.live && now - v.seen > 2.5 * POLL_MS) this.vehicles.delete(id);
       stats.updated = Date.now();
+      stats.dataAge = Math.max(0, Math.round(Date.now() / 1000 - body.t));
       stats.error = body.errors?.length ? body.errors.join('; ') : '';
     } catch (e) {
-      stats.error = `live data unavailable (${(e as Error).message})`;
+      stats.error = `live data niet bereikbaar (${(e as Error).message})`;
     }
   }
 
-  private ingest(a: ApiVehicle, now: number, interval: number) {
-    const { routes } = this.transit.data;
-    const route = a.r ? routes[a.r] : undefined;
-    const mode: Mode = a.src === 'ns' ? 'train' : route?.t === 0 ? 'tram' : route?.t === 2 ? 'train' : 'bus';
-    const p = this.transit.toScene(a.la, a.lo);
+  private ingest(a: ApiVehicle, now: number) {
+    const net = this.net!;
+    const route = a.r ? net.routes[a.r] : undefined;
+    const mode: Mode = a.src === 'ns' ? 'train' : modeOf(route);
+    const p = net.toScene(a.la, a.lo);
+    const trip = a.tr ? net.trips.get(a.tr) : undefined;
 
     let v = this.vehicles.get(a.id);
     const isNew = !v;
     if (!v) {
       v = {
-        id: a.id, mode, dir: 1, s: 0, sTarget: 0, rate: 0, x: p.x, z: p.z, h: 0,
-        fx: p.x, fz: p.z, vx: 0, vz: 0, seen: now, fixTs: a.ts,
+        id: a.id, mode, live: true, delay: 0, delayTarget: 0, dir: 1, s: 0, sTarget: 0, rate: 0,
+        fx: p.x, fz: p.z, vx: 0, vz: 0, x: p.x, z: p.z, h: 0, visible: true, seen: now, fixTs: 0,
       };
       this.vehicles.set(a.id, v);
     }
+    const sameFix = !isNew && a.ts <= v.fixTs;
+    const prevFix = v.fixTs;
     v.seen = now;
-    if (!isNew && a.src === 'ov') {
-      if (a.ts <= v.fixTs) return; // same fix as last poll: keep the current animation going
-      interval = Math.min(90, Math.max(8, a.ts - v.fixTs)); // glide over the real time between fixes
-    }
     v.fixTs = a.ts;
-    v.route = route;
+    v.route = route ?? trip?.route;
     v.label = a.l;
     v.trainType = a.tt;
     v.speed = a.sp;
     v.operator = a.src === 'ns' ? 'NS' : operatorName(a.id.split(':')[1]);
-    const dirInfo = route?.dirs[String(a.d ?? 0)] ?? (route ? Object.values(route.dirs)[0] : undefined);
-    v.headsign = dirInfo?.[1];
+    if (sameFix) return;
 
-    // Candidate lines: this direction's shape variants first, then the other direction's
-    // (penalised), and for trains every rail shape. Keep the current line while it fits.
-    const { lines, rail } = this.transit;
-    const cands: [Polyline, number][] = [];
-    if (route) {
-      for (const k of dirInfo?.[0] ?? []) cands.push([lines[k], 0]);
-      for (const info of Object.values(route.dirs)) if (info !== dirInfo) for (const k of info[0]) cands.push([lines[k], 20]);
+    if (trip) {
+      // Timetable-driven: the fix only tells us how late the vehicle is.
+      this.everLive.add(trip.id);
+      const sched = this.vehicles.get(`sched:${trip.id}`);
+      if (sched) this.vehicles.delete(sched.id);
+      v.trip = trip;
+      v.headsign = trip.headsign;
+      const proj = trip.line.project(p.x, p.z);
+      if (proj.d < TRIP_SNAP) {
+        const fixSec = this.serviceSec() - (Date.now() / 1000 - a.ts);
+        v.delayTarget = Math.max(-600, Math.min(3600, fixSec - trip.timeAt(proj.s)));
+        if (isNew) v.delay = sched ? sched.delay : v.delayTarget;
+      }
+      return;
     }
-    if (mode === 'train') for (const l of rail) cands.push([l, 10]);
-    let line: Polyline | undefined;
-    let proj: { s: number; d: number } | undefined;
-    let reversed = false; // snapped to the opposite direction's shape
+
+    // No timetable for this vehicle (NS trains, unknown trip ids): glide between fixes.
+    v.trip = undefined;
+    v.headsign = a.r ? net.heads.get(`${a.r}:${a.d ?? 0}`) : undefined;
+    const interval = isNew || !prevFix ? POLL_MS / 1000 : Math.min(90, Math.max(8, a.ts - prevFix));
+    this.glide(v, a, p, isNew, interval);
+  }
+
+  private glide(v: LiveVehicle, a: ApiVehicle, p: { x: number; z: number }, isNew: boolean, interval: number) {
+    const net = this.net!;
+    const cands: [Polyline, number][] = [];
+    const byDir = a.r ? net.routeLines.get(a.r) : undefined;
+    if (byDir) for (const [d, ls] of byDir) for (const l of ls) cands.push([l, d === (a.d ?? 0) ? 0 : 20]);
+    if (v.mode === 'train') for (const l of net.rail) cands.push([l, 10]);
+    let line: Polyline | undefined, proj: { s: number; d: number } | undefined, reversed = false;
     if (v.line && cands.some(([l]) => l === v.line)) {
       const q = v.line.project(p.x, p.z);
       if (q.d < 25) { line = v.line; proj = q; }
     }
     if (!line) {
-      let bestScore = Infinity;
-      for (const [l, penalty] of cands) {
+      let best = Infinity;
+      for (const [l, pen] of cands) {
         const q = l.project(p.x, p.z);
-        if (q.d + penalty < bestScore) { bestScore = q.d + penalty; line = l; proj = q; reversed = penalty === 20; }
+        if (q.d + pen < best) { best = q.d + pen; line = l; proj = q; reversed = pen === 20; }
       }
     }
     if (!line || !proj || proj.d > SNAP_MAX) {
-      // free movement: glide towards the fix over one poll interval
       v.line = undefined;
       if (isNew) { v.x = p.x; v.z = p.z; }
       v.fx = p.x; v.fz = p.z;
       v.vx = (p.x - v.x) / interval; v.vz = (p.z - v.z) / interval;
       return;
     }
-
     if (line !== v.line || isNew) {
       v.line = line;
       v.s = v.sTarget = proj.s;
       v.rate = 0;
       v.dir = reversed ? -1 : 1;
-      if (mode === 'train' && a.b != null) {
-        // orient along the shape using the reported compass bearing
-        // scene heading h = atan2(dx, dz) with x = east, z = south -> compass = atan2(sin h, -cos h)
+      if (v.mode === 'train' && a.b != null) {
         const pt = line.at(proj.s, { x: 0, z: 0, h: 0 });
         const shapeBearing = (Math.atan2(Math.sin(pt.h), -Math.cos(pt.h)) * 180) / Math.PI;
         const diff = Math.abs(((((a.b - shapeBearing) % 360) + 540) % 360) - 180);
@@ -192,13 +258,38 @@ export class VehicleManager {
       return;
     }
     const delta = proj.s - v.s;
-    if (Math.abs(delta) > 2000) {
-      v.s = v.sTarget = proj.s; v.rate = 0;
-    } else {
-      if (Math.abs(delta) > 5) v.dir = delta > 0 ? 1 : -1;
-      v.sTarget = proj.s;
-      v.rate = delta / interval;
+    if (Math.abs(delta) > 2000) { v.s = v.sTarget = proj.s; v.rate = 0; return; }
+    if (Math.abs(delta) > 5) v.dir = delta > 0 ? 1 : -1;
+    v.sTarget = proj.s;
+    v.rate = delta / interval;
+  }
+
+  /** Seconds after midnight of the loaded service day (continues past 24h until the next day loads). */
+  private serviceSec() {
+    const c = amsClock();
+    return c.sec + (this.net?.date && c.ymd > this.net.date ? 86400 : 0);
+  }
+
+  /** Spawn/retire timetable-only vehicles for trips running now without realtime. */
+  private syncScheduled(sec: number) {
+    const net = this.net;
+    if (!net?.trips.size) return;
+    const running = new Set<string>();
+    for (const t of net.tripsByStart) {
+      if (t.start > sec) break;
+      if (t.end < sec || this.everLive.has(t.id)) continue;
+      running.add(t.id);
+      const id = `sched:${t.id}`;
+      if (!this.vehicles.has(id)) {
+        this.vehicles.set(id, {
+          id, mode: modeOf(t.route), live: false, trip: t, delay: 0, delayTarget: 0, dir: 1,
+          s: 0, sTarget: 0, rate: 0, fx: 0, fz: 0, vx: 0, vz: 0, x: 0, z: 0, h: 0, visible: true,
+          seen: performance.now(), fixTs: 0, route: t.route, headsign: t.headsign,
+          operator: operatorName(t.route.a),
+        });
+      }
     }
+    for (const [id, v] of this.vehicles) if (!v.live && !running.has(v.trip!.id)) this.vehicles.delete(id);
   }
 
   private tmp = { x: 0, z: 0, h: 0 };
@@ -208,16 +299,37 @@ export class VehicleManager {
   private pos = new Vector3();
   private one = new Vector3(1, 1, 1);
 
-  /** Advance animation and write instance matrices. */
+  /** Advance every vehicle by dt seconds and write instance matrices. */
   update(dt: number) {
+    if (!this.net) return;
+    const sec = this.serviceSec();
+    this.schedTimer -= dt;
+    if (this.schedTimer <= 0) { this.schedTimer = 2; this.syncScheduled(sec); }
+
     const counts: Record<Mode, number> = { bus: 0, tram: 0, train: 0 };
     const owners: Record<Mode, string[]> = { bus: [], tram: [], train: [] };
+    const shown = { bus: 0, tram: 0, train: 0, sched: 0 };
     for (const v of this.vehicles.values()) {
-      if (v.line) {
+      let s = 0, line: Polyline | undefined;
+      if (v.trip) {
+        const diff = v.delayTarget - v.delay;
+        v.delay = Math.abs(diff) > DELAY_SNAP ? v.delayTarget : v.delay + Math.max(-DELAY_EASE * dt, Math.min(DELAY_EASE * dt, diff));
+        const t = sec - v.delay;
+        // Timetable-only vehicles exist only while their trip runs; live ones wait at a
+        // terminus. Off the line (s < 0 or > length: the trip's stops just outside the
+        // scene) the vehicle hasn't entered the scene yet or has left it.
+        s = v.trip.sAt(t);
+        v.visible = (v.live || (t >= v.trip.start && t <= v.trip.end)) && s >= 0 && s <= v.trip.line.length;
+        line = v.trip.line;
+        v.dir = 1;
+      } else if (v.line) {
         if (v.rate !== 0) {
           const next = v.s + v.rate * dt;
           v.s = v.rate > 0 ? Math.min(next, v.sTarget) : Math.max(next, v.sTarget);
         }
+        s = v.s;
+        line = v.line;
+        v.visible = true;
       } else {
         const dx = v.fx - v.x, dz = v.fz - v.z;
         if (dx * dx + dz * dz > 0.01) {
@@ -225,16 +337,20 @@ export class VehicleManager {
           v.z += Math.sign(dz) * Math.min(Math.abs(dz), Math.abs(v.vz * dt));
           v.h = Math.atan2(dx, dz);
         }
+        v.visible = true;
       }
+      if (!v.visible) continue;
+      shown[v.mode]++;
+      if (!v.live) shown.sched++;
+
       const sp = SPEC[v.mode];
       const mesh = this.meshes[v.mode];
+      const color = v.live ? this.colors[v.mode].live : this.colors[v.mode].sched;
       for (let c = 0; c < sp.cars; c++) {
         if (counts[v.mode] >= MAX_INSTANCES[v.mode]) break;
         let x: number, z: number, h: number;
-        if (v.line) {
-          // car centre: lead car centre is half a car behind the front
-          const sc = v.s - v.dir * (c * (sp.len + 0.8) + sp.len / 2);
-          const p = v.line.at(sc, this.tmp);
+        if (line) {
+          const p = line.at(s - v.dir * (c * (sp.len + 0.8) + sp.len / 2), this.tmp);
           x = p.x; z = p.z; h = p.h;
           if (c === 0) { v.x = x; v.z = z; v.h = h; }
         } else {
@@ -245,6 +361,7 @@ export class VehicleManager {
         this.q.setFromAxisAngle(this.up, h);
         this.m4.compose(this.pos.set(x, 0.05, z), this.q, this.one);
         mesh.setMatrixAt(counts[v.mode], this.m4);
+        mesh.setColorAt(counts[v.mode], color);
         owners[v.mode].push(v.id);
         counts[v.mode]++;
       }
@@ -253,13 +370,13 @@ export class VehicleManager {
       const m = this.meshes[mode];
       m.count = counts[mode];
       m.instanceMatrix.needsUpdate = true;
+      if (m.instanceColor) m.instanceColor.needsUpdate = true;
     }
     this.instanceOwner = owners;
-    stats.vehicles = {
-      bus: [...this.vehicles.values()].filter((v) => v.mode === 'bus').length,
-      tram: [...this.vehicles.values()].filter((v) => v.mode === 'tram').length,
-      train: [...this.vehicles.values()].filter((v) => v.mode === 'train').length,
-    };
+    if (shown.bus !== stats.vehicles.bus || shown.tram !== stats.vehicles.tram || shown.train !== stats.vehicles.train) {
+      stats.vehicles = { bus: shown.bus, tram: shown.tram, train: shown.train };
+    }
+    if (shown.sched !== stats.scheduled) stats.scheduled = shown.sched;
   }
 
   ownerOf(mode: Mode, instanceId: number) {

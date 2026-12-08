@@ -34,6 +34,8 @@ export const stats = $state({
   tilesLoaded: 0,
   tilesLoading: 0,
   vehicles: { bus: 0, tram: 0, train: 0 } as Record<Mode, number>,
+  scheduled: 0, // vehicles shown from the timetable only (no realtime for that trip)
+  dataAge: 0, // s: age of the vehicles.json snapshot at the last poll
   updated: 0, // ms epoch of last successful poll
   error: '',
 });

@@ -38,7 +38,6 @@ class Reader {
 }
 
 const td = new TextDecoder();
-const str = (r: Reader) => td.decode(r.bytes());
 
 function each(buf: Uint8Array, fn: (field: number, wire: number, r: Reader) => boolean | void) {
   const r = new Reader(buf);
@@ -63,7 +62,12 @@ export interface RtVehicle {
   label?: string;
 }
 
-export function decodeVehiclePositions(buf: Uint8Array): { ts: number; vehicles: RtVehicle[] } {
+type Keep = (lat: number, lon: number) => boolean;
+interface Raw { id?: Uint8Array; trip?: Uint8Array; route?: Uint8Array; label?: Uint8Array }
+
+/** Decode vehicle positions. `keep` is applied before any string is decoded, so filtering
+ *  ~4000 national vehicles down to one city stays cheap (Workers free plan: 10 ms CPU). */
+export function decodeVehiclePositions(buf: Uint8Array, keep: Keep = () => true): { ts: number; vehicles: RtVehicle[] } {
   let ts = 0;
   const vehicles: RtVehicle[] = [];
   each(buf, (f, w, r) => {
@@ -73,23 +77,30 @@ export function decodeVehiclePositions(buf: Uint8Array): { ts: number; vehicles:
     }
     if (f === 2 && w === 2) { // entity
       const v: RtVehicle = { id: '', lat: NaN, lon: NaN };
+      const raw: Raw = {};
       each(r.bytes(), (ef, ew, er) => {
-        if (ef === 1 && ew === 2) { v.id = str(er); return true; }
-        if (ef === 4 && ew === 2) { decodeVehicle(er.bytes(), v); return true; }
+        if (ef === 1 && ew === 2) { raw.id = er.bytes(); return true; }
+        if (ef === 4 && ew === 2) { decodeVehicle(er.bytes(), v, raw); return true; }
       });
-      if (Number.isFinite(v.lat)) vehicles.push(v);
+      if (Number.isFinite(v.lat) && keep(v.lat, v.lon)) {
+        v.id = raw.id ? td.decode(raw.id) : '';
+        if (raw.trip) v.tripId = td.decode(raw.trip);
+        if (raw.route) v.routeId = td.decode(raw.route);
+        if (raw.label) v.label = td.decode(raw.label);
+        vehicles.push(v);
+      }
       return true;
     }
   });
   return { ts, vehicles };
 }
 
-function decodeVehicle(buf: Uint8Array, v: RtVehicle) {
+function decodeVehicle(buf: Uint8Array, v: RtVehicle, raw: Raw) {
   each(buf, (f, w, r) => {
     if (f === 1 && w === 2) { // TripDescriptor
       each(r.bytes(), (tf, tw, tr) => {
-        if (tf === 1 && tw === 2) { v.tripId = str(tr); return true; }
-        if (tf === 5 && tw === 2) { v.routeId = str(tr); return true; }
+        if (tf === 1 && tw === 2) { raw.trip = tr.bytes(); return true; }
+        if (tf === 5 && tw === 2) { raw.route = tr.bytes(); return true; }
         if (tf === 6 && tw === 0) { v.dir = tr.varint(); return true; }
       });
       return true;
@@ -106,7 +117,7 @@ function decodeVehicle(buf: Uint8Array, v: RtVehicle) {
     if (f === 3 && w === 0) { v.stopSeq = r.varint(); return true; }
     if (f === 5 && w === 0) { v.ts = r.varint(); return true; }
     if (f === 8 && w === 2) { // VehicleDescriptor
-      each(r.bytes(), (df, dw, dr) => { if (df === 2 && dw === 2) { v.label = str(dr); return true; } });
+      each(r.bytes(), (df, dw, dr) => { if (df === 2 && dw === 2) { raw.label = dr.bytes(); return true; } });
       return true;
     }
   });
