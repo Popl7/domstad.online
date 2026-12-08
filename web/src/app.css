@@ -1,0 +1,58 @@
+:root {
+  --bg: rgba(18, 22, 30, 0.78);
+  --fg: #eef1f5;
+  --muted: #a7b0bd;
+  --bus: #f0b429;
+  --tram: #e0503d;
+  --train: #2f6fd6;
+  font: 13px/1.4 ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  color: var(--fg);
+}
+html, body, #app { margin: 0; height: 100%; overflow: hidden; background: #0b1324; }
+
+.stage { position: fixed; inset: 0; }
+.stage.pixel canvas { image-rendering: pixelated; }
+
+.panel {
+  position: fixed;
+  background: var(--bg);
+  backdrop-filter: blur(6px);
+  border-radius: 10px;
+  padding: 10px 12px;
+  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.25);
+}
+.title { top: 12px; left: 12px; min-width: 210px; }
+.title h1 { margin: 0 0 6px; font-size: 18px; letter-spacing: 0.02em; }
+.live { font-size: 11px; color: #5bd98a; vertical-align: middle; margin-left: 4px; }
+.live.off { color: #e06a5a; }
+.controls { top: 12px; right: 12px; display: grid; gap: 6px; width: 190px; }
+.controls label { display: grid; gap: 2px; color: var(--muted); }
+.controls label.row { display: flex; align-items: center; gap: 6px; color: var(--fg); }
+.clock { font-size: 22px; font-variant-numeric: tabular-nums; }
+.inspect { left: 12px; bottom: 36px; width: 250px; }
+.inspect h2 { margin: 0 0 6px; font-size: 15px; }
+.inspect dl { display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; margin: 0 0 6px; }
+.inspect dt { color: var(--muted); }
+.inspect dd { margin: 0; }
+.close { position: absolute; top: 4px; right: 6px; background: none; border: 0; color: var(--muted); font-size: 18px; cursor: pointer; }
+.row { display: flex; gap: 6px; align-items: center; }
+.muted { color: var(--muted); font-size: 12px; margin-top: 4px; }
+.chip { border-radius: 999px; padding: 1px 8px; font-size: 12px; font-weight: 600; color: #111; }
+.chip.bus { background: var(--bus); }
+.chip.tram { background: var(--tram); color: #fff; }
+.chip.train { background: var(--train); color: #fff; }
+a { color: #9cc7ff; }
+select, button, input[type='range'] { font: inherit; }
+select, button { background: #2a3140; color: var(--fg); border: 1px solid #3a4354; border-radius: 6px; padding: 3px 6px; }
+button { cursor: pointer; }
+.attribution {
+  position: fixed; bottom: 0; left: 0; right: 0;
+  padding: 4px 10px; font-size: 11px; color: var(--muted);
+  background: linear-gradient(transparent, rgba(0, 0, 0, 0.45));
+  text-align: right;
+}
+@media (max-width: 640px) {
+  .controls { top: auto; bottom: 36px; right: 12px; width: 150px; }
+  .inspect { bottom: auto; top: 120px; }
+  .attribution { text-align: left; }
+}

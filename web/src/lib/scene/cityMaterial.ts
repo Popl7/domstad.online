@@ -1,0 +1,83 @@
+import { Color, MeshLambertMaterial } from 'three';
+import { CLASSES } from './palette';
+
+/**
+ * One shared material for every city tile. Geometry carries a uint8 vec4 `_attr`
+ * (class, shade, idLo, idHi); colour comes from a palette uniform so season and
+ * time of day recolour the whole city without touching geometry. Normals are
+ * derived per pixel (flatShading), so tiles ship without a normal attribute.
+ */
+export function createCityMaterial() {
+  const uniforms = {
+    uPalette: { value: CLASSES.map(() => new Color()) },
+    uNight: { value: 0 },
+  };
+  const mat = new MeshLambertMaterial({ flatShading: true });
+  mat.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, uniforms);
+    shader.vertexShader = shader.vertexShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+attribute vec4 _attr;
+varying float vCls;
+varying float vShade;
+varying vec3 vWorld;`,
+      )
+      // tiles carry no normal attribute (lighting uses per-pixel flat normals); a missing
+      // attribute reads as (0,0,0), whose normalize() is NaN and poisons the shadow lookup
+      .replace('#include <beginnormal_vertex>', 'vec3 objectNormal = vec3(0.0, 1.0, 0.0);')
+      .replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>
+vCls = _attr.x;
+vShade = _attr.y / 255.0;
+vWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;`,
+      );
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+uniform vec3 uPalette[${CLASSES.length}];
+uniform float uNight;
+varying float vCls;
+varying float vShade;
+varying vec3 vWorld;
+float h13(vec3 p) { p = fract(p * 0.1031); p += dot(p, p.yzx + 33.33); return fract((p.x + p.y) * p.z); }`,
+      )
+      .replace(
+        'vec4 diffuseColor = vec4( diffuse, opacity );',
+        `int cls = int(vCls + 0.5);
+vec3 base = uPalette[cls];
+if (cls == 9 && fract(vShade * 37.0) > 0.55) { cls = 15; base = uPalette[15]; }
+if (cls == 8 && fract(vShade * 53.0) > 0.6) base = mix(base, vec3(0.22, 0.23, 0.25), 0.7);
+base *= 0.88 + (vShade - 0.5) * 0.9;
+vec4 diffuseColor = vec4(base, opacity);`,
+      )
+      .replace(
+        '#include <emissivemap_fragment>',
+        `#include <emissivemap_fragment>
+if ((cls == 9 || cls == 15) && uNight > 0.0 && vWorld.y > 1.2) {
+  vec3 wn = normalize(cross(dFdx(vWorld), dFdy(vWorld)));
+  if (abs(wn.y) < 0.3) {
+    vec2 t = normalize(vec2(-wn.z, wn.x));
+    float along = dot(vWorld.xz, t) / 2.6;
+    float fy = fract(vWorld.y / 3.0);
+    float fx = fract(along);
+    float win = step(0.35, fy) * step(fy, 0.78) * step(0.28, fx) * step(fx, 0.72);
+    float lit = step(0.58, h13(vec3(floor(along), floor(vWorld.y / 3.0), floor(vShade * 255.0))));
+    totalEmissiveRadiance += vec3(1.0, 0.78, 0.45) * win * lit * uNight * 1.1;
+  }
+}
+if (cls == 4) totalEmissiveRadiance += vec3(0.02, 0.05, 0.09) * (1.0 - uNight);`,
+      );
+    if (new URLSearchParams(location.search).get('debug') === 'albedo') {
+      shader.fragmentShader = shader.fragmentShader.replace(
+        '#include <dithering_fragment>',
+        '#include <dithering_fragment>\ngl_FragColor = linearToOutputTexel(vec4(diffuseColor.rgb, 1.0));',
+      );
+    }
+  };
+  mat.customProgramCacheKey = () => 'utrecht-city-v1';
+  return { material: mat, uniforms };
+}

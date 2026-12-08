@@ -1,0 +1,52 @@
+export type Season = 'spring' | 'summer' | 'autumn' | 'winter' | 'snow';
+export type Mode = 'bus' | 'tram' | 'train';
+
+export interface BuildingSel {
+  kind: 'building';
+  id: string;
+  year: number | null;
+  height: number;
+  roof: string | null;
+}
+export interface VehicleSel {
+  kind: 'vehicle';
+  vid: string;
+}
+export type Selection = BuildingSel | VehicleSel;
+
+export const ui = $state({
+  timeMode: 'live' as 'live' | 'manual',
+  hour: 12,
+  season: 'auto' as Season | 'auto',
+  pixel: 3, // render-pixel size in CSS px (1 = off)
+  follow: false,
+  selection: null as Selection | null,
+});
+
+// shareable view settings: ?hour=21.5&season=snow&pixel=1&cam=x,y,z,tx,tz
+const q = new URLSearchParams(location.search);
+if (q.has('hour')) { ui.timeMode = 'manual'; ui.hour = Number(q.get('hour')); }
+if (q.has('season')) ui.season = q.get('season') as Season;
+if (q.has('pixel')) ui.pixel = Number(q.get('pixel'));
+export const initialCam = q.get('cam')?.split(',').map(Number);
+
+export const stats = $state({
+  tilesLoaded: 0,
+  tilesLoading: 0,
+  vehicles: { bus: 0, tram: 0, train: 0 } as Record<Mode, number>,
+  updated: 0, // ms epoch of last successful poll
+  error: '',
+});
+
+export function currentSeason(): Season {
+  if (ui.season !== 'auto') return ui.season;
+  const m = new Date().getMonth();
+  return m < 2 || m === 11 ? 'winter' : m < 5 ? 'spring' : m < 8 ? 'summer' : 'autumn';
+}
+
+export function sceneDate(): Date {
+  if (ui.timeMode === 'live') return new Date();
+  const d = new Date();
+  d.setHours(Math.floor(ui.hour), Math.round((ui.hour % 1) * 60), 0, 0);
+  return d;
+}

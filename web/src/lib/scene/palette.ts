@@ -1,0 +1,44 @@
+import { Color } from 'three';
+import type { Season } from '../state.svelte';
+
+// Order must match pipeline/config.py CLS
+export const CLASSES = [
+  'earth', 'road', 'paving', 'green', 'water', 'quay', 'rail', 'bridge',
+  'roof', 'wall', 'cycle', 'unpaved', 'busway', 'yard', 'roof_flat', 'wall2',
+] as const;
+type Cls = (typeof CLASSES)[number];
+
+const BASE: Record<Cls, string> = {
+  earth: '#a9a77c',
+  road: '#6e7077',
+  paving: '#bdb6a8',
+  green: '#78a957',
+  water: '#4d8bb5',
+  quay: '#8b6a55',
+  rail: '#7a6c60',
+  bridge: '#a29684',
+  roof: '#b65f45',       // pitched: terracotta / dark tiles mix via per-building shade
+  wall: '#c07a5c',       // Utrecht brick
+  cycle: '#b2564c',      // Dutch red asphalt
+  unpaved: '#c8b48c',
+  busway: '#7b6f6a',
+  yard: '#aaa38f',
+  roof_flat: '#8c8c8a',
+  wall2: '#e2d6c0',      // plaster / light facades
+};
+
+const SEASON: Record<Season, Partial<Record<Cls, string>>> = {
+  spring: { green: '#86c45a', earth: '#a8ad78' },
+  summer: {},
+  autumn: { green: '#b7893f', earth: '#a99a6c' },
+  winter: { green: '#7f8f62', earth: '#9d9a7f', water: '#55819f' },
+  snow: {
+    green: '#eef2f5', earth: '#e9edf0', unpaved: '#e4e8ec', yard: '#dfe3e6',
+    roof: '#e8ecef', roof_flat: '#f1f4f6', paving: '#cfd3d6', water: '#6d8ea3', rail: '#d6d8da',
+  },
+};
+
+export function palette(season: Season): Color[] {
+  const p = { ...BASE, ...SEASON[season] };
+  return CLASSES.map((c) => new Color(p[c]));
+}

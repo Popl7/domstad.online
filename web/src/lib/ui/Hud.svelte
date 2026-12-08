@@ -1,0 +1,110 @@
+<script lang="ts">
+  import { onMount } from 'svelte';
+  import { stats, ui, currentSeason, type Season } from '../state.svelte';
+  import { world } from '../world';
+
+  let now = $state(Date.now());
+  onMount(() => {
+    const t = setInterval(() => (now = Date.now()), 1000);
+    return () => clearInterval(t);
+  });
+
+  const total = $derived(stats.vehicles.bus + stats.vehicles.tram + stats.vehicles.train);
+  const ago = $derived(stats.updated ? Math.round((now - stats.updated) / 1000) : null);
+  const clock = $derived.by(() => {
+    if (ui.timeMode === 'live') return new Date(now).toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit' });
+    const h = Math.floor(ui.hour), m = Math.round((ui.hour % 1) * 60);
+    return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+  });
+
+  // vehicle details are read from the (non-reactive) manager on every tick
+  const vehicle = $derived.by(() => {
+    now;
+    const s = ui.selection;
+    return s?.kind === 'vehicle' ? world.vehicles?.vehicles.get(s.vid) : undefined;
+  });
+
+  const seasons: (Season | 'auto')[] = ['auto', 'spring', 'summer', 'autumn', 'winter', 'snow'];
+  const MODE_NL = { bus: 'Bus', tram: 'Tram', train: 'Trein' };
+  const ROOF = { slanted: 'schuin', multiple_horizontal: 'plat, meerdere niveaus', single_horizontal: 'plat', horizontal: 'plat' } as Record<string, string>;
+</script>
+
+<header class="panel title">
+  <h1>Utrecht <span class="live" class:off={!!stats.error}>● live</span></h1>
+  <div class="row">
+    <span class="chip bus">{stats.vehicles.bus} bus</span>
+    <span class="chip tram">{stats.vehicles.tram} tram</span>
+    <span class="chip train">{stats.vehicles.train} trein</span>
+  </div>
+  <div class="muted">
+    {#if stats.error}{stats.error}{:else if ago != null}{total} voertuigen · {ago}s geleden bijgewerkt{:else}verbinden…{/if}
+  </div>
+  {#if stats.tilesLoading > 0}
+    <div class="muted">stad laden… {stats.tilesLoaded}/100</div>
+  {/if}
+</header>
+
+<section class="panel controls">
+  <div class="clock">{clock}</div>
+  <label class="row">
+    <input type="checkbox" checked={ui.timeMode === 'live'}
+      onchange={(e) => (ui.timeMode = e.currentTarget.checked ? 'live' : 'manual')} />
+    echte tijd
+  </label>
+  {#if ui.timeMode === 'manual'}
+    <input type="range" min="0" max="23.75" step="0.25" bind:value={ui.hour} />
+  {/if}
+  <label>
+    seizoen
+    <select bind:value={ui.season}>
+      {#each seasons as s}<option value={s}>{s === 'auto' ? `auto (${currentSeason()})` : s}</option>{/each}
+    </select>
+  </label>
+  <label>
+    pixels
+    <input type="range" min="1" max="6" step="1" bind:value={ui.pixel} />
+  </label>
+  <button onclick={() => world.resetView?.()}>⌂ Dom</button>
+</section>
+
+{#if ui.selection}
+  <section class="panel inspect">
+    <button class="close" onclick={() => (ui.selection = null)} aria-label="sluiten">×</button>
+    {#if ui.selection.kind === 'building'}
+      <h2>Pand</h2>
+      <dl>
+        <dt>Bouwjaar</dt><dd>{ui.selection.year ?? '–'}</dd>
+        <dt>Hoogte</dt><dd>{ui.selection.height} m</dd>
+        <dt>Dak</dt><dd>{ROOF[ui.selection.roof ?? ''] ?? ui.selection.roof ?? '–'}</dd>
+        <dt>BAG-id</dt>
+        <dd><a href={`https://bagviewer.kadaster.nl/lvbag/bag-viewer/?objectId=${ui.selection.id}`} target="_blank" rel="noopener">{ui.selection.id}</a></dd>
+      </dl>
+    {:else if vehicle}
+      <h2>
+        <span class="chip {vehicle.mode}">{MODE_NL[vehicle.mode]} {vehicle.route?.n ?? vehicle.trainType ?? ''}</span>
+      </h2>
+      <dl>
+        {#if vehicle.headsign}<dt>Richting</dt><dd>{vehicle.headsign}</dd>{/if}
+        {#if vehicle.mode === 'train'}
+          <dt>Treinnr.</dt><dd>{vehicle.label}</dd>
+          {#if vehicle.speed != null}<dt>Snelheid</dt><dd>{vehicle.speed} km/u</dd>{/if}
+        {:else}
+          <dt>Voertuig</dt><dd>{vehicle.label ?? '–'}</dd>
+        {/if}
+        <dt>Vervoerder</dt><dd>{vehicle.operator}</dd>
+        <dt>Positie</dt><dd>{Math.max(0, Math.round(now / 1000 - vehicle.fixTs))}s oud</dd>
+      </dl>
+      <label class="row"><input type="checkbox" bind:checked={ui.follow} /> volgen</label>
+    {:else}
+      <p class="muted">Voertuig niet meer in beeld.</p>
+    {/if}
+  </section>
+{/if}
+
+<footer class="attribution">
+  Gebouwen © <a href="https://3dbag.nl" target="_blank" rel="noopener">3DBAG</a> (CC BY 4.0) ·
+  BGT © <a href="https://www.pdok.nl" target="_blank" rel="noopener">PDOK/Kadaster</a> ·
+  OV <a href="https://ovapi.nl" target="_blank" rel="noopener">OVapi</a>/NDOV ·
+  Treinen © NS ·
+  slepen: schuiven · rechts-slepen: draaien · scrollen: zoomen · klik: info
+</footer>

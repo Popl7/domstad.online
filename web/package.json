@@ -1,0 +1,27 @@
+{
+  "name": "utrecht-poly-web",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "check": "svelte-check --tsconfig ./tsconfig.json"
+  },
+  "dependencies": {
+    "@threlte/core": "^8.7.0",
+    "@threlte/extras": "^9.23.1",
+    "suncalc": "^1.9.0",
+    "three": "^0.187.0"
+  },
+  "devDependencies": {
+    "@sveltejs/vite-plugin-svelte": "^7.3.3",
+    "@tsconfig/svelte": "^5.0.9",
+    "@types/suncalc": "^1.9.2",
+    "@types/three": "^0.187.0",
+    "svelte": "^5.60.2",
+    "svelte-check": "^4.7.9",
+    "typescript": "^5.9.3",
+    "vite": "^8.4.1"
+  }
+}

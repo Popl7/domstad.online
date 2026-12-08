@@ -1,0 +1,116 @@
+import { BufferGeometry, Group, Material, Mesh, Vector3 } from 'three';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
+import { stats } from '../state.svelte';
+
+interface TileIndex {
+  tile: number;
+  tiles: { i: number; j: number; x: number; z: number; n: number }[];
+}
+
+interface Tile {
+  i: number;
+  j: number;
+  x: number;
+  z: number;
+  lod0?: Mesh;
+  lod1?: Mesh;
+  loading0?: boolean;
+  loading1?: boolean;
+  info?: Promise<[string, number | null, number, string | null][]>;
+}
+
+const LOD0_IN = 1100;  // load detailed tile when camera (ground distance) is closer than this
+const LOD0_OUT = 1500; // and drop it again beyond this
+const MAX_PARALLEL = 4;
+
+export class TileManager {
+  group = new Group();
+  private tiles: Tile[] = [];
+  private loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+  private queue: { tile: Tile; lod: 0 | 1; d: number }[] = [];
+  private active = 0;
+  private tileSize = 500;
+
+  constructor(private material: Material) {
+    this.group.name = 'city';
+  }
+
+  async init() {
+    const idx: TileIndex = await (await fetch('/tiles/index.json')).json();
+    this.tileSize = idx.tile;
+    this.tiles = idx.tiles.map((t) => ({ i: t.i, j: t.j, x: t.x, z: t.z }));
+  }
+
+  /** Call a few times per second with the camera position. */
+  update(cam: Vector3) {
+    const want: typeof this.queue = [];
+    for (const t of this.tiles) {
+      const d = Math.max(0, Math.hypot(cam.x - t.x, cam.z - t.z) - this.tileSize * 0.5) + Math.max(0, cam.y - 300) * 0.5;
+      if (!t.lod1 && !t.loading1) want.push({ tile: t, lod: 1, d: d + 200 });
+      if (d < LOD0_IN && !t.lod0 && !t.loading0) want.push({ tile: t, lod: 0, d });
+      if (d > LOD0_OUT && t.lod0) this.drop(t);
+      const near = d < LOD0_IN * 1.15;
+      if (t.lod0) t.lod0.visible = near;
+      if (t.lod1) t.lod1.visible = !(t.lod0 && near);
+    }
+    this.queue = want.sort((a, b) => a.d - b.d);
+    this.pump();
+    stats.tilesLoaded = this.tiles.filter((t) => t.lod1).length;
+    stats.tilesLoading = this.active + this.queue.length;
+  }
+
+  private pump() {
+    while (this.active < MAX_PARALLEL && this.queue.length) {
+      const { tile, lod } = this.queue.shift()!;
+      const key = lod === 0 ? 'loading0' : 'loading1';
+      if (tile[key]) continue;
+      tile[key] = true;
+      this.active++;
+      this.load(tile, lod)
+        .catch((e) => console.warn('tile', tile.i, tile.j, lod, e))
+        .finally(() => {
+          tile[key] = false;
+          this.active--;
+          this.pump();
+        });
+    }
+  }
+
+  private async load(t: Tile, lod: 0 | 1) {
+    const gltf = await this.loader.loadAsync(`/tiles/${t.i}_${t.j}_lod${lod}.glb`).catch(() => null);
+    if (!gltf) return;
+    let mesh: Mesh | undefined;
+    gltf.scene.traverse((o) => { if ((o as Mesh).isMesh && !mesh) mesh = o as Mesh; });
+    if (!mesh) return;
+    mesh.updateWorldMatrix(true, false);
+    mesh.removeFromParent();
+    mesh.matrix.copy(mesh.matrixWorld);
+    mesh.matrix.decompose(mesh.position, mesh.quaternion, mesh.scale);
+    mesh.matrixAutoUpdate = false;
+    mesh.material = this.material;
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    mesh.userData = { tile: t, lod };
+    mesh.visible = lod === 1 && !t.lod0;
+    if (lod === 0) t.lod0 = mesh; else t.lod1 = mesh;
+    this.group.add(mesh);
+  }
+
+  private drop(t: Tile) {
+    const m = t.lod0!;
+    this.group.remove(m);
+    (m.geometry as BufferGeometry).dispose();
+    t.lod0 = undefined;
+  }
+
+  /** Meshes currently drawn, for raycasting. */
+  visibleMeshes(): Mesh[] {
+    return this.group.children.filter((o) => o.visible) as Mesh[];
+  }
+
+  info(t: Tile, id: number) {
+    t.info ??= fetch(`/tiles/${t.i}_${t.j}.json`).then((r) => r.json());
+    return t.info.then((arr) => arr[id - 1]);
+  }
+}
