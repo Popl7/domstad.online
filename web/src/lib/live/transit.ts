@@ -24,6 +24,8 @@ interface DayBundle {
   routes: Record<string, RouteInfo>;
   heads: string[];
   trips: Record<string, [string, number, number, number, number[]]>;
+  /** train number -> trip ids (bundles from before trains were baked lack it) */
+  trains?: Record<string, string[]>;
   rail: number[];
 }
 
@@ -104,9 +106,14 @@ export class Trip {
   readonly dir: number;
   readonly line: Polyline;
   readonly headsign: string;
+  /** train number (trips of route type rail) */
+  number?: string;
+  /** m: a vehicle this close to a stop counts as standing at it (trains stop anywhere along a platform) */
+  readonly stopZone: number;
 
   constructor(id: string, routeId: string, route: RouteInfo, dir: number, line: Polyline, headsign: string, flat: number[]) {
     this.id = id; this.routeId = routeId; this.route = route; this.dir = dir; this.line = line; this.headsign = headsign;
+    this.stopZone = route.t === 2 ? 250 : 10;
     const n = flat.length / 3;
     this.s = new Float64Array(n); this.arr = new Float64Array(n); this.dep = new Float64Array(n);
     for (let i = 0; i < n; i++) { this.s[i] = flat[3 * i]; this.arr[i] = flat[3 * i + 1]; this.dep[i] = flat[3 * i + 2]; }
@@ -131,17 +138,32 @@ export class Trip {
     return s[hi]; // dwelling at stop hi (arr[hi] < t < dep[hi])
   }
 
-  /** Timetable time at which the trip passes distance x (inverse of sAt). */
-  timeAt(x: number): number {
+  /** Timetable times at which the trip is at distance x (inverse of sAt): [arrival, departure]
+   *  when x is at a stop (first stop: until departure, last stop: from arrival), else one time.
+   *  Trains never leave before their departure time, so for them a stop covers [-inf, departure]. */
+  timesAt(x: number): [number, number] {
     const { s, arr, dep } = this;
     const n = s.length;
-    if (x <= s[0]) return dep[0];
-    if (x >= s[n - 1]) return arr[n - 1];
+    if (x <= s[0]) return [-Infinity, dep[0]];
+    if (x >= s[n - 1]) return [arr[n - 1], Infinity];
     let lo = 0, hi = n - 1;
     while (hi - lo > 1) { const m = (lo + hi) >> 1; if (s[m] <= x) lo = m; else hi = m; }
-    if (x - s[lo] < 8) return arr[lo]; // at a stop
+    // Standing at a stop inside the scene? (Stops outside it have s < 0 or s > length.)
+    const at = (k: number) => s[k] >= 0 && s[k] <= this.line.length && Math.abs(x - s[k]) < this.stopZone;
+    const near = x - s[lo] <= s[hi] - x ? [lo, hi] : [hi, lo];
+    for (const k of near) {
+      if (at(k)) return [k === 0 || this.route.t === 2 ? -Infinity : arr[k], k === n - 1 ? Infinity : dep[k]];
+    }
     const u = (x - s[lo]) / Math.max(1e-6, s[hi] - s[lo]);
-    return dep[lo] + invEase(u) * (arr[hi] - dep[lo]);
+    const t = dep[lo] + invEase(u) * (arr[hi] - dep[lo]);
+    return [t, t];
+  }
+
+  /** Delay (s) of a vehicle seen at distance x at timetable time `when`. At a stop it is on time
+   *  while the timetable has it standing there, otherwise late/early by the gap to that window. */
+  delayAt(x: number, when: number): number {
+    const [a, b] = this.timesAt(x);
+    return when - Math.max(a, Math.min(b, when));
   }
 }
 
@@ -179,6 +201,8 @@ export interface Network {
   rail: Polyline[];
   trips: Map<string, Trip>;
   tripsByStart: Trip[];
+  /** train number -> its trips today (a number can run twice: last night past midnight, and tonight) */
+  trains: Map<string, Trip[]>;
   toScene: (lat: number, lon: number) => { x: number; z: number };
 }
 
@@ -214,9 +238,15 @@ export function fromDay(d: DayBundle): Network {
     addLine(routeLines, rid, dir, lines[si]);
     if (!heads.has(`${rid}:${dir}`)) heads.set(`${rid}:${dir}`, d.heads[hi]);
   }
+  const trains = new Map<string, Trip[]>();
+  for (const [nr, ids] of Object.entries(d.trains ?? {})) {
+    const list = ids.map((id) => trips.get(id)).filter((t): t is Trip => !!t);
+    for (const t of list) t.number = nr;
+    if (list.length) trains.set(nr, list);
+  }
   return {
     date: d.date, routes: d.routes, lines, routeLines, heads, rail: dedupeRail(lines, d.rail), trips,
-    tripsByStart: [...trips.values()].sort((a, b) => a.start - b.start), toScene: makeGeo(d.geo),
+    tripsByStart: [...trips.values()].sort((a, b) => a.start - b.start), trains, toScene: makeGeo(d.geo),
   };
 }
 
@@ -232,6 +262,6 @@ export function fromStatic(t: StaticTransit): Network {
   }
   return {
     routes: t.routes, lines, routeLines, heads, rail: dedupeRail(lines, t.rail),
-    trips: new Map(), tripsByStart: [], toScene: makeGeo(t.geo),
+    trips: new Map(), tripsByStart: [], trains: new Map(), toScene: makeGeo(t.geo),
   };
 }

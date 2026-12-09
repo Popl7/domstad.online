@@ -7,9 +7,14 @@ import { stats, type Mode } from '../state.svelte';
 import { amsClock } from './clock';
 import { fromDay, fromStatic, Polyline, type Network, type RouteInfo, type Trip } from './transit';
 
-const POLL_MS = 30_000;
+const POLL_MS = 10_000;        // the Worker rewrites vehicles.json about every 20 s
+const REFRESH_S = 20;          // s: usual gap between two snapshots of vehicles.json
+const VANISH_MS = 75_000;      // drop a live vehicle that has been missing from the feed this long
+const RECKON_AHEAD = 40;       // s: a train without timetable keeps going at its speed this long past its fix
+const RECKON_EASE = 8;         // s: dead-reckoning corrections are spread over this long
 const SNAP_MAX = 90;          // m: a fix farther than this from every candidate line moves freely
 const TRIP_SNAP = 120;        // m: a fix farther than this from its trip's line doesn't update the delay
+const TRIP_SNAP_RAIL = 200;   // m: same for trains (many parallel tracks around Utrecht Centraal)
 const DELAY_EASE = 0.5;       // s of delay correction per second (keeps vehicles moving forward)
 const DELAY_SNAP = 150;       // s: larger corrections jump instead of easing
 // Where vehicles.json / day-*.json live: the R2 data domain in production, the Worker as fallback.
@@ -17,7 +22,7 @@ const DATA_BASES = [import.meta.env.VITE_DATA_BASE, '/api'].filter(Boolean) as s
 
 const OPERATORS: Record<string, string> = {
   CXX: 'U-OV (Transdev)', UOV: 'U-OV', QBUZZ: 'Qbuzz', KEOLIS: 'Keolis (Syntus)', ARR: 'Arriva', EBS: 'EBS', GVB: 'GVB',
-  'BRAVO:ARR': 'Arriva', NS: 'NS',
+  'BRAVO:ARR': 'Arriva', NS: 'NS', NSI: 'NS International',
 };
 const operatorName = (code?: string) => (code ? OPERATORS[code] ?? code : '–');
 
@@ -39,6 +44,8 @@ export interface LiveVehicle {
   line?: Polyline;
   dir: 1 | -1;
   s: number; sTarget: number; rate: number;
+  fixS: number;                 // s of the last fix on `line`
+  corr: number; corrT: number;  // dead reckoning: extra m/s for corrT more seconds
   fx: number; fz: number; vx: number; vz: number;
   // pose
   x: number; z: number; h: number;
@@ -160,7 +167,7 @@ export class VehicleManager {
       const body: { t: number; v: ApiVehicle[]; errors?: string[] } = await (await fetchFirst('vehicles.json')).json();
       const now = performance.now();
       for (const a of body.v) this.ingest(a, now);
-      for (const [id, v] of this.vehicles) if (v.live && now - v.seen > 2.5 * POLL_MS) this.vehicles.delete(id);
+      for (const [id, v] of this.vehicles) if (v.live && now - v.seen > VANISH_MS) this.vehicles.delete(id);
       stats.updated = Date.now();
       stats.dataAge = Math.max(0, Math.round(Date.now() / 1000 - body.t));
       stats.error = body.errors?.length ? body.errors.join('; ') : '';
@@ -174,14 +181,15 @@ export class VehicleManager {
     const route = a.r ? net.routes[a.r] : undefined;
     const mode: Mode = a.src === 'ns' ? 'train' : modeOf(route);
     const p = net.toScene(a.la, a.lo);
-    const trip = a.tr ? net.trips.get(a.tr) : undefined;
+    // Buses carry their GTFS trip; NS trains are matched to theirs by train number.
+    const trip = a.tr ? net.trips.get(a.tr) : a.src === 'ns' && a.l ? this.trainTrip(a.l) : undefined;
 
     let v = this.vehicles.get(a.id);
     const isNew = !v;
     if (!v) {
       v = {
         id: a.id, mode, live: true, delay: 0, delayTarget: 0, dir: 1, s: 0, sTarget: 0, rate: 0,
-        fx: p.x, fz: p.z, vx: 0, vz: 0, x: p.x, z: p.z, h: 0, visible: true, seen: now, fixTs: 0,
+        fixS: 0, corr: 0, corrT: 0, fx: p.x, fz: p.z, vx: 0, vz: 0, x: p.x, z: p.z, h: 0, visible: true, seen: now, fixTs: 0,
       };
       this.vehicles.set(a.id, v);
     }
@@ -201,22 +209,37 @@ export class VehicleManager {
       this.everLive.add(trip.id);
       const sched = this.vehicles.get(`sched:${trip.id}`);
       if (sched) this.vehicles.delete(sched.id);
+      const newTrip = v.trip !== trip;
       v.trip = trip;
+      v.line = undefined;
       v.headsign = trip.headsign;
       const proj = trip.line.project(p.x, p.z);
-      if (proj.d < TRIP_SNAP) {
+      if (proj.d < (v.mode === 'train' ? TRIP_SNAP_RAIL : TRIP_SNAP)) {
         const fixSec = this.serviceSec() - (Date.now() / 1000 - a.ts);
-        v.delayTarget = Math.max(-600, Math.min(3600, fixSec - trip.timeAt(proj.s)));
-        if (isNew) v.delay = sched ? sched.delay : v.delayTarget;
+        v.delayTarget = Math.max(-600, Math.min(3600, trip.delayAt(proj.s, fixSec)));
+        if (isNew || newTrip) v.delay = sched ? sched.delay : v.delayTarget;
       }
       return;
     }
 
-    // No timetable for this vehicle (NS trains, unknown trip ids): glide between fixes.
+    // No timetable for this vehicle (unmatched trains, unknown trip ids): glide between fixes.
     v.trip = undefined;
     v.headsign = a.r ? net.heads.get(`${a.r}:${a.d ?? 0}`) : undefined;
-    const interval = isNew || !prevFix ? POLL_MS / 1000 : Math.min(90, Math.max(8, a.ts - prevFix));
+    const interval = isNew || !prevFix ? REFRESH_S : Math.min(90, Math.max(8, a.ts - prevFix));
     this.glide(v, a, p, isNew, interval);
+  }
+
+  /** Today's trip for a train number: the run under way now, or the nearest in time (within an hour). */
+  private trainTrip(nr: string): Trip | undefined {
+    const list = this.net?.trains.get(nr);
+    if (!list) return undefined;
+    const sec = this.serviceSec();
+    let best: Trip | undefined, bestGap = 3600;
+    for (const t of list) {
+      const gap = sec < t.start ? t.start - sec : sec > t.end ? sec - t.end : 0;
+      if (gap < bestGap) { best = t; bestGap = gap; }
+    }
+    return best;
   }
 
   private glide(v: LiveVehicle, a: ApiVehicle, p: { x: number; z: number }, isNew: boolean, interval: number) {
@@ -239,15 +262,21 @@ export class VehicleManager {
     }
     if (!line || !proj || proj.d > SNAP_MAX) {
       v.line = undefined;
+      v.corrT = 0;
       if (isNew) { v.x = p.x; v.z = p.z; }
       v.fx = p.x; v.fz = p.z;
       v.vx = (p.x - v.x) / interval; v.vz = (p.z - v.z) / interval;
       return;
     }
+    // A train's reported speed keeps it moving between fixes (dead reckoning) instead of
+    // stopping at its last known position until the next fix.
+    const speed = v.mode === 'train' && (a.sp ?? 0) >= 5 ? a.sp! / 3.6 : 0;
+    const age = Math.min(120, Math.max(0, Date.now() / 1000 - a.ts));
     if (line !== v.line || isNew) {
       v.line = line;
-      v.s = v.sTarget = proj.s;
+      v.s = v.sTarget = v.fixS = proj.s;
       v.rate = 0;
+      v.corrT = 0;
       v.dir = reversed ? -1 : 1;
       if (v.mode === 'train' && a.b != null) {
         const pt = line.at(proj.s, { x: 0, z: 0, h: 0 });
@@ -255,13 +284,28 @@ export class VehicleManager {
         const diff = Math.abs(((((a.b - shapeBearing) % 360) + 540) % 360) - 180);
         v.dir = diff > 90 ? -1 : 1;
       }
+      if (speed) this.reckon(v, proj.s, speed, age, true);
       return;
     }
-    const delta = proj.s - v.s;
-    if (Math.abs(delta) > 2000) { v.s = v.sTarget = proj.s; v.rate = 0; return; }
-    if (Math.abs(delta) > 5) v.dir = delta > 0 ? 1 : -1;
+    const moved = proj.s - v.fixS;
+    v.fixS = proj.s;
+    if (Math.abs(moved) > 2000) { v.s = v.sTarget = proj.s; v.rate = 0; v.corrT = 0; return; }
+    if (Math.abs(moved) > 5) v.dir = moved > 0 ? 1 : -1;
+    if (speed) { this.reckon(v, proj.s, speed, age, false); return; }
+    v.corrT = 0;
     v.sTarget = proj.s;
-    v.rate = delta / interval;
+    v.rate = (proj.s - v.s) / interval;
+  }
+
+  /** Dead reckoning: where a vehicle seen at s0 `age` seconds ago at `speed` m/s is now. Small
+   *  errors are eased out over RECKON_EASE s; it then keeps going for RECKON_AHEAD s. */
+  private reckon(v: LiveVehicle, s0: number, speed: number, age: number, snap: boolean) {
+    const expected = s0 + v.dir * speed * age;
+    const err = expected - v.s;
+    if (snap || Math.abs(err) > 400) { v.s = expected; v.corrT = 0; }
+    else { v.corr = err / RECKON_EASE; v.corrT = RECKON_EASE; }
+    v.rate = v.dir * speed;
+    v.sTarget = expected + v.dir * speed * RECKON_AHEAD;
   }
 
   /** Seconds after midnight of the loaded service day (continues past 24h until the next day loads). */
@@ -283,9 +327,9 @@ export class VehicleManager {
       if (!this.vehicles.has(id)) {
         this.vehicles.set(id, {
           id, mode: modeOf(t.route), live: false, trip: t, delay: 0, delayTarget: 0, dir: 1,
-          s: 0, sTarget: 0, rate: 0, fx: 0, fz: 0, vx: 0, vz: 0, x: 0, z: 0, h: 0, visible: true,
+          s: 0, sTarget: 0, rate: 0, fixS: 0, corr: 0, corrT: 0, fx: 0, fz: 0, vx: 0, vz: 0, x: 0, z: 0, h: 0, visible: true,
           seen: performance.now(), fixTs: 0, route: t.route, headsign: t.headsign,
-          operator: operatorName(t.route.a),
+          operator: operatorName(t.route.a), label: t.number,
         });
       }
     }
@@ -323,6 +367,7 @@ export class VehicleManager {
         line = v.trip.line;
         v.dir = 1;
       } else if (v.line) {
+        if (v.corrT > 0) { const k = Math.min(dt, v.corrT); v.s += v.corr * k; v.corrT -= k; }
         if (v.rate !== 0) {
           const next = v.s + v.rate * dt;
           v.s = v.rate > 0 ? Math.min(next, v.sTarget) : Math.max(next, v.sTarget);

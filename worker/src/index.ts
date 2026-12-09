@@ -1,8 +1,9 @@
 // Domstad Live Worker
 //  - serves the static site (Workers Static Assets)
-//  - cron (every minute): fetches OVapi GTFS-RT + NS Virtual Train API once, filters to the
-//    scene and writes vehicles.json to R2. Browsers read it from the R2 custom domain
-//    (data.domstad.online), so visitors cost no Worker requests and OVapi sees one client.
+//  - cron (every minute): fetches OVapi GTFS-RT + NS Virtual Train API REFRESHES_PER_MINUTE
+//    times (default 3, so every 20 s), filters to the scene and writes vehicles.json to R2.
+//    Browsers read it from the R2 custom domain (data.domstad.online), so visitors cost no
+//    Worker requests and OVapi sees one client.
 //  - /api/vehicles.json and /api/day-YYYYMMDD.json: same data through the Worker (local dev,
 //    and fallback when the data domain is unreachable). Refreshes inline if the cron is idle.
 import { decodeVehiclePositions } from './pb';
@@ -12,6 +13,7 @@ export interface Env {
   DATA: R2Bucket;
   NS_API_KEY?: string;
   BBOX: string; // "minLon,minLat,maxLon,maxLat"
+  REFRESHES_PER_MINUTE?: string;
 }
 
 const OVAPI = 'https://gtfs.ovapi.nl/nl/vehiclePositions.pb';
@@ -20,6 +22,7 @@ const UA = 'domstad-live (hobby 3D transit map)';
 const MAX_FIX_AGE_S = 300;  // drop vehicles whose last fix is older than this
 const LAST_GOOD_S = 600;    // keep a failed source's previous vehicles this long
 const STALE_S = 150;        // /api refreshes inline when vehicles.json is older than this
+const FETCH_TIMEOUT_MS = 10_000;
 const VEHICLES_KEY = 'vehicles.json';
 
 export interface OutVehicle {
@@ -37,7 +40,8 @@ export interface OutVehicle {
   b?: number;   // bearing degrees (ns)
 }
 
-interface SourceState { ok?: number; backoff?: number; err?: string }
+// lag: s between the newest fix and the fetch (how stale the upstream copy was)
+interface SourceState { ok?: number; backoff?: number; err?: string; lag?: number }
 export interface VehiclesFile {
   t: number;
   v: OutVehicle[];
@@ -55,8 +59,15 @@ export default {
     return env.ASSETS.fetch(req);
   },
 
-  async scheduled(_ev: ScheduledController, env: Env, ctx: ExecutionContext) {
-    ctx.waitUntil(refresh(env));
+  async scheduled(ev: ScheduledController, env: Env) {
+    // Cron runs once a minute at most, so refresh several times spread over the minute. Waiting
+    // costs no CPU time; a scheduled handler may run for up to 15 minutes.
+    const runs = Math.max(1, Math.min(6, Number(env.REFRESHES_PER_MINUTE ?? 3) || 1));
+    for (let k = 0; k < runs; k++) {
+      const wait = ev.scheduledTime + (k * 60_000) / runs - Date.now();
+      if (wait > 0) await new Promise((r) => setTimeout(r, wait));
+      await refresh(env).catch((e) => console.error('refresh failed', e));
+    }
   },
 };
 
@@ -75,13 +86,13 @@ async function serveVehicles(env: Env, ctx: ExecutionContext): Promise<Response>
   if (obj) {
     const text = await obj.text();
     const t = Number(text.match(/^\{"t":(\d+)/)?.[1] ?? 0);
-    if (now - t < STALE_S) return json(text, 15);
+    if (now - t < STALE_S) return json(text, 5);
     // stale: cron not running (e.g. local dev) -> refresh now, but answer with what we have if that fails
     const fresh = await refresh(env).catch(() => null);
-    return json(fresh ? JSON.stringify(fresh) : text, 15);
+    return json(fresh ? JSON.stringify(fresh) : text, 5);
   }
   const fresh = await refresh(env);
-  return json(JSON.stringify(fresh), 15);
+  return json(JSON.stringify(fresh), 5);
 }
 
 async function serveDay(req: Request, env: Env, key: string): Promise<Response> {
@@ -119,8 +130,11 @@ export async function refresh(env: Env): Promise<VehiclesFile> {
       out.errors.push(`${name}: ${st.err ?? 'upstream error'}, retrying soon${reuse()}`);
     } else {
       try {
-        out.v.push(...(await sources[name]()));
+        const got = await sources[name]();
+        out.v.push(...got);
         st.ok = now; st.backoff = undefined; st.err = undefined;
+        // NS positions carry no fix time (ts = fetch time), so only OVapi has a meaningful lag
+        st.lag = name === 'ov' && got.length ? now - Math.max(...got.map((v) => v.ts)) : undefined;
       } catch (e) {
         st.err = (e as Error).message;
         st.backoff = now + (st.err.includes('429') ? 180 : 60);
@@ -131,13 +145,18 @@ export async function refresh(env: Env): Promise<VehiclesFile> {
   }));
 
   await env.DATA.put(VEHICLES_KEY, JSON.stringify(out), {
-    httpMetadata: { contentType: 'application/json', cacheControl: 'public, max-age=15' },
+    httpMetadata: { contentType: 'application/json', cacheControl: 'public, max-age=5' },
   });
   return out;
 }
 
 async function fetchOvapi(keep: (la: number, lo: number) => boolean, now: number): Promise<OutVehicle[]> {
-  const r = await fetch(OVAPI, { headers: { 'user-agent': UA } });
+  // Ask for the uncompressed file: OVapi regenerates it every second, while its gzip copy (what a
+  // Worker gets by default) lags up to ~30 s behind.
+  const r = await fetch(OVAPI, {
+    headers: { 'user-agent': UA, 'accept-encoding': 'identity' },
+    signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+  });
   if (!r.ok) throw new Error(`HTTP ${r.status}`);
   const { vehicles } = decodeVehiclePositions(new Uint8Array(await r.arrayBuffer()), keep);
   return vehicles
@@ -151,7 +170,10 @@ async function fetchOvapi(keep: (la: number, lo: number) => boolean, now: number
 
 async function fetchNs(env: Env, keep: (la: number, lo: number) => boolean, now: number): Promise<OutVehicle[]> {
   if (!env.NS_API_KEY) return [];
-  const r = await fetch(NS, { headers: { 'Ocp-Apim-Subscription-Key': env.NS_API_KEY, 'user-agent': UA } });
+  const r = await fetch(NS, {
+    headers: { 'Ocp-Apim-Subscription-Key': env.NS_API_KEY, 'user-agent': UA },
+    signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+  });
   if (!r.ok) throw new Error(`HTTP ${r.status}`);
   const body: any = await r.json();
   // Response shape: { payload: { treinen: [{ treinNummer, ritId, lat, lng, snelheid, richting, type, ... }] } }

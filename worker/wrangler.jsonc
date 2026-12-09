@@ -17,7 +17,8 @@
 			"custom_domain": true
 		}
 	],
-	// Fetch live vehicles once a minute into R2 (one upstream client, no per-visitor Worker cost)
+	// Fetch live vehicles into R2 (one upstream client, no per-visitor Worker cost). Cron fires once
+	// a minute; each run refreshes REFRESHES_PER_MINUTE times (see vars).
 	"triggers": {
 		"crons": [
 			"* * * * *"
@@ -33,7 +34,10 @@
 	],
 	"vars": {
 		// lon/lat box of the scene + 400 m (printed by pipeline/build_transit.py, = transit.json geo.bbox)
-		"BBOX": "5.0789,52.0644,5.1638,52.1168"
+		"BBOX": "5.0789,52.0644,5.1638,52.1168",
+		// vehicles.json refreshes per cron run (1-6). Each costs about 5 ms CPU; the Workers free
+		// plan allows 10 ms per invocation, so use 1 there.
+		"REFRESHES_PER_MINUTE": "3"
 	}
 	// NS_API_KEY is a secret:  npx wrangler secret put NS_API_KEY
 	//  (for local dev put NS_API_KEY=... in worker/.dev.vars)

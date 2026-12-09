@@ -13,7 +13,9 @@ Output data/out/day-YYYYMMDD.json (also copied to web/public/data/ for local dev
               A trip that enters/leaves the scene starts/ends with the stop just outside it,
               at s < 0 / s > shape length (approximate: straight-line distance to the shape end).
               (trips of the previous service day that run past midnight are included, shifted -24 h)
-  rail:     [shape_idx, ...]  train shapes for snapping NS positions
+              Buses, trams and trains.
+  trains:   {train_number: [trip_id, ...]}  for matching NS positions (train number) to a trip
+  rail:     [shape_idx, ...]  train shapes for snapping NS positions without a matching trip
 
 Needs data/raw/gtfs/gtfs-nl.zip (downloaded by build_transit.py or `--download`).
 """
@@ -113,13 +115,13 @@ def build(day: date, z: zipfile.ZipFile, cache: dict):
 
     heads, head_idx = [], {}
     out_trips, used_routes, rail_use = {}, set(), Counter()
+    train_nr = defaultdict(list)
     stops_xy = cache["stops_xy"]
     for tid, (t, shift) in trips.items():
         rtype = routes[t["route_id"]]["route_type"]
         if rtype == "2":
             rail_use[(t["route_id"], t["direction_id"], t["shape_id"])] += 1
-            continue
-        if rtype not in ("0", "3") or tid not in st:
+        if rtype not in ("0", "2", "3") or tid not in st:
             continue
         times = st[tid]
         if shift and times[-1][2] + shift < 0:
@@ -173,6 +175,8 @@ def build(day: date, z: zipfile.ZipFile, cache: dict):
             heads.append(hs)
         out_trips[tid] = [t["route_id"], int(t["direction_id"] or 0), si, head_idx[hs], flat]
         used_routes.add(t["route_id"])
+        if rtype == "2" and t["trip_short_name"]:
+            train_nr[t["trip_short_name"]].append(tid)
 
     # trains: most used shape per route direction, for snapping NS positions
     best = {}
@@ -190,6 +194,7 @@ def build(day: date, z: zipfile.ZipFile, cache: dict):
                          "a": routes[rid]["agency_id"]} for rid in sorted(used_routes)},
         "heads": heads,
         "trips": out_trips,
+        "trains": dict(train_nr),
         "rail": rail,
     }
     OUT.mkdir(parents=True, exist_ok=True)
