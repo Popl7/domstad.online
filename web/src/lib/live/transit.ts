@@ -24,13 +24,66 @@ interface DayBundle {
   routes: Record<string, RouteInfo>;
   heads: string[];
   trips: Record<string, [string, number, number, number, number[]]>;
+  /** train number -> trip ids (bundles from before trains were baked lack it) */
+  trains?: Record<string, string[]>;
   rail: number[];
 }
+
+/** Ground and bridge-deck heights on a coarse grid (pipeline/terrain.py, heights.bin.gz). */
+export class HeightGrid {
+  private constructor(
+    readonly nx: number, readonly nz: number, readonly cell: number,
+    readonly x0: number, readonly z0: number,
+    private g: Float32Array, private d: Float32Array, // d: NaN where there is no deck
+  ) {}
+
+  static async load(url: string): Promise<HeightGrid> {
+    const r = await fetch(url);
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    let buf = await r.arrayBuffer();
+    const b = new Uint8Array(buf, 0, 2);
+    if (b[0] === 0x1f && b[1] === 0x8b) { // still gzipped (not undone by Content-Encoding)
+      buf = await new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+    }
+    const head = new DataView(buf, 0, 24);
+    const nx = head.getInt32(0, true), nz = head.getInt32(4, true);
+    const cell = head.getFloat32(8, true), x0 = head.getFloat32(12, true), z0 = head.getFloat32(16, true);
+    const n = nx * nz;
+    const gd = new Int16Array(buf, 24, n), dd = new Int16Array(buf, 24 + 2 * n, n);
+    const g = new Float32Array(n), d = new Float32Array(n);
+    for (let row = 0; row < nz; row++) { // ground is stored as differences along each row
+      let acc = 0;
+      for (let col = 0; col < nx; col++) { const k = row * nx + col; acc += gd[k]; g[k] = acc / 10; }
+    }
+    for (let k = 0; k < n; k++) d[k] = dd[k] === -32768 ? NaN : dd[k] / 10;
+    return new HeightGrid(nx, nz, cell, x0, z0, g, d);
+  }
+
+  /** Ground height (bilinear between cell centres). */
+  ground(x: number, z: number) {
+    const fx = Math.max(0, Math.min(this.nx - 1.001, (x - this.x0) / this.cell - 0.5));
+    const fz = Math.max(0, Math.min(this.nz - 1.001, (z - this.z0) / this.cell - 0.5));
+    const i = Math.floor(fx), j = Math.floor(fz), u = fx - i, v = fz - j, k = j * this.nx + i, g = this.g;
+    return (g[k] * (1 - u) + g[k + 1] * u) * (1 - v) + (g[k + this.nx] * (1 - u) + g[k + this.nx + 1] * u) * v;
+  }
+
+  /** Height of a bridge or viaduct deck at this point, NaN if there is none. */
+  deck(x: number, z: number) {
+    const i = Math.floor((x - this.x0) / this.cell), j = Math.floor((z - this.z0) / this.cell);
+    if (i < 0 || j < 0 || i >= this.nx || j >= this.nz) return NaN;
+    return this.d[j * this.nx + i];
+  }
+}
+
+const H_STEP = 2;    // m between samples of a line's height profile
+const H_JOIN = 1.2;  // m: a deck this close to the height a line is at continues its road
 
 export class Polyline {
   readonly pts: Float64Array;   // x0, z0, x1, z1, ...
   readonly cum: Float64Array;   // cumulative length at each point
   readonly length: number;
+  /** Height every H_STEP metres along the line (unset: y = 0). */
+  private ys?: Float32Array;
 
   constructor(flat: number[]) {
     this.pts = Float64Array.from(flat);
@@ -62,8 +115,8 @@ export class Polyline {
     return { s: bestS, d: Math.sqrt(best) };
   }
 
-  /** Point and heading (radians, atan2(dx, dz)) at distance s. */
-  at(s: number, out: { x: number; z: number; h: number }) {
+  /** Point, heading (radians, atan2(dx, dz)), height and slope (dy/ds) at distance s. */
+  at(s: number, out: { x: number; z: number; h: number; y?: number; slope?: number }) {
     const c = this.cum, p = this.pts;
     s = Math.max(0, Math.min(this.length, s));
     let lo = 0, hi = c.length - 1;
@@ -77,7 +130,51 @@ export class Polyline {
     out.x = ax + u * (bx - ax);
     out.z = az + u * (bz - az);
     out.h = Math.atan2(bx - ax, bz - az);
+    const ys = this.ys;
+    if (ys) {
+      const f = s / H_STEP, k = Math.min(Math.floor(f), ys.length - 2);
+      out.y = ys[k] + (f - k) * (ys[k + 1] - ys[k]);
+      out.slope = (ys[k + 1] - ys[k]) / H_STEP;
+    } else {
+      out.y = 0; out.slope = 0;
+    }
     return out;
+  }
+
+  /** Height profile over the terrain. Where the line crosses a bridge or viaduct it drives on
+   *  the deck if the deck carries on at the height the line is at (a ramp or embankment leads
+   *  onto it), and stays on the ground below if the deck is clearly higher (it passes under). */
+  setHeights(grid: HeightGrid) {
+    this.ys = undefined;
+    const n = Math.max(2, Math.ceil(this.length / H_STEP) + 1);
+    const g = new Float32Array(n), d = new Float32Array(n);
+    const p = { x: 0, z: 0, h: 0 };
+    for (let k = 0; k < n; k++) {
+      this.at(k * H_STEP, p);
+      g[k] = grid.ground(p.x, p.z);
+      d[k] = grid.deck(p.x, p.z);
+    }
+    // walk the line both ways: a deck joined from either end is driven on
+    const on = new Uint8Array(n);
+    const walk = (from: number, to: number, step: number) => {
+      let deck = false, prev = g[from];
+      for (let k = from; k !== to + step; k += step) {
+        deck = !Number.isNaN(d[k]) && (deck || Math.abs(d[k] - prev) < H_JOIN);
+        prev = deck ? d[k] : g[k];
+        if (deck) on[k] = 1;
+      }
+    };
+    walk(0, n - 1, 1);
+    walk(n - 1, 0, -1);
+    const raw = new Float32Array(n);
+    for (let k = 0; k < n; k++) raw[k] = on[k] ? d[k] : g[k];
+    const ys = new Float32Array(n); // light smoothing: the grid is coarse
+    for (let k = 0; k < n; k++) {
+      let sum = 0, cnt = 0;
+      for (let j = Math.max(0, k - 2); j <= Math.min(n - 1, k + 2); j++) { sum += raw[j]; cnt++; }
+      ys[k] = sum / cnt;
+    }
+    this.ys = ys;
   }
 }
 
@@ -104,9 +201,14 @@ export class Trip {
   readonly dir: number;
   readonly line: Polyline;
   readonly headsign: string;
+  /** train number (trips of route type rail) */
+  number?: string;
+  /** m: a vehicle this close to a stop counts as standing at it (trains stop anywhere along a platform) */
+  readonly stopZone: number;
 
   constructor(id: string, routeId: string, route: RouteInfo, dir: number, line: Polyline, headsign: string, flat: number[]) {
     this.id = id; this.routeId = routeId; this.route = route; this.dir = dir; this.line = line; this.headsign = headsign;
+    this.stopZone = route.t === 2 ? 250 : 10;
     const n = flat.length / 3;
     this.s = new Float64Array(n); this.arr = new Float64Array(n); this.dep = new Float64Array(n);
     for (let i = 0; i < n; i++) { this.s[i] = flat[3 * i]; this.arr[i] = flat[3 * i + 1]; this.dep[i] = flat[3 * i + 2]; }
@@ -131,17 +233,32 @@ export class Trip {
     return s[hi]; // dwelling at stop hi (arr[hi] < t < dep[hi])
   }
 
-  /** Timetable time at which the trip passes distance x (inverse of sAt). */
-  timeAt(x: number): number {
+  /** Timetable times at which the trip is at distance x (inverse of sAt): [arrival, departure]
+   *  when x is at a stop (first stop: until departure, last stop: from arrival), else one time.
+   *  Trains never leave before their departure time, so for them a stop covers [-inf, departure]. */
+  timesAt(x: number): [number, number] {
     const { s, arr, dep } = this;
     const n = s.length;
-    if (x <= s[0]) return dep[0];
-    if (x >= s[n - 1]) return arr[n - 1];
+    if (x <= s[0]) return [-Infinity, dep[0]];
+    if (x >= s[n - 1]) return [arr[n - 1], Infinity];
     let lo = 0, hi = n - 1;
     while (hi - lo > 1) { const m = (lo + hi) >> 1; if (s[m] <= x) lo = m; else hi = m; }
-    if (x - s[lo] < 8) return arr[lo]; // at a stop
+    // Standing at a stop inside the scene? (Stops outside it have s < 0 or s > length.)
+    const at = (k: number) => s[k] >= 0 && s[k] <= this.line.length && Math.abs(x - s[k]) < this.stopZone;
+    const near = x - s[lo] <= s[hi] - x ? [lo, hi] : [hi, lo];
+    for (const k of near) {
+      if (at(k)) return [k === 0 || this.route.t === 2 ? -Infinity : arr[k], k === n - 1 ? Infinity : dep[k]];
+    }
     const u = (x - s[lo]) / Math.max(1e-6, s[hi] - s[lo]);
-    return dep[lo] + invEase(u) * (arr[hi] - dep[lo]);
+    const t = dep[lo] + invEase(u) * (arr[hi] - dep[lo]);
+    return [t, t];
+  }
+
+  /** Delay (s) of a vehicle seen at distance x at timetable time `when`. At a stop it is on time
+   *  while the timetable has it standing there, otherwise late/early by the gap to that window. */
+  delayAt(x: number, when: number): number {
+    const [a, b] = this.timesAt(x);
+    return when - Math.max(a, Math.min(b, when));
   }
 }
 
@@ -179,6 +296,8 @@ export interface Network {
   rail: Polyline[];
   trips: Map<string, Trip>;
   tripsByStart: Trip[];
+  /** train number -> its trips today (a number can run twice: last night past midnight, and tonight) */
+  trains: Map<string, Trip[]>;
   toScene: (lat: number, lon: number) => { x: number; z: number };
 }
 
@@ -214,9 +333,15 @@ export function fromDay(d: DayBundle): Network {
     addLine(routeLines, rid, dir, lines[si]);
     if (!heads.has(`${rid}:${dir}`)) heads.set(`${rid}:${dir}`, d.heads[hi]);
   }
+  const trains = new Map<string, Trip[]>();
+  for (const [nr, ids] of Object.entries(d.trains ?? {})) {
+    const list = ids.map((id) => trips.get(id)).filter((t): t is Trip => !!t);
+    for (const t of list) t.number = nr;
+    if (list.length) trains.set(nr, list);
+  }
   return {
     date: d.date, routes: d.routes, lines, routeLines, heads, rail: dedupeRail(lines, d.rail), trips,
-    tripsByStart: [...trips.values()].sort((a, b) => a.start - b.start), toScene: makeGeo(d.geo),
+    tripsByStart: [...trips.values()].sort((a, b) => a.start - b.start), trains, toScene: makeGeo(d.geo),
   };
 }
 
@@ -232,6 +357,6 @@ export function fromStatic(t: StaticTransit): Network {
   }
   return {
     routes: t.routes, lines, routeLines, heads, rail: dedupeRail(lines, t.rail),
-    trips: new Map(), tripsByStart: [], toScene: makeGeo(t.geo),
+    trips: new Map(), tripsByStart: [], trains: new Map(), toScene: makeGeo(t.geo),
   };
 }

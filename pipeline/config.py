@@ -22,10 +22,9 @@ TILE = 500.0
 NX = int((BBOX[2] - BBOX[0]) // TILE)
 NY = int((BBOX[3] - BBOX[1]) // TILE)
 
-# Ground model: the city is flattened to y = 0 (each building is shifted so its
-# maaiveld sits on 0); water is sunk so canals get visible quay walls.
-WATER_Y = -1.6
-RAISED_Y = 6.0  # per BGT relatieve_hoogteligging step (viaducts)
+# Ground model: real heights from AHN (terrain.py), as metres NAP minus GROUND_BASE, the ground
+# at the Dom, so y = 0 is street level in the centre. Buildings keep their 3DBAG heights.
+GROUND_BASE = 5.8
 
 # Surface classes, encoded in the _ATTR vertex attribute; the client's shader
 # maps class -> colour from a palette uniform (so season/time can recolour).

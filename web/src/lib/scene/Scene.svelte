@@ -10,6 +10,7 @@
   import { palette } from './palette';
   import { TileManager } from './tiles';
   import { Environment } from './environment';
+  import { createFacadeText } from './facadeText';
   import { VehicleManager } from '../live/vehicles';
   import { currentSeason, initialCam, sceneDate, ui, type Mode } from '../state.svelte';
   import { world } from '../world';
@@ -43,7 +44,8 @@
   const DEBUG = new URLSearchParams(location.search).get('debug');
   if (DEBUG === 'noshadow') env.sun.castShadow = false;
   if (DEBUG) Object.assign(window, { __u: { scene, camera, controls, env, tiles, vehicles, renderer, ui } });
-  scene.add(tiles.group, vehicles.group);
+  const facadeText = createFacadeText();
+  scene.add(tiles.group, vehicles.group, facadeText.mesh);
   world.vehicles = vehicles;
 
   // palette follows the season selection
@@ -126,10 +128,10 @@
   function nearestVehicleOnScreen(px: number, py: number, rect: DOMRect, maxPx: number) {
     let best: { id: string; dist: number } | null = null, bestPx = maxPx;
     for (const v of vehicles.vehicles.values()) {
-      projected.set(v.x, 1.8, v.z).project(camera);
+      projected.set(v.x, v.y + 1.8, v.z).project(camera);
       if (projected.z > 1) continue;
       const d = Math.hypot(((projected.x + 1) / 2) * rect.width - px, ((1 - projected.y) / 2) * rect.height - py);
-      if (d < bestPx) { bestPx = d; best = { id: v.id, dist: camera.position.distanceTo(projected.set(v.x, 1.8, v.z)) }; }
+      if (d < bestPx) { bestPx = d; best = { id: v.id, dist: camera.position.distanceTo(projected.set(v.x, v.y + 1.8, v.z)) }; }
     }
     return best;
   }
@@ -164,7 +166,7 @@
     if (ui.follow && ui.selection?.kind === 'vehicle') {
       const v = vehicles.vehicles.get(ui.selection.vid);
       if (v) {
-        followTarget.set(v.x, 0, v.z);
+        followTarget.set(v.x, v.y, v.z);
         const delta = followTarget.sub(controls.target).multiplyScalar(Math.min(1, dt * 3));
         controls.target.add(delta);
         camera.position.add(delta);
@@ -181,6 +183,7 @@
       env.update(sceneDate(), currentSeason(), controls.target, camera.position.distanceTo(controls.target));
       uniforms.uNight.value = env.night;
       vehicles.setNight(env.night);
+      facadeText.update(env.night, camera.position);
     }
   });
 </script>
