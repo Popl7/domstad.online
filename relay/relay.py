@@ -273,13 +273,20 @@ class Relay:
                 if local(tl.tag) != 'TreinLocation':
                     continue
                 nr = next((c.text for c in tl if local(c.tag) == 'TreinNummer'), None)
-                part = next((c for c in tl if local(c.tag) == 'TreinMaterieelDelen'), None)
-                if not nr or part is None:
+                # one TreinMaterieelDelen per unit (train set), each with its own GPS; in consist order
+                parts = [kids(c) for c in tl if local(c.tag) == 'TreinMaterieelDelen']
+                parts.sort(key=lambda f: int(f['Materieelvolgnummer']) if f.get('Materieelvolgnummer', '').isdigit() else 99)
+                if not nr or not parts:
                     continue
-                f = kids(part)
-                try:
-                    la, lo, ts = float(f['Latitude']), float(f['Longitude']), iso(f['GpsDatumTijd'])
-                except (KeyError, ValueError):
+                units = [f['MaterieelDeelNummer'] for f in parts if f.get('MaterieelDeelNummer')]
+                # position: the first unit with a usable fix
+                for f in parts:
+                    try:
+                        la, lo, ts = float(f['Latitude']), float(f['Longitude']), iso(f['GpsDatumTijd'])
+                        break
+                    except (KeyError, ValueError):
+                        continue
+                else:
                     continue
                 if not self.inbox(la, lo) or recv - ts > NS_FIX_AGE_S:
                     self.ns.pop(nr, None)
@@ -291,7 +298,8 @@ class Relay:
                     except (KeyError, ValueError):
                         return None
                 self.ns[nr] = {'id': f'ns:{nr}', 'src': 'ns', 'la': round(la, 6), 'lo': round(lo, 6), 'ts': int(ts),
-                               'l': nr, 'sp': num('Snelheid'), 'b': num('Richting'), 'seen': recv}
+                               'l': nr, 'sp': num('Snelheid'), 'b': num('Richting'), 'u': units or None,
+                               'seen': recv}
             self.src['ns']['ok'] = int(recv)
 
     # -- OVapi (fills in what KV6 misses, e.g. Keolis) ------------------------------------------------

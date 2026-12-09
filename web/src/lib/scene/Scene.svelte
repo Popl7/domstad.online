@@ -11,7 +11,7 @@
   import { TileManager, type Tile } from './tiles';
   import { Environment } from './environment';
   import { createFacadeText } from './facadeText';
-  import { SPEC, VehicleManager } from '../live/vehicles';
+  import { VehicleManager, vehicleSpan } from '../live/vehicles';
   import { liveryStyle } from '../live/livery';
   import { RouteOverlay } from './route';
   import { StopLayer } from './stops';
@@ -251,11 +251,10 @@
     const toScreen = (p: Vector3) => [((p.x + 1) / 2) * rect.width, ((1 - p.y) / 2) * rect.height];
     for (const v of vehicles.vehicles.values()) {
       if (!v.visible) continue;
-      const sp = SPEC[v.mode];
       // (x, z) is the middle of the first car; the cars trail behind it along the heading
       const dir = v.trip || v.line ? v.dir : 1;
       const ux = Math.sin(v.h) * dir, uz = Math.cos(v.h) * dir;
-      const ahead = sp.len / 2, behind = sp.cars * (sp.len + 0.8) - sp.len / 2;
+      const { ahead, behind } = vehicleSpan(v);
       front.set(v.x + ux * ahead, v.y + 1.8, v.z + uz * ahead).project(camera);
       back.set(v.x - ux * behind, v.y + 1.8, v.z - uz * behind).project(camera);
       if (front.z > 1 && back.z > 1) continue;

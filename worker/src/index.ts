@@ -39,6 +39,7 @@ export interface OutVehicle {
   tt?: string;  // train type (ns)
   sp?: number;  // speed km/h (ns)
   b?: number;   // bearing degrees (ns)
+  u?: string[]; // unit (train set) numbers in consist order (ns, relay only)
 }
 
 // lag: s between the newest fix and the fetch (how stale the upstream copy was)

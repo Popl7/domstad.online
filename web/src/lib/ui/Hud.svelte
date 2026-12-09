@@ -5,6 +5,7 @@
   import { world } from '../world';
   import { shareView } from '../url';
   import { liveryOf, liveryStyle } from '../live/livery';
+  import { stockText } from '../live/fleet';
   import type { RouteInfo } from '../live/transit';
   import { i18n, setLang, tr } from '../i18n.svelte';
 
@@ -235,7 +236,8 @@
       <dl>
         {#if vehicle.headsign}<dt>{T.direction}</dt><dd>{vehicle.headsign}</dd>{/if}
         {#if vehicle.mode === 'train'}
-          <dt>{T.trainNr}</dt><dd>{vehicle.label}</dd>
+          <dt>{T.trainNr}</dt><dd>{[vehicle.label, ...(vehicle.coupled ?? [])].join(' + ')}</dd>
+          {#if vehicle.stock}<dt>{T.stock}</dt><dd>{stockText(vehicle.stock)}</dd>{/if}
           {#if vehicle.speed != null}<dt>{T.speed}</dt><dd>{vehicle.speed} {T.kmh}</dd>{/if}
         {:else}
           {#if vehicle.live}<dt>{T.vehicle}</dt><dd>{vehicle.label ?? '–'}</dd>{/if}

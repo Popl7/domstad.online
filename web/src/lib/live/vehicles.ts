@@ -7,6 +7,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { stats, ui, type Mode } from '../state.svelte';
 import { tr } from '../i18n.svelte';
 import { amsClock } from './clock';
+import { MAX_CARS, consistLength, consistOf } from './fleet';
 import { LIVERIES, PARTS, liveryColors, liveryIndex, liveryOf, liveryStyle, type Livery } from './livery';
 import {
   HeightGrid, fromDay, fromStatic, Polyline, type Network, type RouteInfo, type Stop, type StopGroup, type Trip,
@@ -25,6 +26,11 @@ const DELAY_EASE = 0.5;       // s of delay correction per second (keeps vehicle
 const DELAY_SNAP = 150;       // s: larger corrections jump instead of easing
 const LATE = 180;             // s: a live vehicle this late gets a floating "!" marker
 const MAX_MARKERS = 500;
+const CAR_GAP = 0.8;          // m between two cars
+// Two train numbers on one physical train, matched on position (when they share no unit): both moving
+// at least COUPLE_SPEED km/h, speeds within 5 km/h, headings within 15°, on the same track (lateral
+// offset at most 3 m), for two polls in a row. Once matched they stay one train while within reach.
+const COUPLE_SPEED = 20;
 // Where vehicles.json / day-*.json live: the R2 data domain in production, the Worker as fallback.
 const DATA_BASES = [import.meta.env.VITE_DATA_BASE, '/api'].filter(Boolean) as string[];
 
@@ -38,6 +44,7 @@ interface ApiVehicle {
   id: string; src: 'ov' | 'kv6' | 'ns'; la: number; lo: number; ts: number;
   tr?: string; r?: string; d?: number; l?: string; tt?: string; sp?: number; b?: number;
   p?: number; // punctuality in s (kv6)
+  u?: string[]; // NS unit (train set) numbers in consist order (relay only)
 }
 
 export interface LiveVehicle {
@@ -71,6 +78,19 @@ export interface LiveVehicle {
   speed?: number;
   operator?: string;
   livery: Livery;
+  // NS trains
+  /** this train number's own units (relay), front first */
+  units?: string[];
+  /** the units of the whole train drawn, with any coupled train numbers' units */
+  stock?: string[];
+  /** car pitches (m) of the train drawn, front first; undefined: SPEC */
+  consist?: number[];
+  /** other train numbers running in this train */
+  coupled?: string[];
+  /** id of the vehicle this train number is drawn with (it is coupled to it) */
+  partOf?: string;
+  /** the last raw fix */
+  fix?: { la: number; lo: number; ts: number; sp?: number; b?: number };
 }
 
 /** A stop still ahead of a vehicle (or the one it stands at), with the time it is expected there. */
@@ -100,9 +120,16 @@ export const SPEC: Record<Mode, { cars: number; len: number; w: number; h: numbe
   tram: { cars: 2, len: 15.5, w: 2.65, h: 3.5 },
   train: { cars: 4, len: 26, w: 2.9, h: 4.1 },
 };
+/** m from the middle of a vehicle's first car to its nose (ahead) and to its tail (behind) */
+export function vehicleSpan(v: LiveVehicle): { ahead: number; behind: number } {
+  const sp = SPEC[v.mode];
+  const pitches = v.consist ?? Array<number>(sp.cars).fill(sp.len + CAR_GAP);
+  const ahead = (pitches[0] - CAR_GAP) / 2;
+  return { ahead, behind: pitches.reduce((a, b) => a + b, 0) - CAR_GAP - ahead };
+}
 /** how far a timetable-only vehicle is faded towards white */
 const SCHED_FADE = 0.5;
-const MAX_INSTANCES = { bus: 400, tram: 120, train: 240 };
+const MAX_INSTANCES = { bus: 400, tram: 120, train: 800 };
 const modeOf = (r?: RouteInfo): Mode => (r?.t === 0 ? 'tram' : r?.t === 2 ? 'train' : 'bus');
 
 /** One car, built from the parts a livery colours (livery.ts PARTS); +z is the nose. */
@@ -238,7 +265,7 @@ export class VehicleManager {
       this.liveryAttr[mode] = attr;
       this.meshes[mode] = m;
       this.group.add(m);
-      const x = new InstancedMesh(m.geometry, this.xrayMat, sp.cars);
+      const x = new InstancedMesh(m.geometry, this.xrayMat, mode === 'train' ? MAX_CARS : sp.cars);
       x.instanceMatrix.setUsage(DynamicDrawUsage);
       x.count = 0;
       x.frustumCulled = false;
@@ -305,6 +332,7 @@ export class VehicleManager {
   /** A vehicle by id; a timetable-only id (`sched:<trip>`) also finds the live vehicle that took over its trip. */
   find(id: string): LiveVehicle | undefined {
     const v = this.vehicles.get(id);
+    if (v?.partOf) return this.vehicles.get(v.partOf) ?? v;
     if (v || !id.startsWith('sched:')) return v;
     const trip = id.slice(6);
     for (const w of this.vehicles.values()) if (w.trip?.id === trip) return w;
@@ -406,6 +434,7 @@ export class VehicleManager {
       const now = performance.now();
       for (const a of body.v) this.ingest(a, now);
       for (const [id, v] of this.vehicles) if (v.live && now - v.seen > VANISH_MS) this.vehicles.delete(id);
+      this.couple();
       stats.updated = Date.now();
       stats.dataAge = Math.max(0, Math.round(Date.now() / 1000 - body.t));
       stats.error = body.errors?.length ? body.errors.join('; ') : '';
@@ -440,6 +469,10 @@ export class VehicleManager {
     v.label = a.l;
     v.trainType = a.tt;
     v.speed = a.sp;
+    if (a.src === 'ns') {
+      v.units = a.u;
+      v.fix = { la: a.la, lo: a.lo, ts: a.ts, sp: a.sp, b: a.b };
+    }
     const opCode = a.src === 'ns' ? 'NS' : a.id.split(':')[1];
     v.operator = operatorName(opCode);
     v.livery = liveryOf(v.mode, v.route, opCode, a.tt);
@@ -472,6 +505,89 @@ export class VehicleManager {
     v.headsign = a.r ? net.heads.get(`${a.r}:${a.d ?? 0}`) : undefined;
     const interval = isNew || !prevFix ? REFRESH_S : Math.min(90, Math.max(8, a.ts - prevFix));
     this.glide(v, a, p, isNew, interval);
+  }
+
+  /** pairs of train ids ("a|b") that matched on position in consecutive new fixes: how often, and the
+   *  newest fix time then (a repeated fix doesn't count again) */
+  private pairSeen = new Map<string, { n: number; ts: number }>();
+
+  /** Group NS train numbers that are one physical train: they share a unit, or they move together
+   *  (see COUPLE_SPEED). One number per group is drawn with all units; the others ride along (partOf). */
+  private couple() {
+    const trains = [...this.vehicles.values()].filter((v) => v.live && v.fix);
+    const root = new Map<string, string>(trains.map((v) => [v.id, v.id]));
+    const find = (id: string): string => {
+      const r = root.get(id)!;
+      return r === id ? id : find(r);
+    };
+    const join = (a: string, b: string) => { const ra = find(a), rb = find(b); if (ra !== rb) root.set(rb, ra); };
+
+    const byUnit = new Map<string, string>();
+    for (const v of trains) {
+      for (const u of v.units ?? []) {
+        const w = byUnit.get(u);
+        if (w) join(w, v.id); else byUnit.set(u, v.id);
+      }
+    }
+    const seen = new Map<string, { n: number; ts: number }>();
+    for (let i = 0; i < trains.length; i++) {
+      for (let j = i + 1; j < trains.length; j++) {
+        const a = trains[i], b = trains[j], key = `${a.id}|${b.id}`;
+        const before = this.pairSeen.get(key) ?? { n: 0, ts: 0 };
+        if (!this.together(a, b, before.n >= 2)) continue;
+        const ts = Math.max(a.fix!.ts, b.fix!.ts);
+        const now = ts > before.ts ? { n: before.n + 1, ts } : before;
+        seen.set(key, now);
+        if (now.n >= 2) join(a.id, b.id);
+      }
+    }
+    this.pairSeen = seen;
+
+    const groups = new Map<string, LiveVehicle[]>();
+    for (const v of trains) {
+      const r = find(v.id);
+      groups.set(r, [...(groups.get(r) ?? []), v]);
+    }
+    const sec = this.serviceSec();
+    for (const g of groups.values()) {
+      // the number whose timetable run is under way leads, then the one with most units
+      const running = (v: LiveVehicle) => (v.trip && sec - v.delay >= v.trip.start && sec - v.delay <= v.trip.end ? 1 : 0);
+      g.sort((a, b) => running(b) - running(a) || (b.units?.length ?? 0) - (a.units?.length ?? 0)
+        || Number(a.label) - Number(b.label));
+      const lead = g[0];
+      // units front first: the lead's own, then the others' in order along the track
+      const ref = lead.fix!, rad = ((ref.b ?? 0) * Math.PI) / 180, kx = 111320 * Math.cos((ref.la * Math.PI) / 180);
+      const along = (v: LiveVehicle) => (v.fix!.lo - ref.lo) * kx * Math.sin(rad) + (v.fix!.la - ref.la) * 111320 * Math.cos(rad);
+      const rest = g.slice(1).sort((a, b) => along(b) - along(a));
+      const stock = [...new Set([lead, ...rest].flatMap((v) => v.units ?? []))];
+      lead.partOf = undefined;
+      lead.coupled = rest.length ? rest.map((v) => v.label ?? '') : undefined;
+      lead.stock = stock.length ? stock : undefined;
+      // without units (Worker fallback) a coupled train is drawn twice as long
+      lead.consist = stock.length ? consistOf(stock) : rest.length ? consistOf(g.map(() => '')) : undefined;
+      for (const v of rest) {
+        v.partOf = lead.id;
+        v.coupled = v.stock = v.consist = undefined;
+        if (ui.selection?.kind === 'vehicle' && ui.selection.vid === v.id) ui.selection = { kind: 'vehicle', vid: lead.id };
+      }
+    }
+  }
+
+  /** Do two train numbers' fixes look like one train? `held`: they were one train before (looser). */
+  private together(a: LiveVehicle, b: LiveVehicle, held: boolean) {
+    const A = a.fix!, B = b.fix!;
+    if (Math.abs(A.ts - B.ts) > 30) return false;
+    const kx = 111320 * Math.cos((A.la * Math.PI) / 180);
+    const dx = (B.lo - A.lo) * kx, dy = (B.la - A.la) * 111320;
+    const len = (v: LiveVehicle) => (v.units?.length ? consistLength(v.units) : 107);
+    const reach = len(a) + len(b) + (held ? 50 : 0);
+    if (dx * dx + dy * dy > reach * reach) return false;
+    const spA = A.sp ?? 0, spB = B.sp ?? 0;
+    if (held && spA < 5 && spB < 5) return true; // standing together at a platform
+    if (spA < COUPLE_SPEED || spB < COUPLE_SPEED || Math.abs(spA - spB) > 5 || A.b == null || B.b == null) return false;
+    if (Math.abs(((A.b - B.b + 540) % 360) - 180) > 15) return false;
+    const rad = (A.b * Math.PI) / 180;
+    return Math.abs(dx * Math.cos(rad) - dy * Math.sin(rad)) <= (held ? 6 : 3);
   }
 
   /** Today's trip for a train number: the run under way now, or the nearest in time (within an hour). */
@@ -586,7 +702,10 @@ export class VehicleManager {
   private q = new Quaternion();
   private up = new Vector3(0, 1, 0);
   private pos = new Vector3();
-  private one = new Vector3(1, 1, 1);
+  private carScale = new Vector3();
+  private defaultPitches = Object.fromEntries(
+    (['bus', 'tram', 'train'] as Mode[]).map((m) => [m, Array<number>(SPEC[m].cars).fill(SPEC[m].len + CAR_GAP)]),
+  ) as Record<Mode, number[]>;
   private markerScale = new Vector3();
 
   /** Advance every vehicle by dt seconds and write instance matrices. */
@@ -604,6 +723,7 @@ export class VehicleManager {
     const owners2: string[] = [];
     const bobT = performance.now() / 1000;
     for (const v of this.vehicles.values()) {
+      if (v.partOf) { v.visible = false; continue; } // drawn as part of the train it is coupled to
       let s = 0, line: Polyline | undefined;
       if (v.trip) {
         const diff = v.delayTarget - v.delay;
@@ -642,22 +762,28 @@ export class VehicleManager {
       const mesh = this.meshes[v.mode];
       const lv = this.liveryAttr[v.mode];
       const li = liveryIndex(v.livery), fade = v.live ? 0 : SCHED_FADE;
-      for (let c = 0; c < sp.cars; c++) {
+      const pitches = v.consist ?? this.defaultPitches[v.mode];
+      let front = 0, mid0 = 0; // m from the nose to this car's front; to the first car's middle
+      for (let c = 0; c < pitches.length; c++) {
         if (counts[v.mode] >= MAX_INSTANCES[v.mode]) break;
+        const carLen = pitches[c] - CAR_GAP, mid = front + carLen / 2;
+        front += pitches[c];
         let x: number, z: number, h: number, y = 0;
         if (line) {
-          const p = line.at(s - v.dir * (c * (sp.len + 0.8) + sp.len / 2), this.tmp);
+          const p = line.at(s - v.dir * mid, this.tmp);
           x = p.x; z = p.z; h = p.h; y = p.y ?? 0;
           if (c === 0) { v.x = x; v.y = y; v.z = z; v.h = h; }
         } else {
-          x = v.x - Math.sin(v.h) * c * (sp.len + 0.8);
-          z = v.z - Math.cos(v.h) * c * (sp.len + 0.8);
+          if (c === 0) mid0 = mid;
+          x = v.x - Math.sin(v.h) * (mid - mid0);
+          z = v.z - Math.cos(v.h) * (mid - mid0);
           h = v.h;
           y = this.grid?.ground(x, z) ?? 0;
           if (c === 0) v.y = y;
         }
         this.q.setFromAxisAngle(this.up, h); // level: no pitching up and down slopes
-        this.m4.compose(this.pos.set(x, y + 0.05, z), this.q, this.one);
+        // the car mesh is sp.len long: stretch it to this car's length
+        this.m4.compose(this.pos.set(x, y + 0.05, z), this.q, this.carScale.set(1, 1, carLen / sp.len));
         mesh.setMatrixAt(counts[v.mode], this.m4);
         lv.setXY(counts[v.mode], li, fade);
         owners[v.mode].push(v.id);
@@ -670,7 +796,7 @@ export class VehicleManager {
       if (v.live && v.trip && line && v.delay >= LATE) {
         late++;
         if (markers < MAX_MARKERS) {
-          const length = sp.cars * (sp.len + 0.8) - 0.8;
+          const length = front - CAR_GAP;
           // grows a little slower than the distance: readable far away without dominating the view
           const size = Math.max(10, 12 * (this.viewDist / 300) ** 0.7);
           const p = line.at(s - v.dir * length / 2, this.tmp);
