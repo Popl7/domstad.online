@@ -7,8 +7,8 @@ import { stats, type Mode } from '../state.svelte';
 import { amsClock } from './clock';
 import { HeightGrid, fromDay, fromStatic, Polyline, type Network, type RouteInfo, type Trip } from './transit';
 
-const POLL_MS = 10_000;        // the Worker rewrites vehicles.json about every 20 s
-const REFRESH_S = 20;          // s: usual gap between two snapshots of vehicles.json
+const POLL_MS = 5_000;         // the relay rewrites vehicles.json every 5 s (the Worker cron every 30 s)
+const REFRESH_S = 15;          // s: usual gap between two fixes of one vehicle (KV6: ~15 s)
 const VANISH_MS = 75_000;      // drop a live vehicle that has been missing from the feed this long
 const RECKON_AHEAD = 40;       // s: a train without timetable keeps going at its speed this long past its fix
 const RECKON_EASE = 8;         // s: dead-reckoning corrections are spread over this long
@@ -27,8 +27,9 @@ const OPERATORS: Record<string, string> = {
 const operatorName = (code?: string) => (code ? OPERATORS[code] ?? code : '–');
 
 interface ApiVehicle {
-  id: string; src: 'ov' | 'ns'; la: number; lo: number; ts: number;
+  id: string; src: 'ov' | 'kv6' | 'ns'; la: number; lo: number; ts: number;
   tr?: string; r?: string; d?: number; l?: string; tt?: string; sp?: number; b?: number;
+  p?: number; // punctuality in s (kv6)
 }
 
 export interface LiveVehicle {
@@ -112,6 +113,7 @@ export class VehicleManager {
   private net?: Network;
   private netDate = '';
   private everLive = new Set<string>(); // trip ids that had realtime this session
+  private cancelled = new Set<string>(); // trip ids the operator cancelled (KV17, via the relay)
   private timer?: ReturnType<typeof setInterval>;
   private schedTimer = 0;
   readonly material = new MeshLambertMaterial({ vertexColors: true, flatShading: true });
@@ -175,7 +177,9 @@ export class VehicleManager {
   private async poll() {
     try {
       if (amsClock().ymd !== this.netDate) await this.loadNetwork();
-      const body: { t: number; v: ApiVehicle[]; errors?: string[] } = await (await fetchFirst('vehicles.json')).json();
+      const body: { t: number; v: ApiVehicle[]; x?: string[]; errors?: string[] } =
+        await (await fetchFirst('vehicles.json')).json();
+      this.cancelled = new Set(body.x ?? []);
       const now = performance.now();
       for (const a of body.v) this.ingest(a, now);
       for (const [id, v] of this.vehicles) if (v.live && now - v.seen > VANISH_MS) this.vehicles.delete(id);
@@ -332,7 +336,7 @@ export class VehicleManager {
     const running = new Set<string>();
     for (const t of net.tripsByStart) {
       if (t.start > sec) break;
-      if (t.end < sec || this.everLive.has(t.id)) continue;
+      if (t.end < sec || this.everLive.has(t.id) || this.cancelled.has(t.id)) continue;
       running.add(t.id);
       const id = `sched:${t.id}`;
       if (!this.vehicles.has(id)) {

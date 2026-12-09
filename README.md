@@ -24,7 +24,7 @@ Controls: drag to pan, right-drag to rotate, scroll to zoom, click for info, *Do
 | Part | What it does |
 | --- | --- |
 | **City** | [3DBAG](https://3dbag.nl) buildings (LoD2.2 near, LoD1.2 far) and [PDOK BGT](https://www.pdok.nl) ground (roads, water, green, cycle paths), baked offline into 100 static 500 m tiles (`.glb`, meshopt-compressed). Heights come from [AHN](https://www.ahn.nl): the ground follows the real terrain (sunken wharves, embankments), bridges and viaducts lie at their measured height, and each canal has its own water level. Roofs take their real colour from the PDOK aerial photo ([Beeldmateriaal Nederland](https://www.beeldmateriaal.nl), 2025, 8 cm), one per building and one per large flat roof (`?roofs=palette` for the stylised colours). |
-| **Live positions** | A Cloudflare Worker cron refreshes every 30 s (twice per once-a-minute cron run, `REFRESHES_PER_MINUTE`): the NS Virtual Train API (trains) each time, OVapi GTFS-realtime (buses) at most every 2 minutes (see Known gaps). It filters them to the scene and writes `vehicles.json` to R2. Visitors poll that file every 10 s and never call OVapi or NS directly. `src.ov.lag` in the file is how old the newest bus fix was when it was fetched. |
+| **Live positions** | The **relay** (`relay/relay.py`, an always-on process on a small VM) subscribes to NDOV's realtime streams (KV6 bus positions, KV17 cancellations, NS GPS train positions), adds OVapi GTFS-realtime every 2 minutes for operators KV6 misses (Keolis), keeps what is in the scene and writes `vehicles.json` to R2 every 5 s (`"by":"relay"`). Fallback: a Cloudflare Worker cron (every 30 s) leaves that file alone while it is under 60 s old; otherwise it writes it itself from the NS Virtual Train API and OVapi (at most every 2 minutes, see Known gaps). Visitors poll `vehicles.json` every 5 s and never call NDOV, OVapi or NS directly. |
 | **Timetable** | A nightly GitHub Action bakes today's and tomorrow's timetable for the scene (`day-YYYYMMDD.json`) and uploads it to R2. Buses, trams and trains drive along their trip by the timetable, shifted by the delay their realtime position shows, so they move smoothly between fixes. Trains are matched to their trip by train number; a train without a matching trip keeps moving at its reported speed. |
 | **Client** | Svelte 5 + [Threlte](https://threlte.xyz) (three.js). Tiles stream in by distance. A palette shader handles season and time of day, [suncalc](https://github.com/mourner/suncalc) places the sun, and the optional pixel look (`?pixel=`) comes from a low device-pixel ratio + `image-rendering: pixelated`. |
 
@@ -34,6 +34,7 @@ pipeline/   Python + Node bake: fetch_3dbag.py, fetch_bgt.py, fetch_ahn.py, fetc
 web/        Svelte/Threlte app (static build -> web/dist)
 worker/     Cloudflare Worker: serves web/dist, cron -> R2 vehicles.json, /api/* fallback
 .github/    workflows/daily-timetable.yml: build_day.py -> R2, every night
+relay/      relay.py: NDOV + OVapi -> R2 vehicles.json every 5 s (runs on a VM; systemd unit included)
 tools/      ndov_probe.py: measures NDOV realtime (KV6, NS GPS) against the live site (needs pyzmq)
 docs/       screenshots
 ```
@@ -90,6 +91,18 @@ Trains need a free key from [apiportal.ns.nl](https://apiportal.ns.nl) (subscrib
 Ns-App product). Put `NS_API_KEY=...` in `worker/.dev.vars`. Without
 it, buses still work.
 
+To test with the relay instead (fresher positions, no NS key needed), run it in local mode and point
+Vite at it. It serves `vehicles.json` and today's `day-*.json` from `web/public/data/` (built with
+`build_day.py`, which adds the `rt` map the relay needs):
+
+```sh
+.venv/bin/pip install pyzmq                 # once
+.venv/bin/python relay/relay.py --local     # http://localhost:8788/vehicles.json
+cd web && VITE_DATA_BASE=http://localhost:8788 npm run dev
+```
+
+Stop the local relay before a production relay connects: NDOV allows one connection per stream.
+
 ### URL parameters
 
 | Parameter | Effect |
@@ -138,25 +151,52 @@ The production build reads the live data from `VITE_DATA_BASE` (`https://data.do
 Worker's `/api/` routes.
 
 Free-plan budget: the cron uses 1,440 Worker runs a day (about 3–8 ms CPU each). Visitor traffic
-goes to static assets and R2.
+goes to static assets and R2. The relay writes `vehicles.json` every 5 s: about 520k R2 Class A
+operations a month (the free tier has 1M).
+
+### Relay (on a VM)
+
+The relay needs outbound TCP 7658, 7664 (NDOV) and 443, about 50 MB of RAM and Python 3.10+. Nothing
+connects to it. Day bundles must contain the `rt` map (the nightly Action builds them with it).
+
+1. **R2 token**: Dashboard → R2 → *Manage API tokens* → *Create API token* → *Object Read & Write*,
+   limited to `domstad-live-data`. Note the Access Key ID, the Secret Access Key and the account ID.
+2. **Install** (as a user with sudo; the service runs as the `domstad` user):
+   ```sh
+   sudo useradd --system --home /opt/domstad --shell /usr/sbin/nologin domstad
+   sudo git clone https://github.com/Popl7/domstad.online.git /opt/domstad
+   sudo python3 -m venv /opt/domstad/.venv
+   sudo /opt/domstad/.venv/bin/pip install -r /opt/domstad/relay/requirements.txt
+   sudo install -m 600 /opt/domstad/relay/relay.env.example /etc/domstad-relay.env
+   sudoedit /etc/domstad-relay.env             # fill in the R2_* values
+   sudo cp /opt/domstad/relay/domstad-relay.service /etc/systemd/system/
+   sudo systemctl daemon-reload && sudo systemctl enable --now domstad-relay
+   journalctl -u domstad-relay -f              # a status line every 30 s
+   ```
+3. **Check**: `curl -s https://data.domstad.online/vehicles.json | head -c 200` shows `"by":"relay"`
+   and a `t` a few seconds old.
+
+Update: `cd /opt/domstad && sudo git pull && sudo systemctl restart domstad-relay`.
+Rollback: `sudo systemctl stop domstad-relay`; the Worker cron takes over within a minute.
 
 ## Known gaps
 
-- The U-OV trams (lines 20, 21 and 22) are not in the OVapi realtime feed, so they run on the
-  timetable only.
+- The U-OV trams (lines 20, 21 and 22) have no realtime in OVapi or NDOV (its `/IVU/` tram stream
+  only sends empty messages), so they run on the timetable only.
+- NDOV's free KV6 stream carries only a few Keolis (Syntus) buses; the relay takes those from OVapi,
+  so they are up to 2–3 minutes old.
 - Some realtime trips (for example lines 7 and 27, at times) have trip ids that aren't in the static
   GTFS. Those vehicles glide straight between their fixes and can pause until the next fix arrives.
 - U-OV buses report their position about every 15 s, so a bus can be off by a few seconds' driving;
   there is no Dutch equivalent of Helsinki's once-a-second feed.
 - OVapi has no API key and no documented limit, but answers HTTP 429 to every other request even at
-  one a minute. The Worker therefore asks at most every 2 minutes (conditionally), so bus positions
-  are 2–3 minutes old. On a 429 it backs off (Retry-After, otherwise 1, 2, 4, 5 minutes) and keeps
-  the last good positions for up to 10 minutes. NDOV's KV6 stream has no such limit and is ~10 s
-  fresh for Connexxion and Qbuzz (`tools/ndov_probe.py`), but needs an always-on subscriber.
+  one a minute. The relay and the Worker therefore ask at most every 2 minutes (conditionally). When
+  the Worker is the fallback, bus positions are 2–3 minutes old; it backs off on a 429
+  (Retry-After, otherwise 1, 2, 4, 5 minutes) and keeps the last good positions for up to 10 minutes.
 
 ## Data and credits
 
 - Buildings: © [3DBAG](https://3dbag.nl) (CC BY 4.0)
 - Ground: BGT © [PDOK](https://www.pdok.nl) / Kadaster (CC0)
-- Buses and trams: [OVapi](https://ovapi.nl) / NDOV Loket
+- Buses, trams and trains (realtime): [NDOV Loket](https://ndovloket.nl) best-effort streams (CC0) and [OVapi](https://ovapi.nl)
 - Trains: [NS API](https://apiportal.ns.nl)

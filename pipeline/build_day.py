@@ -116,6 +116,9 @@ def build(day: date, z: zipfile.ZipFile, cache: dict):
     heads, head_idx = [], {}
     out_trips, used_routes, rail_use = {}, set(), Counter()
     train_nr = defaultdict(list)
+    # realtime key (operating day:DataOwner:line:journey, as in KV6 / OVapi vehicle ids) -> trip_id
+    rt = {}
+    opday, opday_prev = day.isoformat(), (day - timedelta(days=1)).isoformat()
     stops_xy = cache["stops_xy"]
     for tid, (t, shift) in trips.items():
         rtype = routes[t["route_id"]]["route_type"]
@@ -177,6 +180,8 @@ def build(day: date, z: zipfile.ZipFile, cache: dict):
         used_routes.add(t["route_id"])
         if rtype == "2" and t["trip_short_name"]:
             train_nr[t["trip_short_name"]].append(tid)
+        elif t.get("realtime_trip_id"):
+            rt[f"{opday_prev if shift else opday}:{t['realtime_trip_id']}"] = tid
 
     # trains: most used shape per route direction, for snapping NS positions
     best = {}
@@ -195,6 +200,7 @@ def build(day: date, z: zipfile.ZipFile, cache: dict):
         "heads": heads,
         "trips": out_trips,
         "trains": dict(train_nr),
+        "rt": rt,
         "rail": rail,
     }
     OUT.mkdir(parents=True, exist_ok=True)

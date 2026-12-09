@@ -3,7 +3,8 @@
 //  - cron (every minute): fetches OVapi GTFS-RT + NS Virtual Train API REFRESHES_PER_MINUTE
 //    times (default 2, so every 30 s), filters to the scene and writes vehicles.json to R2.
 //    Browsers read it from the R2 custom domain (data.domstad.online), so visitors cost no
-//    Worker requests and OVapi sees one client.
+//    Worker requests and OVapi sees one client. While relay/relay.py (NDOV realtime, on a VM)
+//    keeps the file fresh, the cron leaves it alone and is only the fallback.
 //  - /api/vehicles.json and /api/day-YYYYMMDD.json: same data through the Worker (local dev,
 //    and fallback when the data domain is unreachable). Refreshes inline if the cron is idle.
 import { decodeVehiclePositions } from './pb';
@@ -66,10 +67,15 @@ const MIN_GAP_MS: Record<'ov' | 'ns', number> = { ov: 120_000, ns: 0 };
 const MAX_GAP_WAIT_MS = 10_000; // wait at most this long for the gap; otherwise skip this refresh
 export interface VehiclesFile {
   t: number;
+  by?: string;     // 'relay' when relay/relay.py (NDOV, on a VM) wrote it; absent when this Worker did
   v: OutVehicle[];
+  x?: string[];    // cancelled trip ids (relay only)
   errors: string[];
   src: Record<string, SourceState>;
 }
+// While the relay keeps vehicles.json this fresh, the cron leaves it alone (and stops calling
+// OVapi and NS). If the relay stops, the cron takes over within a minute.
+const RELAY_FRESH_S = 60;
 
 export default {
   async fetch(req: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
@@ -131,6 +137,7 @@ export async function refresh(env: Env): Promise<VehiclesFile> {
   const now = Math.floor(Date.now() / 1000);
   const prevObj = await env.DATA.get(VEHICLES_KEY);
   const prev: VehiclesFile | null = prevObj ? await prevObj.json() : null;
+  if (prev?.by === 'relay' && now - prev.t < RELAY_FRESH_S) return prev;
   const bbox = env.BBOX.split(',').map(Number);
   const keep = (la: number, lo: number) => lo >= bbox[0] && lo <= bbox[2] && la >= bbox[1] && la <= bbox[3];
 
