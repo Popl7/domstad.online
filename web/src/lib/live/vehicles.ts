@@ -62,7 +62,7 @@ export interface LiveVehicle {
   operator?: string;
 }
 
-const SPEC: Record<Mode, { cars: number; len: number; w: number; h: number; color: string }> = {
+export const SPEC: Record<Mode, { cars: number; len: number; w: number; h: number; color: string }> = {
   bus: { cars: 1, len: 12, w: 2.55, h: 3.1, color: '#f0b429' },
   tram: { cars: 2, len: 15.5, w: 2.65, h: 3.5, color: '#e0503d' },
   train: { cars: 4, len: 26, w: 2.9, h: 4.1, color: '#2f6fd6' },

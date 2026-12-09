@@ -11,7 +11,7 @@
   import { TileManager, type Tile } from './tiles';
   import { Environment } from './environment';
   import { createFacadeText } from './facadeText';
-  import { VehicleManager } from '../live/vehicles';
+  import { SPEC, VehicleManager } from '../live/vehicles';
   import {
     currentSeason, initialCam, initialPick, initialVehicle, photoRoofs, pickKey, sceneDate, ui, type Mode,
   } from '../state.svelte';
@@ -148,7 +148,11 @@
     const rect = renderer.domElement.getBoundingClientRect();
     ndc.set(((e.clientX - rect.left) / rect.width) * 2 - 1, -((e.clientY - rect.top) / rect.height) * 2 + 1);
     ray.setFromCamera(ndc, camera);
-    const targets = [...Object.values(vehicles.meshes).filter((m) => m.count > 0), ...tiles.visibleMeshes()];
+    const vehicleMeshes = Object.values(vehicles.meshes).filter((m) => m.count > 0);
+    // three.js caches an InstancedMesh's bounding sphere from the first raycast and tests the ray
+    // against it before any instance: vehicles that have since driven out of it couldn't be hit
+    for (const m of vehicleMeshes) m.computeBoundingSphere();
+    const targets = [...vehicleMeshes, ...tiles.visibleMeshes()];
     const hit = ray.intersectObjects(targets, false)[0];
     if (hit && (hit.object as InstancedMesh).isInstancedMesh && hit.instanceId != null) {
       const vid = vehicles.ownerOf(hit.object.userData.mode as Mode, hit.instanceId);
@@ -176,14 +180,27 @@
     if (info) select(tile, id, info);
   }
 
-  const projected = new Vector3();
+  const front = new Vector3(), back = new Vector3();
+  /** The vehicle closest to a screen point, measured to the whole vehicle (front of the first car
+   *  to the back of the last), not just to the middle of its first car. */
   function nearestVehicleOnScreen(px: number, py: number, rect: DOMRect, maxPx: number) {
     let best: { id: string; dist: number } | null = null, bestPx = maxPx;
+    const toScreen = (p: Vector3) => [((p.x + 1) / 2) * rect.width, ((1 - p.y) / 2) * rect.height];
     for (const v of vehicles.vehicles.values()) {
-      projected.set(v.x, v.y + 1.8, v.z).project(camera);
-      if (projected.z > 1) continue;
-      const d = Math.hypot(((projected.x + 1) / 2) * rect.width - px, ((1 - projected.y) / 2) * rect.height - py);
-      if (d < bestPx) { bestPx = d; best = { id: v.id, dist: camera.position.distanceTo(projected.set(v.x, v.y + 1.8, v.z)) }; }
+      if (!v.visible) continue;
+      const sp = SPEC[v.mode];
+      // (x, z) is the middle of the first car; the cars trail behind it along the heading
+      const dir = v.trip || v.line ? v.dir : 1;
+      const ux = Math.sin(v.h) * dir, uz = Math.cos(v.h) * dir;
+      const ahead = sp.len / 2, behind = sp.cars * (sp.len + 0.8) - sp.len / 2;
+      front.set(v.x + ux * ahead, v.y + 1.8, v.z + uz * ahead).project(camera);
+      back.set(v.x - ux * behind, v.y + 1.8, v.z - uz * behind).project(camera);
+      if (front.z > 1 && back.z > 1) continue;
+      const [ax, ay] = toScreen(front), [bx, by] = toScreen(back);
+      const dx = bx - ax, dy = by - ay, L2 = dx * dx + dy * dy;
+      const u = L2 > 0 ? Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / L2)) : 0;
+      const d = Math.hypot(ax + u * dx - px, ay + u * dy - py);
+      if (d < bestPx) { bestPx = d; best = { id: v.id, dist: camera.position.distanceTo(front.set(v.x, v.y + 1.8, v.z)) }; }
     }
     return best;
   }
