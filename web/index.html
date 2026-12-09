@@ -3,8 +3,11 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1" />
-    <title>Domstad Live · low-poly Utrecht</title>
-    <meta name="description" content="Utrecht in low-poly 3D, met bussen, trams en treinen op hun live positie. Klik op een voertuig of gebouw voor info, en zie de stad bij dag, nacht en in elk seizoen." />
+    <title>Domstad.online · Utrecht in 3D met live bussen, trams en treinen</title>
+    <meta name="description" content="Utrecht in low-poly 3D met alle bussen, trams en treinen op hun live positie. Bekijk vertrektijden per halte, gebouwen en bomen, en de stad bij dag en nacht." />
+    <meta name="robots" content="index, follow, max-image-preview:large" />
+    <meta name="application-name" content="Domstad.online" />
+    <meta name="apple-mobile-web-app-title" content="Domstad" />
     <link rel="canonical" href="https://domstad.online/" />
     <meta name="theme-color" content="#1e222a" />
 
@@ -14,17 +17,41 @@
 
     <!-- Sharing previews (WhatsApp, Slack, LinkedIn, Facebook, X, ...) -->
     <meta property="og:type" content="website" />
-    <meta property="og:site_name" content="Domstad Live" />
+    <meta property="og:site_name" content="Domstad.online" />
     <meta property="og:locale" content="nl_NL" />
     <meta property="og:locale:alternate" content="en_GB" />
     <meta property="og:url" content="https://domstad.online/" />
-    <meta property="og:title" content="Domstad Live · low-poly Utrecht" />
-    <meta property="og:description" content="Utrecht in low-poly 3D, met bussen, trams en treinen op hun live positie." />
+    <meta property="og:title" content="Domstad.online · Utrecht in 3D met live bussen, trams en treinen" />
+    <meta property="og:description" content="Utrecht in 3D met bussen, trams en treinen op hun live positie, vertrektijden per halte en de stad bij dag en nacht." />
     <meta property="og:image" content="https://domstad.online/og.jpg" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
-    <meta property="og:image:alt" content="Low-poly 3D-weergave van de Utrechtse binnenstad met de Domtoren" />
+    <meta property="og:image:type" content="image/jpeg" />
+    <meta property="og:image:alt" content="Low-poly 3D-weergave van de Utrechtse binnenstad met de Domtoren, bussen en trams" />
     <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Domstad.online · Utrecht in 3D met live bussen, trams en treinen" />
+    <meta name="twitter:description" content="Utrecht in 3D met bussen, trams en treinen op hun live positie, vertrektijden per halte en de stad bij dag en nacht." />
+    <meta name="twitter:image" content="https://domstad.online/og.jpg" />
+    <meta name="twitter:image:alt" content="Low-poly 3D-weergave van de Utrechtse binnenstad met de Domtoren, bussen en trams" />
+
+    <!-- What the site is, for search engines -->
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "WebApplication",
+        "name": "Domstad.online",
+        "url": "https://domstad.online/",
+        "description": "Utrecht in low-poly 3D met alle bussen, trams en treinen op hun live positie. Bekijk vertrektijden per halte, gebouwen en bomen, en de stad bij dag en nacht.",
+        "applicationCategory": "TravelApplication",
+        "operatingSystem": "Any",
+        "browserRequirements": "Requires WebGL",
+        "inLanguage": ["nl", "en"],
+        "isAccessibleForFree": true,
+        "offers": { "@type": "Offer", "price": "0", "priceCurrency": "EUR" },
+        "image": "https://domstad.online/og.jpg",
+        "about": { "@type": "City", "name": "Utrecht", "sameAs": "https://www.wikidata.org/wiki/Q803" }
+      }
+    </script>
   </head>
   <body>
     <div id="app"></div>

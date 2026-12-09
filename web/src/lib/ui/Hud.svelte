@@ -61,6 +61,19 @@
     return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
   }
 
+  // the page title names what is selected (tab, history, shares); index.html holds the default for search engines
+  const BRAND = 'Domstad.online';
+  function titleOf(v: typeof vehicle, s: typeof ui.selection) {
+    return v
+      ? `${T.vehicleTitle(`${T.modes[v.mode]} ${v.route?.n ?? v.trainType ?? ''}`, v.headsign)} · ${BRAND}`
+      : s?.kind === 'building' ? `${T.buildingTitle(s.year)} · ${BRAND}`
+      : s?.kind === 'tree' ? `${treeName(s) ?? T.tree} · ${BRAND}`
+      : s?.kind === 'stop' ? `${stopName(stopGroup?.name ?? s.key)} · ${BRAND}`
+      : T.pageTitle;
+  }
+  const pageTitle = $derived(titleOf(vehicle, ui.selection?.kind === 'vehicle' ? null : ui.selection));
+  $effect(() => { document.title = pageTitle; });
+
   // share the current view (the address bar already holds camera, vehicle and time)
   let shared = $state<'' | 'view' | 'vehicle' | 'pick'>('');
   let sharedMsg = $state('');
@@ -68,13 +81,7 @@
     world.syncUrl?.();
     const v = what === 'vehicle' ? vehicle : undefined;
     const s = what === 'pick' ? ui.selection : null;
-    const title = v
-      ? `${T.vehicleTitle(`${T.modes[v.mode]} ${v.route?.n ?? v.trainType ?? ''}`, v.headsign)} · Domstad Live`
-      : s?.kind === 'building' ? `${T.buildingTitle(s.year)} · Domstad Live`
-      : s?.kind === 'tree' ? `${treeName(s) ?? T.tree} · Domstad Live`
-      : s?.kind === 'stop' ? `${stopName(stopGroup?.name ?? s.key)} · Domstad Live`
-      : 'Domstad Live · low-poly Utrecht';
-    const r = await shareView(title);
+    const r = await shareView(titleOf(v, s));
     if (r === 'shared') return;
     sharedMsg = r === 'copied' ? T.copied : T.copyFailed;
     shared = what;
