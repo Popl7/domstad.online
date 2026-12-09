@@ -11,7 +11,8 @@ const GARLAND_SAG = 1.5;      // m lower in the middle
 const GARLAND_STEP = 1.2;     // m between bulbs on a garland
 const NEUDE = { x: -186, z: -283 }; // middle of the square
 
-// the tree: a trunk and five tiers of cones, 15 m to the top of the star
+// the tree: a trunk and five tiers of cones, 15 m to the top of the star, drawn TREE_SCALE times that
+const TREE_SCALE = 3;
 const TIERS = [
   { y0: 1.2, h: 6.0, r: 4.8 },
   { y0: 3.8, h: 5.4, r: 3.9 },
@@ -89,7 +90,7 @@ function streetEdge(x: number, z: number, nx: number, nz: number, ground: Ground
 
 /**
  * December: twinkling lights along the Oudegracht and the Nieuwegracht (bulbs on both quays, garlands
- * across, pipeline/build_lights.py), only after dark; and a 15 m Christmas tree in the middle of Neude
+ * across, pipeline/build_lights.py), only after dark; and a 45 m Christmas tree in the middle of Neude
  * with lights chasing up it, standing all day.
  */
 export class Festive {
@@ -181,6 +182,7 @@ export class Festive {
     tree.name = 'christmas-tree';
     const y0 = this.ground(NEUDE.x, NEUDE.z);
     tree.position.set(NEUDE.x, y0, NEUDE.z);
+    tree.scale.setScalar(TREE_SCALE);
 
     const trunk = new Mesh(new CylinderGeometry(0.3, 0.4, 1.6, 8).translate(0, 0.8, 0),
       new MeshLambertMaterial({ color: '#4a3324', flatShading: true }));
@@ -209,14 +211,14 @@ export class Festive {
       const r = Festive.treeRadius(y) + 0.12;
       pos.push(Math.cos(a) * r, y, Math.sin(a) * r);
       phase.push(u);
-      size.push(0.9);
+      size.push(0.9 * TREE_SCALE); // point sizes are in metres and ignore the group's scale
       const c = cols[i % cols.length];
       color.push(c.r, c.g, c.b);
     }
     // the star glows too
     pos.push(0, star.position.y, 0);
     phase.push(1.2);
-    size.push(4);
+    size.push(4 * TREE_SCALE);
     color.push(GOLD.r, GOLD.g, GOLD.b);
     tree.add(points(pos, phase, size, color, this.treeLights, true));
 
