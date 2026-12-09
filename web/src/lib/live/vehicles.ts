@@ -237,7 +237,7 @@ export class VehicleManager {
   private heights?: Promise<HeightGrid | undefined>;
   private grid?: HeightGrid;
 
-  /** Terrain and bridge heights (pipeline/terrain.py); without them vehicles drive at y = 0. */
+  /** Ground heights (pipeline/terrain.py); without them vehicles drive at y = 0. */
   private loadHeights() {
     this.heights ??= HeightGrid.load('/data/heights.bin.gz').catch(() => undefined);
     return this.heights;
@@ -444,12 +444,10 @@ export class VehicleManager {
     for (const [id, v] of this.vehicles) if (!v.live && !running.has(v.trip!.id)) this.vehicles.delete(id);
   }
 
-  private tmp = { x: 0, z: 0, h: 0, y: 0, slope: 0 };
+  private tmp = { x: 0, z: 0, h: 0, y: 0 };
   private m4 = new Matrix4();
   private q = new Quaternion();
   private up = new Vector3(0, 1, 0);
-  private side = new Vector3(1, 0, 0);
-  private qPitch = new Quaternion();
   private pos = new Vector3();
   private one = new Vector3(1, 1, 1);
 
@@ -504,10 +502,10 @@ export class VehicleManager {
       const li = liveryIndex(v.livery), fade = v.live ? 0 : SCHED_FADE;
       for (let c = 0; c < sp.cars; c++) {
         if (counts[v.mode] >= MAX_INSTANCES[v.mode]) break;
-        let x: number, z: number, h: number, y = 0, slope = 0;
+        let x: number, z: number, h: number, y = 0;
         if (line) {
           const p = line.at(s - v.dir * (c * (sp.len + 0.8) + sp.len / 2), this.tmp);
-          x = p.x; z = p.z; h = p.h; y = p.y ?? 0; slope = p.slope ?? 0;
+          x = p.x; z = p.z; h = p.h; y = p.y ?? 0;
           if (c === 0) { v.x = x; v.y = y; v.z = z; v.h = h; }
         } else {
           x = v.x - Math.sin(v.h) * c * (sp.len + 0.8);
@@ -516,8 +514,7 @@ export class VehicleManager {
           y = this.grid?.ground(x, z) ?? 0;
           if (c === 0) v.y = y;
         }
-        // heading, then pitch the nose (+z along the line) up or down the slope
-        this.q.setFromAxisAngle(this.up, h).multiply(this.qPitch.setFromAxisAngle(this.side, -Math.atan(slope)));
+        this.q.setFromAxisAngle(this.up, h); // level: no pitching up and down slopes
         this.m4.compose(this.pos.set(x, y + 0.05, z), this.q, this.one);
         mesh.setMatrixAt(counts[v.mode], this.m4);
         lv.setXY(counts[v.mode], li, fade);

@@ -32,12 +32,12 @@ interface DayBundle {
   rail: number[];
 }
 
-/** Ground and bridge-deck heights on a coarse grid (pipeline/terrain.py, heights.bin.gz). */
+/** Ground heights on a coarse grid (pipeline/terrain.py, heights.bin.gz; its deck heights are not used). */
 export class HeightGrid {
   private constructor(
     readonly nx: number, readonly nz: number, readonly cell: number,
     readonly x0: number, readonly z0: number,
-    private g: Float32Array, private d: Float32Array, // d: NaN where there is no deck
+    private g: Float32Array,
   ) {}
 
   static async load(url: string): Promise<HeightGrid> {
@@ -52,14 +52,13 @@ export class HeightGrid {
     const nx = head.getInt32(0, true), nz = head.getInt32(4, true);
     const cell = head.getFloat32(8, true), x0 = head.getFloat32(12, true), z0 = head.getFloat32(16, true);
     const n = nx * nz;
-    const gd = new Int16Array(buf, 24, n), dd = new Int16Array(buf, 24 + 2 * n, n);
-    const g = new Float32Array(n), d = new Float32Array(n);
+    const gd = new Int16Array(buf, 24, n);
+    const g = new Float32Array(n);
     for (let row = 0; row < nz; row++) { // ground is stored as differences along each row
       let acc = 0;
       for (let col = 0; col < nx; col++) { const k = row * nx + col; acc += gd[k]; g[k] = acc / 10; }
     }
-    for (let k = 0; k < n; k++) d[k] = dd[k] === -32768 ? NaN : dd[k] / 10;
-    return new HeightGrid(nx, nz, cell, x0, z0, g, d);
+    return new HeightGrid(nx, nz, cell, x0, z0, g);
   }
 
   /** Ground height (bilinear between cell centres). */
@@ -70,16 +69,10 @@ export class HeightGrid {
     return (g[k] * (1 - u) + g[k + 1] * u) * (1 - v) + (g[k + this.nx] * (1 - u) + g[k + this.nx + 1] * u) * v;
   }
 
-  /** Height of a bridge or viaduct deck at this point, NaN if there is none. */
-  deck(x: number, z: number) {
-    const i = Math.floor((x - this.x0) / this.cell), j = Math.floor((z - this.z0) / this.cell);
-    if (i < 0 || j < 0 || i >= this.nx || j >= this.nz) return NaN;
-    return this.d[j * this.nx + i];
-  }
 }
 
 const H_STEP = 2;    // m between samples of a line's height profile
-const H_JOIN = 1.2;  // m: a deck this close to the height a line is at continues its road
+const H_SMOOTH = 5;  // samples each side averaged into a line's height (±10 m: smooth, yet close to the ground)
 
 export interface Stop {
   name: string;
@@ -126,8 +119,8 @@ export class Polyline {
     return { s: bestS, d: Math.sqrt(best) };
   }
 
-  /** Point, heading (radians, atan2(dx, dz)), height and slope (dy/ds) at distance s. */
-  at(s: number, out: { x: number; z: number; h: number; y?: number; slope?: number }) {
+  /** Point, heading (radians, atan2(dx, dz)) and height at distance s. */
+  at(s: number, out: { x: number; z: number; h: number; y?: number }) {
     const c = this.cum, p = this.pts;
     s = Math.max(0, Math.min(this.length, s));
     let lo = 0, hi = c.length - 1;
@@ -145,45 +138,27 @@ export class Polyline {
     if (ys) {
       const f = s / H_STEP, k = Math.min(Math.floor(f), ys.length - 2);
       out.y = ys[k] + (f - k) * (ys[k + 1] - ys[k]);
-      out.slope = (ys[k + 1] - ys[k]) / H_STEP;
     } else {
-      out.y = 0; out.slope = 0;
+      out.y = 0;
     }
     return out;
   }
 
-  /** Height profile over the terrain. Where the line crosses a bridge or viaduct it drives on
-   *  the deck if the deck carries on at the height the line is at (a ramp or embankment leads
-   *  onto it), and stays on the ground below if the deck is clearly higher (it passes under). */
+  /** Height profile over the ground, averaged over a stretch so vehicles glide instead of
+   *  bumping over the coarse grid. Bridges and viaducts are ignored: vehicles stay at ground level. */
   setHeights(grid: HeightGrid) {
     this.ys = undefined;
     const n = Math.max(2, Math.ceil(this.length / H_STEP) + 1);
-    const g = new Float32Array(n), d = new Float32Array(n);
     const p = { x: 0, z: 0, h: 0 };
+    const sum = new Float64Array(n + 1); // prefix sums of the ground heights
     for (let k = 0; k < n; k++) {
       this.at(k * H_STEP, p);
-      g[k] = grid.ground(p.x, p.z);
-      d[k] = grid.deck(p.x, p.z);
+      sum[k + 1] = sum[k] + grid.ground(p.x, p.z);
     }
-    // walk the line both ways: a deck joined from either end is driven on
-    const on = new Uint8Array(n);
-    const walk = (from: number, to: number, step: number) => {
-      let deck = false, prev = g[from];
-      for (let k = from; k !== to + step; k += step) {
-        deck = !Number.isNaN(d[k]) && (deck || Math.abs(d[k] - prev) < H_JOIN);
-        prev = deck ? d[k] : g[k];
-        if (deck) on[k] = 1;
-      }
-    };
-    walk(0, n - 1, 1);
-    walk(n - 1, 0, -1);
-    const raw = new Float32Array(n);
-    for (let k = 0; k < n; k++) raw[k] = on[k] ? d[k] : g[k];
-    const ys = new Float32Array(n); // light smoothing: the grid is coarse
+    const ys = new Float32Array(n);
     for (let k = 0; k < n; k++) {
-      let sum = 0, cnt = 0;
-      for (let j = Math.max(0, k - 2); j <= Math.min(n - 1, k + 2); j++) { sum += raw[j]; cnt++; }
-      ys[k] = sum / cnt;
+      const lo = Math.max(0, k - H_SMOOTH), hi = Math.min(n, k + H_SMOOTH + 1);
+      ys[k] = (sum[hi] - sum[lo]) / (hi - lo);
     }
     this.ys = ys;
   }
