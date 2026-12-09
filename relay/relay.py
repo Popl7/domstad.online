@@ -46,6 +46,7 @@ WRITE_S = 5          # write vehicles.json this often
 OV_EVERY_S = 120     # OVapi answers 429 to anything faster
 FORGET_S = 120       # drop a vehicle not heard from for this long
 MAX_FIX_AGE_S = 300  # ignore OVapi fixes older than this
+KV6_FRESH_S = 60     # a vehicle KV6 sent within this long counts as covered by KV6 (it sends every ~15 s)
 NS_FIX_AGE_S = 180   # the NS stream keeps repeating parked trains with an old GPS time: skip those
 SILENT_S = 120       # reconnect a ZeroMQ stream that has been silent this long
 
@@ -173,6 +174,11 @@ class Relay:
         self.ov_next = 0.0
         self.ov_fails = 0
         self.ov_etag: str | None = None
+        # OVapi vs KV6, per operator: vehicles OVapi has in the scene, and how many of those KV6 lacks.
+        # Summed over each OVapi poll; logged and reset every hour.
+        self.ov_cmp: dict[str, list[int]] = {}
+        self.ov_cmp_polls = 0
+        self.ov_cmp_since = time.time()
 
     # -- timetable join ---------------------------------------------------------------------------
     def load_day(self):
@@ -339,7 +345,29 @@ class Relay:
                        'tr': v.get('tr'), 'r': v.get('r'), 'd': v.get('d'), 'l': v.get('l'), 'seen': now}
         with self.lock:
             self.ov = ov
-        st.update(ok=int(now), err=None, lag=int(now - max((v['ts'] for v in ov.values()), default=now)))
+            # which of OVapi's vehicles KV6 doesn't have (fresh): what OVapi still adds
+            cmp: dict[str, list[int]] = {}
+            for key in ov:
+                op = key.split(':')[1] if key.count(':') >= 3 else '?'
+                k = self.kv6.get(key)
+                c = cmp.setdefault(op, [0, 0])
+                c[0] += 1
+                c[1] += not (k and now - k['seen'] < KV6_FRESH_S)
+        st.update(ok=int(now), err=None, lag=int(now - max((v['ts'] for v in ov.values()), default=now)),
+                  only=cmp)  # per operator: [OVapi vehicles in the scene, of which not in KV6]
+        self.tally_ov(cmp, now)
+
+    def tally_ov(self, cmp: dict[str, list[int]], now: float):
+        for op, (n, only) in cmp.items():
+            t = self.ov_cmp.setdefault(op, [0, 0])
+            t[0] += n
+            t[1] += only
+        self.ov_cmp_polls += 1
+        if now - self.ov_cmp_since < 3600:
+            return
+        parts = [f'{op} {only}/{n} ({100 * only / n:.0f}%)' for op, (n, only) in sorted(self.ov_cmp.items()) if n]
+        log(f'ovapi-only, last {self.ov_cmp_polls} polls: ' + (', '.join(parts) or 'nothing in the scene'))
+        self.ov_cmp, self.ov_cmp_polls, self.ov_cmp_since = {}, 0, now
 
     # -- output -------------------------------------------------------------------------------------
     def snapshot(self) -> dict:
