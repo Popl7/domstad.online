@@ -23,7 +23,10 @@ interface DayBundle {
   shapes: number[][];
   routes: Record<string, RouteInfo>;
   heads: string[];
-  trips: Record<string, [string, number, number, number, number[]]>;
+  /** [route, direction, shape, headsign, [s, arr, dep, ...], stop index per (s, arr, dep)] */
+  trips: Record<string, [string, number, number, number, number[], number[]?]>;
+  /** [name, x, z, platform?] (bundles from before stops were baked lack it) */
+  stops?: [string, number, number, string?][];
   /** train number -> trip ids (bundles from before trains were baked lack it) */
   trains?: Record<string, string[]>;
   rail: number[];
@@ -77,6 +80,14 @@ export class HeightGrid {
 
 const H_STEP = 2;    // m between samples of a line's height profile
 const H_JOIN = 1.2;  // m: a deck this close to the height a line is at continues its road
+
+export interface Stop {
+  name: string;
+  x: number;
+  z: number;
+  /** platform (track for trains), when the timetable gives one */
+  platform?: string;
+}
 
 export class Polyline {
   readonly pts: Float64Array;   // x0, z0, x1, z1, ...
@@ -203,6 +214,8 @@ export class Trip {
   readonly headsign: string;
   /** train number (trips of route type rail) */
   number?: string;
+  /** the stop at each (s, arr, dep), when the bundle has stops */
+  stops?: Stop[];
   /** m: a vehicle this close to a stop counts as standing at it (trains stop anywhere along a platform) */
   readonly stopZone: number;
 
@@ -325,10 +338,12 @@ export function fromDay(d: DayBundle): Network {
   const trips = new Map<string, Trip>();
   const routeLines = new Map<string, Map<number, Polyline[]>>();
   const heads = new Map<string, string>();
-  for (const [id, [rid, dir, si, hi, flat]] of Object.entries(d.trips)) {
+  const stops: Stop[] = (d.stops ?? []).map(([name, x, z, platform]) => ({ name, x, z, platform }));
+  for (const [id, [rid, dir, si, hi, flat, sidx]] of Object.entries(d.trips)) {
     const route = d.routes[rid];
     if (!route || flat.length < 6) continue;
     const trip = new Trip(id, rid, route, dir, lines[si], d.heads[hi], flat);
+    if (sidx?.length === trip.s.length && stops.length) trip.stops = sidx.map((k) => stops[k]);
     trips.set(id, trip);
     addLine(routeLines, rid, dir, lines[si]);
     if (!heads.has(`${rid}:${dir}`)) heads.set(`${rid}:${dir}`, d.heads[hi]);

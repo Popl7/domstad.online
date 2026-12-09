@@ -8,12 +8,13 @@ Output data/out/day-YYYYMMDD.json (also copied to web/public/data/ for local dev
   shapes:   [[x0, z0, x1, z1, ...], ...]  first to last point inside the scene (+ margin), 0.1 m
   routes:   {route_id: {n, t, a}}
   heads:    [headsign, ...]
-  trips:    {trip_id: [route_id, direction, shape_idx, head_idx, [s0, arr0, dep0, s1, arr1, dep1, ...]]}
+  trips:    {trip_id: [route_id, direction, shape_idx, head_idx, [s0, arr0, dep0, s1, arr1, dep1, ...], [stop0, stop1, ...]]}
               s = metres along the shape, times = seconds after local midnight of `date`.
               A trip that enters/leaves the scene starts/ends with the stop just outside it,
               at s < 0 / s > shape length (approximate: straight-line distance to the shape end).
               (trips of the previous service day that run past midnight are included, shifted -24 h)
-              Buses, trams and trains.
+              Buses, trams and trains. stop_k indexes `stops`, one per (s, arr, dep).
+  stops:    [[name, x, z] or [name, x, z, platform], ...]  scene metres, rounded to 1 m
   trains:   {train_number: [trip_id, ...]}  for matching NS positions (train number) to a trip
   rail:     [shape_idx, ...]  train shapes for snapping NS positions without a matching trip
 
@@ -114,6 +115,17 @@ def build(day: date, z: zipfile.ZipFile, cache: dict):
         return by_content[key]
 
     heads, head_idx = [], {}
+    stops_out, stop_idx = [], {}
+    stops_info = cache["stops_info"]
+
+    def stop_index(stop_id):
+        if stop_id not in stop_idx:
+            name, pc = stops_info[stop_id]
+            x, z = stops_xy[stop_id]
+            stop_idx[stop_id] = len(stops_out)
+            stops_out.append([name, round(x), round(z)] + ([pc] if pc else []))
+        return stop_idx[stop_id]
+
     out_trips, used_routes, rail_use = {}, set(), Counter()
     train_nr = defaultdict(list)
     # realtime key (operating day:DataOwner:line:journey, as in KV6 / OVapi vehicle ids) -> trip_id
@@ -156,27 +168,30 @@ def build(day: date, z: zipfile.ZipFile, cache: dict):
             continue
         line = shape_np[si]
         L = float(np.hypot(*np.diff(line, axis=0).T).sum())
-        flat = []
+        flat, sidx = [], []
         # The stop just before the trip enters the shape (and just after it leaves) gets an
         # s outside [0, L], so the client knows when it enters/leaves the scene.
         if run[0] > 0:
             k = run[0] - 1
             stop, arr, dep = times[k]
             flat += [-int(round(np.hypot(*(pts[k] - line[0])))), arr + shift, dep + shift]
+            sidx.append(stop_index(stop))
         for i in run:
             stop, arr, dep = times[i]
             flat += [int(round(s[i])), arr + shift, dep + shift]
+            sidx.append(stop_index(stop))
         if run[-1] < len(times) - 1:
             k = run[-1] + 1
             stop, arr, dep = times[k]
             flat += [int(round(L + np.hypot(*(pts[k] - line[-1])))), arr + shift, dep + shift]
+            sidx.append(stop_index(stop))
         if len(flat) < 6:
             continue
         hs = t["trip_headsign"]
         if hs not in head_idx:
             head_idx[hs] = len(heads)
             heads.append(hs)
-        out_trips[tid] = [t["route_id"], int(t["direction_id"] or 0), si, head_idx[hs], flat]
+        out_trips[tid] = [t["route_id"], int(t["direction_id"] or 0), si, head_idx[hs], flat, sidx]
         used_routes.add(t["route_id"])
         if rtype == "2" and t["trip_short_name"]:
             train_nr[t["trip_short_name"]].append(tid)
@@ -199,6 +214,7 @@ def build(day: date, z: zipfile.ZipFile, cache: dict):
                          "a": routes[rid]["agency_id"]} for rid in sorted(used_routes)},
         "heads": heads,
         "trips": out_trips,
+        "stops": stops_out,
         "trains": dict(train_nr),
         "rt": rt,
         "rail": rail,
@@ -232,10 +248,11 @@ def load(z: zipfile.ZipFile):
 
     print("stops.txt ...")
     # all stops: a trip's first stop outside the scene can be far away (express lines)
-    ids, lons_, lats_ = [], [], []
+    ids, lons_, lats_, stops_info = [], [], [], {}
     for r in rows(z, "stops.txt"):
         if r["stop_lat"]:
             ids.append(r["stop_id"]); lons_.append(float(r["stop_lon"])); lats_.append(float(r["stop_lat"]))
+            stops_info[r["stop_id"]] = (r["stop_name"], r.get("platform_code") or "")
     sx, sy = to_rd.transform(lons_, lats_)
     stops_xy = {k: (x - OX, -(y - OY)) for k, x, y in zip(ids, sx, sy)}
 
@@ -254,7 +271,7 @@ def load(z: zipfile.ZipFile):
     stop_times = {k: [(s, a, d) for _, s, a, d in sorted(v)] for k, v in st.items()}
 
     return {
-        "shape_pts": shape_pts, "stops_xy": stops_xy, "trips": trips, "stop_times": stop_times,
+        "shape_pts": shape_pts, "stops_xy": stops_xy, "stops_info": stops_info, "trips": trips, "stop_times": stop_times,
         "routes": {r["route_id"]: r for r in rows(z, "routes.txt")},
         "calendar": list(rows(z, "calendar_dates.txt")),
         "geo": geo_fit(),
