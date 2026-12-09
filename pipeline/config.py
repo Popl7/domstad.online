@@ -46,6 +46,9 @@ CLS = {
     "roof_flat": 14,
     "wall2": 15,  # alternate wall colour, chosen per building in the shader
     "stone": 16,  # the Dom tower model (no lit windows)
+    "crown": 17,  # broadleaf tree crowns: bare in winter
+    "conifer": 18,  # evergreen crowns
+    "trunk": 19,
 }
 
 # The Dom tower: its 3DBAG block is replaced by a detailed model (pipeline/assets/domtoren.stl,

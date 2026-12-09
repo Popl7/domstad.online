@@ -12,7 +12,14 @@ export interface VehicleSel {
   kind: 'vehicle';
   vid: string;
 }
-export type Selection = BuildingSel | VehicleSel;
+export interface TreeSel {
+  kind: 'tree';
+  nr: number | null; // municipal tree number; null for trees found only in the height data
+  year: number | null;
+  height: number;
+  species: string | null;
+}
+export type Selection = BuildingSel | VehicleSel | TreeSel;
 
 export const ui = $state({
   timeMode: 'live' as 'live' | 'manual',

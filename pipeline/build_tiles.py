@@ -13,6 +13,7 @@ Output (before compression, see compress.mjs):
 
 Roof colours come from the aerial photo per tile (fetch_ortho.py), one colour per building.
 The Dom tower's 3DBAG block is swapped for a detailed model (pipeline/assets/domtoren.stl).
+Trees (trees.py) come after a tile's buildings, with ids following theirs.
 
   build_tiles.py [--only 4_5,5_5]   rebuild only these tiles (index.json is left alone)
 """
@@ -35,6 +36,7 @@ from config import (BBOX, BUILD, CLS, DOM_BAG_ID, DOM_BLOCKS, DOM_EXTRA_HIDE, DO
                     GROUND_BASE, NX, NY, OUT_TILES, OX, OY, RAW, TILE, tile_bbox, tile_of)
 from glb import MeshBuilder
 from terrain import Terrain, read_features
+from trees import LOD1_MIN, plant, tree_parts
 
 TILES_OUT = BUILD / "tiles"
 CELL = 6.0        # m: ground that isn't flat is cut into cells this size to follow the terrain
@@ -562,6 +564,10 @@ def main():
     print(f"{sum(len(v) for v in buildings.values())} buildings in {len(buildings)} tiles")
     terrain = Terrain(read_features(classify), [f for v in buildings.values() for b in v for f in b["foot"]])
     terrain.write_grid()
+    register = defaultdict(list)
+    for t in json.loads((RAW / "trees" / "bomen.json").read_text()):
+        if (k := tile_of(t["x"], t["y"])) is not None:
+            register[k].append(t)
     index = []
     for i in range(NX):
         for j in range(NY):
@@ -572,18 +578,33 @@ def main():
             ortho = load_ortho(i, j)
             for b in bl:
                 b["roof_rgb"] = roof_colour(b["foot"], ortho)
+            near = [(i + di, j + dj) for di in (-1, 0, 1) for dj in (-1, 0, 1)]
+            trees = plant(i, j, terrain, [f for t in near for b in buildings.get(t, []) for f in b["foot"]],
+                          [r for t in near for r in register.get(t, [])])
+            if trees:
+                xy = np.array([[t["x"], t["y"]] for t in trees])
+                for t, g in zip(trees, terrain.ground_at(xy)):
+                    t["sx"], t["sz"], t["ground"] = t["x"] - OX, -(t["y"] - OY), float(g)
+            assert len(bl) + len(trees) < 65536, "ids are 16 bit"
             for lod, simp in (("lod0", 0.0), ("lod1", 0.8)):
                 mb = MeshBuilder()
                 add_ground(mb, items, water, tb, terrain, simp)
                 for k, b in enumerate(bl):
                     add_building(mb, b, lod, k + 1, ortho)
+                for k, t in enumerate(trees):
+                    if lod == "lod1" and t["h"] < LOD1_MIN:
+                        continue
+                    for cls, v, f in tree_parts(t, t["ground"], lod):
+                        mb.add(v, f, cls, shade_of(f"{t['x']},{t['y']}"), len(bl) + k + 1)
                 if not mb.empty:
                     mb.write(TILES_OUT / f"{i}_{j}_{lod}.glb")
             info = [[b["id"], b["year"], b["height"], b["roof"]] for b in bl]
+            info += [["t", (r := t["rec"] or {}).get("nr"), r.get("year"), t["h"], r.get("nl")] for t in trees]
             (OUT_TILES / f"{i}_{j}.json").write_text(json.dumps(info, separators=(",", ":")))
             x0, y0, x1, y1 = tile_bbox(i, j)
             index.append({"i": i, "j": j, "x": (x0 + x1) / 2 - OX, "z": -((y0 + y1) / 2 - OY), "n": len(bl)})
-            print(f"tile {i}_{j}: {len(bl)} buildings, {len(items)} ground polys")
+            n_reg = sum(t["rec"] is not None for t in trees)
+            print(f"tile {i}_{j}: {len(bl)} buildings, {n_reg} + {len(trees) - n_reg} trees, {len(items)} ground polys")
     if only:
         return
     (OUT_TILES / "index.json").write_text(json.dumps({

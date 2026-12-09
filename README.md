@@ -23,7 +23,7 @@ Controls: drag to pan, right-drag to rotate, scroll to zoom, click for info, *Do
 
 | Part | What it does |
 | --- | --- |
-| **City** | [3DBAG](https://3dbag.nl) buildings (LoD2.2 near, LoD1.2 far) and [PDOK BGT](https://www.pdok.nl) ground (roads, water, green, cycle paths), baked offline into 100 static 500 m tiles (`.glb`, meshopt-compressed). Heights come from [AHN](https://www.ahn.nl): the ground follows the real terrain (sunken wharves, embankments), bridges and viaducts lie at their measured height, and each canal has its own water level. Roofs take their real colour from the PDOK aerial photo ([Beeldmateriaal Nederland](https://www.beeldmateriaal.nl), 2025, 8 cm), one per building and one per large flat roof (`?roofs=palette` for the stylised colours). |
+| **City** | [3DBAG](https://3dbag.nl) buildings (LoD2.2 near, LoD1.2 far) and [PDOK BGT](https://www.pdok.nl) ground (roads, water, green, cycle paths), baked offline into 100 static 500 m tiles (`.glb`, meshopt-compressed). Heights come from [AHN6](https://www.ahn.nl/dataroom) (the 2026 flight): the ground follows the real terrain (sunken wharves, embankments), bridges and viaducts lie at their measured height, and each canal has its own water level. Roofs take their real colour from the PDOK aerial photo ([Beeldmateriaal Nederland](https://www.beeldmateriaal.nl), 2025, 8 cm), one per building and one per large flat roof (`?roofs=palette` for the stylised colours). About 74,000 trees stand at their real place and size: the municipal tree register gives position and species (click one), AHN6's canopy gives height and crown, and canopy the register misses (gardens, other owners) becomes trees too. Crowns follow the season and go bare in winter. |
 | **Live positions** | The **relay** (`relay/relay.py`, an always-on process on a small VM) subscribes to NDOV's realtime streams (KV6 bus positions, KV17 cancellations, NS GPS train positions), adds OVapi GTFS-realtime every 2 minutes for operators KV6 misses (Keolis), keeps what is in the scene and writes `vehicles.json` to R2 every 5 s (`"by":"relay"`). Fallback: a Cloudflare Worker cron (every 30 s) leaves that file alone while it is under 60 s old; otherwise it writes it itself from the NS Virtual Train API and OVapi (at most every 2 minutes, see Known gaps). Visitors poll `vehicles.json` every 5 s and never call NDOV, OVapi or NS directly. |
 | **Timetable** | A nightly GitHub Action bakes today's and tomorrow's timetable for the scene (`day-YYYYMMDD.json`) and uploads it to R2. Buses, trams and trains drive along their trip by the timetable, shifted by the delay their realtime position shows, so they move smoothly between fixes. Trains are matched to their trip by train number; a train without a matching trip keeps moving at its reported speed. |
 | **Client** | Svelte 5 + [Threlte](https://threlte.xyz) (three.js). Tiles stream in by distance. A palette shader handles season and time of day, [suncalc](https://github.com/mourner/suncalc) places the sun, and the optional pixel look (`?pixel=`) comes from a low device-pixel ratio + `image-rendering: pixelated`. |
@@ -54,7 +54,8 @@ npm install                            # gltf-transform, for compression
 cd pipeline
 ../.venv/bin/python fetch_3dbag.py
 ../.venv/bin/python fetch_bgt.py
-../.venv/bin/python fetch_ahn.py       # elevation, 135 MB
+../.venv/bin/python fetch_ahn.py       # elevation: AHN6 (2026) at 0.5 m, gaps from AHN5, 235 MB
+../.venv/bin/python fetch_trees.py     # the municipal tree register, 8 MB
 ../.venv/bin/python fetch_ortho.py     # aerial photo for roof colours, 72 MB
 ../.venv/bin/python build_tiles.py
 node compress.mjs                      # -> web/public/tiles
@@ -197,6 +198,8 @@ Rollback: `sudo systemctl stop domstad-relay`; the Worker cron takes over within
 ## Data and credits
 
 - Buildings: © [3DBAG](https://3dbag.nl) (CC BY 4.0)
+- Heights: [AHN](https://www.ahn.nl) (Rijkswaterstaat / Het Waterschapshuis, open data), AHN6 and AHN5 via the [AHN dataroom](https://www.ahn.nl/dataroom)
+- Trees: [Gemeente Utrecht bomenkaart](https://data.overheid.nl/dataset/utrecht-utrecht-geo-bomenkaart-2026) (CC BY 4.0)
 - Dom tower model: [Domtoren / Dom Tower (Utrecht, The Netherlands)](https://www.thingiverse.com/thing:1868604) by [Infi](https://www.thingiverse.com/infi/about) (CC BY-NC-SA), see `pipeline/assets/README.md`
 - Ground: BGT © [PDOK](https://www.pdok.nl) / Kadaster (CC0)
 - Buses, trams and trains (realtime): [NDOV Loket](https://ndovloket.nl) best-effort streams (CC0) and [OVapi](https://ovapi.nl)

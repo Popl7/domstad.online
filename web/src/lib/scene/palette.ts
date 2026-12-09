@@ -5,7 +5,7 @@ import type { Season } from '../state.svelte';
 export const CLASSES = [
   'earth', 'road', 'paving', 'green', 'water', 'quay', 'rail', 'bridge',
   'roof', 'wall', 'cycle', 'unpaved', 'busway', 'yard', 'roof_flat', 'wall2',
-  'stone',
+  'stone', 'crown', 'conifer', 'trunk',
 ] as const;
 type Cls = (typeof CLASSES)[number];
 
@@ -27,16 +27,20 @@ const BASE: Record<Cls, string> = {
   roof_flat: '#8c8c8a',
   wall2: '#e2d6c0',      // plaster / light facades
   stone: '#b0a48c',      // the Dom tower: weathered yellow-grey brick and sandstone
+  crown: '#5f8f45',      // broadleaf trees
+  conifer: '#3f6a45',    // evergreens: the same all year
+  trunk: '#6b5544',
 };
 
 const SEASON: Record<Season, Partial<Record<Cls, string>>> = {
-  spring: { green: '#86c45a', earth: '#a8ad78' },
+  spring: { green: '#86c45a', earth: '#a8ad78', crown: '#7fb357' },
   summer: {},
-  autumn: { green: '#b7893f', earth: '#a99a6c' },
-  winter: { green: '#7f8f62', earth: '#9d9a7f', water: '#55819f' },
+  autumn: { green: '#b7893f', earth: '#a99a6c', crown: '#c08a3a' },
+  winter: { green: '#7f8f62', earth: '#9d9a7f', water: '#55819f', crown: '#8a7f6e' }, // bare twigs
   snow: {
     green: '#eef2f5', earth: '#e9edf0', unpaved: '#e4e8ec', yard: '#dfe3e6',
     roof: '#e8ecef', roof_flat: '#f1f4f6', paving: '#cfd3d6', water: '#6d8ea3', rail: '#d6d8da',
+    crown: '#e6eaee', conifer: '#dfe5e8',
   },
 };
 

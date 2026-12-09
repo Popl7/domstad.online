@@ -1,4 +1,4 @@
-"""Real ground and deck heights from AHN (see fetch_ahn.py), on one 1 m raster for the scene.
+"""Real ground and deck heights from AHN6 (see fetch_ahn.py), on one 1 m raster for the scene.
 
 Heights are in scene metres: NAP minus GROUND_BASE (the ground at the Dom), so the scene's
 y = 0 stays at street level in the centre.
@@ -16,6 +16,7 @@ import gzip
 import json
 import logging
 import struct
+import warnings
 
 import numpy as np
 import shapely
@@ -30,7 +31,7 @@ from config import BBOX, GROUND_BASE, NX, NY, OUT_DATA, OX, OY, RAW, TILE
 
 logging.getLogger("tifffile").setLevel(logging.ERROR)
 
-RES = 1.0           # m per raster pixel (fetch_ahn.py asks for this)
+RES = 1.0           # m per raster pixel (AHN6 0.5 m, averaged 2x2)
 GRID = 4.0          # m per cell of the client's height grid
 DECK_FILTER = 5     # px: min filter on the DSM over decks (removes vehicles, railings, wires)
 WATER_BELOW = 0.4   # m: water level below the lowest banks around it
@@ -39,17 +40,28 @@ DECK_MAX = 9.0      # m: highest a deck stands above the ground around it
 ROOF_ABOVE = 13.0   # m: DSM this far above the ground is a roof (the highest canal bridge: ~12 m)
 
 
-def _mosaic(layer: str) -> np.ndarray:
+def _mosaic(layer: str, source: str = "ahn6") -> np.ndarray:
+    """One RES raster of the whole area from the per-tile AHN files (row 0 is the north edge).
+    AHN6 comes at 0.5 m (fetch_ahn.py) and is averaged down; source="ahn" reads the old AHN4
+    1 m files, for comparison."""
     n = int(TILE / RES)
     out = np.full((NY * n, NX * n), np.nan, dtype=np.float32)
     for i in range(NX):
         for j in range(NY):
-            fp = RAW / "ahn" / layer / f"{i}_{j}.tif"
+            fp = RAW / source / layer / f"{i}_{j}.tif"
             if not fp.exists():
                 continue
             a = tifffile.imread(fp).astype(np.float32)
             a[(a > 1e30) | (a < -50) | ~np.isfinite(a)] = np.nan
-            r = (NY - 1 - j) * n  # row 0 is the north edge
+            k = a.shape[0] // n
+            if k > 1:
+                with warnings.catch_warnings():
+                    warnings.simplefilter("ignore", RuntimeWarning)  # all-NaN blocks stay NaN
+                    # ground: the mean; surface: the lowest, as the DSM serves decks only, and
+                    # leaves, vehicles and railings above a deck are what it should lose
+                    reduce = np.nanmin if layer == "dsm" else np.nanmean
+                    a = reduce(a.reshape(n, k, n, k), axis=(1, 3))
+            r = (NY - 1 - j) * n
             out[r:r + n, i * n:(i + 1) * n] = a
     return out - GROUND_BASE
 

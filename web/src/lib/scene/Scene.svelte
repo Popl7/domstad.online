@@ -86,7 +86,7 @@
     highlight.renderOrder = 2;
     scene.add(highlight);
   }
-  $effect(() => { if (ui.selection?.kind !== 'building') clearHighlight(); });
+  $effect(() => { if (ui.selection?.kind !== 'building' && ui.selection?.kind !== 'tree') clearHighlight(); });
 
   // ---------------------------------------------------------------- picking
   const ray = new Raycaster();
@@ -122,7 +122,13 @@
     if (!id) { ui.selection = null; return; }
     highlightBuilding(mesh, id);
     const info = await tiles.info(mesh.userData.tile, id);
-    if (info) ui.selection = { kind: 'building', id: info[0], year: info[1], height: info[2], roof: info[3] };
+    if (info?.[0] === 't') {
+      ui.selection = { kind: 'tree', nr: info[1] as number | null, year: info[2] as number | null,
+        height: info[3] as number, species: info[4] as string | null };
+    } else if (info) {
+      ui.selection = { kind: 'building', id: info[0] as string, year: info[1] as number | null,
+        height: info[2] as number, roof: info[3] as string | null };
+    }
   }
 
   const projected = new Vector3();

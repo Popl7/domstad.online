@@ -84,6 +84,14 @@
         <dt>BAG-id</dt>
         <dd><a href={`https://bagviewer.kadaster.nl/lvbag/bag-viewer/?objectId=${ui.selection.id}`} target="_blank" rel="noopener">{ui.selection.id}</a></dd>
       </dl>
+    {:else if ui.selection.kind === 'tree'}
+      <h2>Boom</h2>
+      <dl>
+        <dt>Soort</dt><dd>{ui.selection.species ?? (ui.selection.nr == null ? 'niet in de bomenkaart' : '–')}</dd>
+        <dt>Plantjaar</dt><dd>{ui.selection.year ?? '–'}</dd>
+        <dt>Hoogte</dt><dd>{ui.selection.height} m</dd>
+        {#if ui.selection.nr != null}<dt>Boomnummer</dt><dd>{ui.selection.nr}</dd>{/if}
+      </dl>
     {:else if vehicle}
       <h2>
         <span class="chip {vehicle.mode}">{MODE_NL[vehicle.mode]} {vehicle.route?.n ?? vehicle.trainType ?? ''}</span>

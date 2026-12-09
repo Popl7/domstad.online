@@ -17,7 +17,8 @@ interface Tile {
   lod1?: Mesh;
   loading0?: boolean;
   loading1?: boolean;
-  info?: Promise<[string, number | null, number, string | null][]>;
+  // buildings: [BAG id, year, height, roof type]; trees: ['t', tree number, planting year, height, species]
+  info?: Promise<(string | number | null)[][]>;
 }
 
 const LOD0_IN = 1100;  // load detailed tile when camera (ground distance) is closer than this
