@@ -42,7 +42,11 @@ export interface OutVehicle {
 
 // lag: s between the newest fix and the fetch (how stale the upstream copy was)
 // fails: consecutive failures, for the exponential backoff; at: ms of the last request
-interface SourceState { ok?: number; backoff?: number; err?: string; lag?: number; fails?: number; at?: number }
+// etag/lm: validators of the last response, for conditional requests
+interface SourceState {
+  ok?: number; backoff?: number; err?: string; lag?: number; fails?: number; at?: number;
+  etag?: string; lm?: string;
+}
 
 /** Upstream answered with an error status; carries its Retry-After (seconds) when it sent one. */
 class HttpError extends Error {
@@ -55,10 +59,10 @@ const httpError = (r: Response) => {
 };
 const BACKOFF_MIN_S = 60;
 const BACKOFF_MAX_S = 300;
-// OVapi allows about two requests per rolling minute per IP. Cron fires a few seconds late at
-// random, so refreshes "every 30 s" can land 25 s apart and make it three: space requests by
-// the time since the previous one instead.
-const MIN_GAP_MS: Record<'ov' | 'ns', number> = { ov: 31_000, ns: 0 };
+// OVapi has no key and no documented limit, but answers 429 to every other request even at one a
+// minute (measured 2026-12-09), so ask at most once every 2 minutes, timed from the previous
+// request (cron fires a few seconds late at random). Refreshes in between keep its last data.
+const MIN_GAP_MS: Record<'ov' | 'ns', number> = { ov: 120_000, ns: 0 };
 const MAX_GAP_WAIT_MS = 10_000; // wait at most this long for the gap; otherwise skip this refresh
 export interface VehiclesFile {
   t: number;
@@ -130,8 +134,9 @@ export async function refresh(env: Env): Promise<VehiclesFile> {
   const bbox = env.BBOX.split(',').map(Number);
   const keep = (la: number, lo: number) => lo >= bbox[0] && lo <= bbox[2] && la >= bbox[1] && la <= bbox[3];
 
-  const sources: Record<'ov' | 'ns', () => Promise<OutVehicle[]>> = {
-    ov: () => fetchOvapi(keep, now),
+  // null = upstream says not modified since the last request
+  const sources: Record<'ov' | 'ns', (st: SourceState) => Promise<OutVehicle[] | null>> = {
+    ov: (st) => fetchOvapi(keep, now, st),
     ns: () => fetchNs(env, keep, now),
   };
   const out: VehiclesFile = { t: now, v: [], errors: [], src: {} };
@@ -153,11 +158,12 @@ export async function refresh(env: Env): Promise<VehiclesFile> {
       if (gapWait > 0) await new Promise((r) => setTimeout(r, gapWait));
       st.at = Date.now();
       try {
-        const got = await sources[name]();
-        out.v.push(...got);
+        const got = await sources[name](st);
+        if (got) out.v.push(...got);
+        else reuse(); // 304: the previous positions are still current
         st.ok = now; st.backoff = undefined; st.err = undefined; st.fails = undefined;
         // NS positions carry no fix time (ts = fetch time), so only OVapi has a meaningful lag
-        st.lag = name === 'ov' && got.length ? now - Math.max(...got.map((v) => v.ts)) : undefined;
+        if (got) st.lag = name === 'ov' && got.length ? now - Math.max(...got.map((v) => v.ts)) : undefined;
       } catch (e) {
         st.err = (e as Error).message;
         st.fails = (st.fails ?? 0) + 1;
@@ -177,14 +183,19 @@ export async function refresh(env: Env): Promise<VehiclesFile> {
   return out;
 }
 
-async function fetchOvapi(keep: (la: number, lo: number) => boolean, now: number): Promise<OutVehicle[]> {
-  // Ask for the uncompressed file: OVapi regenerates it every second, while its gzip copy (what a
-  // Worker gets by default) lags up to ~30 s behind.
-  const r = await fetch(OVAPI, {
-    headers: { 'user-agent': UA, 'accept-encoding': 'identity' },
-    signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
-  });
+async function fetchOvapi(
+  keep: (la: number, lo: number) => boolean, now: number, st: SourceState,
+): Promise<OutVehicle[] | null> {
+  // Ask for the uncompressed file: its gzip copy (what a Worker gets by default) lags up to ~30 s
+  // behind. Conditional, as OVapi's usage rules ask.
+  const headers: Record<string, string> = { 'user-agent': UA, 'accept-encoding': 'identity' };
+  if (st.etag) headers['if-none-match'] = st.etag;
+  if (st.lm) headers['if-modified-since'] = st.lm;
+  const r = await fetch(OVAPI, { headers, signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
+  if (r.status === 304) return null;
   if (!r.ok) throw httpError(r);
+  st.etag = r.headers.get('etag') ?? undefined;
+  st.lm = r.headers.get('last-modified') ?? undefined;
   const { vehicles } = decodeVehiclePositions(new Uint8Array(await r.arrayBuffer()), keep);
   return vehicles
     .filter((v) => !v.ts || now - v.ts < MAX_FIX_AGE_S)

@@ -24,7 +24,7 @@ Controls: drag to pan, right-drag to rotate, scroll to zoom, click for info, *Do
 | Part | What it does |
 | --- | --- |
 | **City** | [3DBAG](https://3dbag.nl) buildings (LoD2.2 near, LoD1.2 far) and [PDOK BGT](https://www.pdok.nl) ground (roads, water, green, cycle paths), baked offline into 100 static 500 m tiles (`.glb`, meshopt-compressed). Heights come from [AHN](https://www.ahn.nl): the ground follows the real terrain (sunken wharves, embankments), bridges and viaducts lie at their measured height, and each canal has its own water level. Roofs take their real colour from the PDOK aerial photo ([Beeldmateriaal Nederland](https://www.beeldmateriaal.nl), 2025, 8 cm), one per building and one per large flat roof (`?roofs=palette` for the stylised colours). |
-| **Live positions** | A Cloudflare Worker cron fetches OVapi GTFS-realtime (buses) and the NS Virtual Train API (trains) every 30 s (twice per once-a-minute cron run, `REFRESHES_PER_MINUTE`; OVapi answers 429 at three), filters them to the scene and writes `vehicles.json` to R2. Visitors poll that file every 10 s and never call OVapi or NS directly. `src.ov.lag` in the file is how old the newest bus fix was when it was fetched. |
+| **Live positions** | A Cloudflare Worker cron refreshes every 30 s (twice per once-a-minute cron run, `REFRESHES_PER_MINUTE`): the NS Virtual Train API (trains) each time, OVapi GTFS-realtime (buses) at most every 2 minutes (see Known gaps). It filters them to the scene and writes `vehicles.json` to R2. Visitors poll that file every 10 s and never call OVapi or NS directly. `src.ov.lag` in the file is how old the newest bus fix was when it was fetched. |
 | **Timetable** | A nightly GitHub Action bakes today's and tomorrow's timetable for the scene (`day-YYYYMMDD.json`) and uploads it to R2. Buses, trams and trains drive along their trip by the timetable, shifted by the delay their realtime position shows, so they move smoothly between fixes. Trains are matched to their trip by train number; a train without a matching trip keeps moving at its reported speed. |
 | **Client** | Svelte 5 + [Threlte](https://threlte.xyz) (three.js). Tiles stream in by distance. A palette shader handles season and time of day, [suncalc](https://github.com/mourner/suncalc) places the sun, and the optional pixel look (`?pixel=`) comes from a low device-pixel ratio + `image-rendering: pixelated`. |
 
@@ -148,9 +148,11 @@ goes to static assets and R2.
   GTFS. Those vehicles glide straight between their fixes and can pause until the next fix arrives.
 - U-OV buses report their position about every 15 s, so a bus can be off by a few seconds' driving;
   there is no Dutch equivalent of Helsinki's once-a-second feed.
-- OVapi rate-limits aggressive polling (HTTP 429; three fetches a minute is too many). The cron then
-  backs off (its Retry-After, otherwise 1, 2, 4, 5 minutes) and keeps the last good positions for up
-  to 10 minutes.
+- OVapi has no API key and no documented limit, but answers HTTP 429 to every other request even at
+  one a minute. The Worker therefore asks at most every 2 minutes (conditionally), so bus positions
+  are 2–3 minutes old. On a 429 it backs off (Retry-After, otherwise 1, 2, 4, 5 minutes) and keeps
+  the last good positions for up to 10 minutes. NDOV's KV6 stream has no such limit and is ~10 s
+  fresh for Connexxion and Qbuzz (`tools/ndov_probe.py`), but needs an always-on subscriber.
 
 ## Data and credits
 
