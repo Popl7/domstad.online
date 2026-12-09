@@ -12,7 +12,7 @@
   import { Environment } from './environment';
   import { createFacadeText } from './facadeText';
   import { VehicleManager } from '../live/vehicles';
-  import { currentSeason, initialCam, sceneDate, ui, type Mode } from '../state.svelte';
+  import { currentSeason, initialCam, photoRoofs, sceneDate, ui, type Mode } from '../state.svelte';
   import { world } from '../world';
 
   const { scene, renderer } = useThrelte();
@@ -52,6 +52,7 @@
   $effect(() => {
     const cols = palette(currentSeason());
     uniforms.uPalette.value.forEach((c, k) => c.copy(cols[k]));
+    uniforms.uPhotoRoof.value = photoRoofs && currentSeason() !== 'snow' ? 1 : 0; // snow still covers them
   });
 
   // ---------------------------------------------------------------- selection highlight

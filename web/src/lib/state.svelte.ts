@@ -29,6 +29,8 @@ if (q.has('hour')) { ui.timeMode = 'manual'; ui.hour = Number(q.get('hour')); }
 if (q.has('season')) ui.season = q.get('season') as Season;
 if (q.has('pixel')) ui.pixel = Number(q.get('pixel'));
 export const initialCam = q.get('cam')?.split(',').map(Number);
+/** Roofs in their real colour from the PDOK aerial photo; ?roofs=palette for the stylised colours. */
+export const photoRoofs = q.get('roofs') !== 'palette';
 
 export const stats = $state({
   tilesLoaded: 0,

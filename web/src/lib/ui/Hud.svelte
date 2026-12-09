@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { stats, ui } from '../state.svelte';
+  import { photoRoofs, stats, ui } from '../state.svelte';
   import { world } from '../world';
 
   let now = $state(Date.now());
@@ -114,6 +114,7 @@
 <footer class="attribution">
   Gebouwen © <a href="https://3dbag.nl" target="_blank" rel="noopener">3DBAG</a> (CC BY 4.0) ·
   BGT © <a href="https://www.pdok.nl" target="_blank" rel="noopener">PDOK/Kadaster</a> ·
+  {#if photoRoofs}Daken: luchtfoto © <a href="https://www.beeldmateriaal.nl" target="_blank" rel="noopener">Beeldmateriaal Nederland</a> (CC BY 4.0) ·{/if}
   OV <a href="https://ovapi.nl" target="_blank" rel="noopener">OVapi</a>/NDOV ·
   Treinen © NS ·
   slepen: schuiven · rechts-slepen: draaien · scrollen: zoomen · klik: info
