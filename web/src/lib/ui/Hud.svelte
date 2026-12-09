@@ -113,7 +113,7 @@
 {/snippet}
 
 <header class="panel title">
-  <h1>Domstad <span class="live" class:off={!!stats.error}>● live</span></h1>
+  <h1>Domstad <span class="live" class:off={!!stats.error} class:paused={stats.idle && !stats.error}>● live</span></h1>
   {#if nye}<div class="nye">{nye}</div>{/if}
   <div class="row">
     <span class="chip bus">{T.bus(stats.vehicles.bus)}</span>
@@ -121,7 +121,7 @@
     <span class="chip train">{T.train(stats.vehicles.train)}</span>
   </div>
   <div class="muted">
-    {#if stats.error}{stats.error}{:else if ago != null}{T.status(total, stats.dataAge + ago)}{:else}{T.connecting}{/if}
+    {#if stats.error}{stats.error}{:else if stats.idle}{T.paused(total)}{:else if ago != null}{T.status(total, stats.dataAge + ago)}{:else}{T.connecting}{/if}
   </div>
   {#if stats.scheduled > 0}
     <div class="muted"><span class="sched-dot"></span>{T.scheduled(stats.scheduled)}</div>
@@ -173,6 +173,9 @@
     </div>
   </div>
   {#if shared === 'view'}<div class="muted">{sharedMsg}</div>{/if}
+  {#if stats.autoEco && ui.eco && now - stats.autoEco.at < 15_000}
+    <div class="auto-eco">{T.autoEco(stats.autoEco.fps)}</div>
+  {/if}
 </section>
 
 {#if ui.selection}

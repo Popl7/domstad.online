@@ -242,6 +242,8 @@ export class VehicleManager {
   private cancelled = new Set<string>(); // trip ids the operator cancelled (KV17, via the relay)
   private timer?: ReturnType<typeof setInterval>;
   private pollMs = POLL_MS;
+  private started = false;
+  private idle = false;
   private schedTimer = 0;
   readonly material = liveryMaterial();
   private liveryAttr = {} as Record<Mode, InstancedBufferAttribute>;
@@ -311,11 +313,13 @@ export class VehicleManager {
   async start() {
     await this.loadNetwork();
     await this.poll();
+    this.started = true;
     document.addEventListener('visibilitychange', this.onVisibility);
     this.onVisibility();
   }
 
   stop() {
+    this.started = false;
     document.removeEventListener('visibilitychange', this.onVisibility);
     clearInterval(this.timer);
     this.timer = undefined;
@@ -332,9 +336,16 @@ export class VehicleManager {
     this.onVisibility();
   }
 
-  /** Poll only while the tab is visible; catch up at once when it comes back. */
+  /** Nobody has touched the page for a while (idle.ts): stop polling until they do. */
+  setIdle(on: boolean) {
+    if (on === this.idle) return;
+    this.idle = on;
+    if (this.started) this.onVisibility();
+  }
+
+  /** Poll only while the tab is visible and not idle; catch up at once when it is back. */
   private onVisibility = () => {
-    if (document.hidden) {
+    if (document.hidden || this.idle) {
       clearInterval(this.timer);
       this.timer = undefined;
     } else if (!this.timer) {

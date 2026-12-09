@@ -36,9 +36,22 @@ const ECO_KEY = 'eco';
 function loadEco() {
   try { return localStorage.getItem(ECO_KEY) === '1'; } catch { return false; }
 }
+let ecoPressed = (() => {
+  try { return localStorage.getItem(ECO_KEY) !== null; } catch { return false; }
+})();
 export function setEco(on: boolean) {
+  ecoPressed = true;
   ui.eco = on;
   try { localStorage.setItem(ECO_KEY, on ? '1' : '0'); } catch { /* storage blocked */ }
+}
+/** Has the Eco button ever been pressed in this browser? Then eco mode is never switched on by itself. */
+export function ecoChosen() {
+  return ecoPressed;
+}
+/** Eco mode switched on by itself (a slow device, see Scene.svelte); not remembered, measured every visit. */
+export function autoEco(fps: number) {
+  ui.eco = true;
+  stats.autoEco = { fps, at: Date.now() };
 }
 
 export const ui = $state({
@@ -57,6 +70,8 @@ const q = new URLSearchParams(location.search);
 if (q.has('hour')) { ui.timeMode = 'manual'; ui.hour = Number(q.get('hour')); }
 if (q.has('season')) ui.season = q.get('season') as Season;
 if (q.has('pixel')) ui.pixel = Number(q.get('pixel'));
+/** ?kiosk: a wall display nobody touches; never goes idle (idle.ts) */
+export const kiosk = q.has('kiosk');
 export const initialCam = q.get('cam')?.split(',').map(Number);
 /** Vehicle to find and follow once the live data is in (a shared link). */
 export const initialVehicle = q.get('v');
@@ -89,6 +104,8 @@ export const stats = $state({
   updated: 0, // ms epoch of last successful poll
   error: '',
   others: 0, // other visitors here now (their pigeons circle the Dom)
+  idle: false, // no input for a while (idle.ts): no polling, no pigeons
+  autoEco: null as { fps: number; at: number } | null, // eco mode switched on by itself, and why
 });
 
 export function currentSeason(): Season {

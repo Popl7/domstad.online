@@ -27,6 +27,8 @@ html, body, #app { margin: 0; height: 100%; overflow: hidden; background: #0b132
 .title h1 { margin: 0 0 6px; font-size: 18px; letter-spacing: 0.02em; }
 .live { font-size: 11px; color: #5bd98a; vertical-align: middle; margin-left: 4px; }
 .live.off { color: #e06a5a; }
+.live.paused { color: var(--muted); }
+.auto-eco { font-size: 11px; color: var(--muted); }
 .controls { top: 12px; right: 12px; display: grid; gap: 8px; width: 150px; }
 .controls .top { justify-content: space-between; }
 .controls label { display: grid; gap: 2px; color: var(--muted); }

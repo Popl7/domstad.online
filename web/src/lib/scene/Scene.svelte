@@ -23,8 +23,10 @@
   import { SkyLink, type Cam } from '../live/sky';
   import { decemberLights, fireworks, smoke } from '../calendar';
   import {
-    currentSeason, initialCam, initialPick, initialStop, initialVehicle, photoRoofs, pickKey, sceneDate, ui, type Mode,
+    autoEco, currentSeason, ecoChosen, initialCam, initialPick, initialStop, initialVehicle, photoRoofs, pickKey, sceneDate,
+    stats, ui, type Mode,
   } from '../state.svelte';
+  import { watchIdle } from '../idle';
   import { writeView } from '../url';
   import { world } from '../world';
 
@@ -58,7 +60,7 @@
   const vehicles = new VehicleManager();
   const env = new Environment(scene);
   const DEBUG = new URLSearchParams(location.search).get('debug');
-  if (DEBUG) Object.assign(window, { __u: { scene, camera, controls, env, tiles, vehicles, renderer, ui } });
+  if (DEBUG) Object.assign(window, { __u: { scene, camera, controls, env, tiles, vehicles, renderer, ui, stats } });
   const facadeText = createFacadeText();
   const route = new RouteOverlay();
   scene.add(tiles.group, vehicles.group, facadeText.mesh, route.group);
@@ -81,7 +83,7 @@
   // the Dom tower lit at night
   const domLights = new DomLights(uniforms.uDomFlood.value);
   scene.add(domLights.group);
-  // other visitors, as pigeons circling the Dom (not in eco mode, nor while the tab is hidden)
+  // other visitors, as pigeons circling the Dom (not in eco mode, nor while the tab is hidden or idle)
   const sky = new SkyLink();
   const pigeons = new Pigeons();
   scene.add(pigeons.mesh);
@@ -100,6 +102,34 @@
     env.sun.castShadow = !ui.eco && DEBUG !== 'noshadow';
     vehicles.setEco(ui.eco);
   });
+  // idle (no input for a while): no polling
+  $effect(() => vehicles.setIdle(stats.idle));
+
+  // A slow device switches eco mode on by itself: once the city has loaded, the frame times of
+  // AUTO_ECO_S seconds are measured; a median under AUTO_ECO_FPS turns it on. Not when the Eco button
+  // was ever pressed in this browser (that choice stands), and only once per visit.
+  const AUTO_ECO_S = 8, AUTO_ECO_FPS = 25, AUTO_ECO_WARMUP_S = 2;
+  let autoEcoDone = ui.eco || ecoChosen();
+  let autoEcoT = 0;
+  const frameTimes: number[] = [];
+  function measureFrame(dt: number) {
+    if (autoEcoDone) return;
+    if (ui.eco || ecoChosen()) { autoEcoDone = true; return; }
+    // only a visible tab with the city in, and not across a pause (a hidden tab, a stalled frame)
+    if (!tabVisible || stats.tilesLoaded === 0 || stats.tilesLoading > 0 || dt > 0.5) {
+      autoEcoT = 0;
+      frameTimes.length = 0;
+      return;
+    }
+    autoEcoT += dt;
+    if (autoEcoT < AUTO_ECO_WARMUP_S) return;
+    frameTimes.push(dt);
+    if (autoEcoT < AUTO_ECO_WARMUP_S + AUTO_ECO_S) return;
+    autoEcoDone = true;
+    const median = frameTimes.sort((a, b) => a - b)[frameTimes.length >> 1];
+    const fps = Math.round(1 / median);
+    if (fps < AUTO_ECO_FPS) autoEco(fps);
+  }
 
   // palette follows the season selection
   $effect(() => {
@@ -290,7 +320,9 @@
     tiles.init().then(() => { tiles.update(camera.position); resolvePick(); });
     vehicles.start();
     document.addEventListener('visibilitychange', onVisibility);
+    const unwatchIdle = watchIdle();
     return () => {
+      unwatchIdle();
       el.removeEventListener('pointerdown', onDown);
       el.removeEventListener('pointerup', onUp);
       document.removeEventListener('visibilitychange', onVisibility);
@@ -376,6 +408,7 @@
   let ecoGathered = 0;
   useTask((frameDt) => {
     let rawDt = frameDt;
+    measureFrame(frameDt);
     if (ui.eco) {
       ecoGathered += frameDt;
       if (ecoGathered < ECO_FRAME) return;
@@ -440,7 +473,7 @@
     vehicles.lights.setScale(pxPerMetre);
     fw.update(rawDt, pxPerMetre);
 
-    sky.setActive(tabVisible && !ui.eco);
+    sky.setActive(tabVisible && !ui.eco && !stats.idle);
     myCam[0] = camera.position.x; myCam[1] = camera.position.y; myCam[2] = camera.position.z;
     myCam[3] = controls.target.x; myCam[4] = controls.target.z;
     sky.update(rawDt, myCam);
