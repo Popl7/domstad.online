@@ -17,6 +17,7 @@
   import { StopLayer } from './stops';
   import { Festive } from './festive';
   import { Fireworks } from './fireworks';
+  import { DomLights } from './domLights';
   import { decemberLights, fireworks, smoke } from '../calendar';
   import {
     currentSeason, initialCam, initialPick, initialStop, initialVehicle, photoRoofs, pickKey, sceneDate, ui, type Mode,
@@ -74,6 +75,9 @@
   const fw = new Fireworks();
   scene.add(fw.group);
   const SMOKE = new Color('#3a3637');
+  // the Dom tower lit at night
+  const domLights = new DomLights(uniforms.uDomFlood.value);
+  scene.add(domLights.group);
   vehicles.onNetwork = () => {
     stopLayer.setGroups(vehicles.network?.stopGroups ?? [], (x, z) => vehicles.ground(x, z));
     fw.setLines(vehicles.network?.lines ?? []);
@@ -392,6 +396,7 @@
       facadeText.update(env.night, camera.position);
       const december = decemberLights(date);
       festive.setState(december, env.night);
+      domLights.setState(env.night, december);
       uniforms.uLit.value = december ? 0.45 : 0.58;
       uniforms.uWinColor.value.setRGB(1.0, december ? 0.68 : 0.78, december ? 0.34 : 0.45);
     }
@@ -399,6 +404,7 @@
     renderer.getDrawingBufferSize(drawSize);
     const pxPerMetre = drawSize.y / (2 * Math.tan((camera.fov * Math.PI) / 360));
     festive.update(festiveTime, pxPerMetre);
+    domLights.update(festiveTime, pxPerMetre);
     fw.update(rawDt, pxPerMetre);
 
     urlTimer -= dt;

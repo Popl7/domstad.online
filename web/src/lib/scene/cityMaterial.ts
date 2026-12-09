@@ -13,6 +13,7 @@ export function createCityMaterial() {
     uNight: { value: 0 },
     uLit: { value: 0.58 },                               // windows lit at night: hash above this (December: more)
     uWinColor: { value: new Color(1.0, 0.78, 0.45) },    // their light (December: warmer)
+    uDomFlood: { value: new Color(0, 0, 0) },            // floodlight on the Dom tower's stone at night
     uPhotoRoof: { value: 0 }, // 1: roofs take their colour from the aerial photo (_roof), as is
   };
   const mat = new MeshLambertMaterial({ flatShading: true });
@@ -48,6 +49,7 @@ uniform vec3 uPalette[${CLASSES.length}];
 uniform float uNight;
 uniform float uLit;
 uniform vec3 uWinColor;
+uniform vec3 uDomFlood;
 uniform float uPhotoRoof;
 varying vec4 vRoof;
 varying float vCls;
@@ -80,6 +82,8 @@ if ((cls == 9 || cls == 15) && uNight > 0.0 && vWorld.y > 1.2) {
     totalEmissiveRadiance += uWinColor * win * lit * uNight * 1.1;
   }
 }
+// the Dom: floodlit from below, brightest low on the tower
+if (cls == 16) totalEmissiveRadiance += base * uDomFlood * uNight * clamp(1.15 - vWorld.y / 200.0, 0.55, 1.0);
 if (cls == 4) totalEmissiveRadiance += vec3(0.02, 0.05, 0.09) * (1.0 - uNight);`,
       );
     if (new URLSearchParams(location.search).get('debug') === 'albedo') {
@@ -89,6 +93,6 @@ if (cls == 4) totalEmissiveRadiance += vec3(0.02, 0.05, 0.09) * (1.0 - uNight);`
       );
     }
   };
-  mat.customProgramCacheKey = () => 'utrecht-city-v4';
+  mat.customProgramCacheKey = () => 'utrecht-city-v5';
   return { material: mat, uniforms };
 }

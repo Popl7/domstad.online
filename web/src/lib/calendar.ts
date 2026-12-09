@@ -1,16 +1,17 @@
 /**
  * Calendar events, by the scene's date (the time slider sets the hour). ?event=december|nye forces one
- * whatever the date: December lights, or New Year's Eve with the hour of the scene's clock.
+ * whatever the date: December lights, or New Year's Eve with the hour of the scene's clock;
+ * ?event=none switches them all off (an ordinary night in December).
  */
 import { sceneDate } from './state.svelte';
 
-export type CityEvent = 'december' | 'nye';
+export type CityEvent = 'december' | 'nye' | 'none';
 const q = new URLSearchParams(location.search).get('event');
-export const forcedEvent: CityEvent | null = q === 'december' || q === 'nye' ? q : null;
+export const forcedEvent: CityEvent | null = q === 'december' || q === 'nye' || q === 'none' ? q : null;
 
 /** December lights: Dec 1 – Jan 6 (Epiphany), and on New Year's Eve. */
 export function decemberLights(d = sceneDate()): boolean {
-  if (forcedEvent) return true;
+  if (forcedEvent) return forcedEvent !== 'none';
   const m = d.getMonth();
   return m === 11 || (m === 0 && d.getDate() <= 6);
 }
@@ -18,6 +19,7 @@ export function decemberLights(d = sceneDate()): boolean {
 /** Minutes from New Year's midnight (−720..+720) when the date is Dec 31 or Jan 1, else null. */
 function nyeMinutes(d: Date): number | null {
   const min = d.getHours() * 60 + d.getMinutes() + d.getSeconds() / 60;
+  if (forcedEvent === 'none') return null;
   if (forcedEvent === 'nye') return min >= 720 ? min - 1440 : min;
   if (d.getMonth() === 11 && d.getDate() === 31) return min - 1440;
   if (d.getMonth() === 0 && d.getDate() === 1) return min;
