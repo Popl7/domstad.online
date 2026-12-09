@@ -7,7 +7,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { stats, ui, type Mode } from '../state.svelte';
 import { tr } from '../i18n.svelte';
 import { amsClock } from './clock';
-import { MAX_CARS, consistLength, consistOf } from './fleet';
+import { MAX_CARS, busConsist, busText, busType, consistLength, consistOf } from './fleet';
 import { LIVERIES, PARTS, liveryColors, liveryIndex, liveryOf, liveryStyle, type Livery } from './livery';
 import {
   HeightGrid, fromDay, fromStatic, Polyline, type Network, type RouteInfo, type Stop, type StopGroup, type Trip,
@@ -27,6 +27,8 @@ const DELAY_SNAP = 150;       // s: larger corrections jump instead of easing
 const LATE = 180;             // s: a live vehicle this late gets a floating "!" marker
 const MAX_MARKERS = 500;
 const CAR_GAP = 0.8;          // m between two cars
+const BUS_GAP = 0.3;          // m between the sections of an articulated bus (the bellows)
+const gapOf = (mode: Mode) => (mode === 'bus' ? BUS_GAP : CAR_GAP);
 // Two train numbers on one physical train, matched on position (when they share no unit): both moving
 // at least COUPLE_SPEED km/h, speeds within 5 km/h, headings within 15°, on the same track (lateral
 // offset at most 3 m), for two polls in a row. Once matched they stay one train while within reach.
@@ -78,12 +80,14 @@ export interface LiveVehicle {
   speed?: number;
   operator?: string;
   livery: Livery;
+  /** bus model and length, from the fleet number */
+  model?: string;
   // NS trains
   /** this train number's own units (relay), front first */
   units?: string[];
   /** the units of the whole train drawn, with any coupled train numbers' units */
   stock?: string[];
-  /** car pitches (m) of the train drawn, front first; undefined: SPEC */
+  /** car (or bus section) pitches in m, front first; undefined: SPEC */
   consist?: number[];
   /** other train numbers running in this train */
   coupled?: string[];
@@ -123,13 +127,14 @@ export const SPEC: Record<Mode, { cars: number; len: number; w: number; h: numbe
 /** m from the middle of a vehicle's first car to its nose (ahead) and to its tail (behind) */
 export function vehicleSpan(v: LiveVehicle): { ahead: number; behind: number } {
   const sp = SPEC[v.mode];
-  const pitches = v.consist ?? Array<number>(sp.cars).fill(sp.len + CAR_GAP);
-  const ahead = (pitches[0] - CAR_GAP) / 2;
-  return { ahead, behind: pitches.reduce((a, b) => a + b, 0) - CAR_GAP - ahead };
+  const gap = gapOf(v.mode);
+  const pitches = v.consist ?? Array<number>(sp.cars).fill(sp.len + gap);
+  const ahead = (pitches[0] - gap) / 2;
+  return { ahead, behind: pitches.reduce((a, b) => a + b, 0) - gap - ahead };
 }
 /** how far a timetable-only vehicle is faded towards white */
 const SCHED_FADE = 0.5;
-const MAX_INSTANCES = { bus: 400, tram: 120, train: 800 };
+const MAX_INSTANCES = { bus: 600, tram: 120, train: 800 };
 const modeOf = (r?: RouteInfo): Mode => (r?.t === 0 ? 'tram' : r?.t === 2 ? 'train' : 'bus');
 
 /** One car, built from the parts a livery colours (livery.ts PARTS); +z is the nose. */
@@ -265,7 +270,7 @@ export class VehicleManager {
       this.liveryAttr[mode] = attr;
       this.meshes[mode] = m;
       this.group.add(m);
-      const x = new InstancedMesh(m.geometry, this.xrayMat, mode === 'train' ? MAX_CARS : sp.cars);
+      const x = new InstancedMesh(m.geometry, this.xrayMat, mode === 'train' ? MAX_CARS : mode === 'bus' ? 3 : sp.cars);
       x.instanceMatrix.setUsage(DynamicDrawUsage);
       x.count = 0;
       x.frustumCulled = false;
@@ -474,6 +479,11 @@ export class VehicleManager {
       v.fix = { la: a.la, lo: a.lo, ts: a.ts, sp: a.sp, b: a.b };
     }
     const opCode = a.src === 'ns' ? 'NS' : a.id.split(':')[1];
+    if (mode === 'bus') {
+      const b = busType(opCode, a.l);
+      v.consist = b && busConsist(b.len);
+      v.model = b && busText(b);
+    }
     v.operator = operatorName(opCode);
     v.livery = liveryOf(v.mode, v.route, opCode, a.tt);
     if (sameFix) return;
@@ -704,7 +714,7 @@ export class VehicleManager {
   private pos = new Vector3();
   private carScale = new Vector3();
   private defaultPitches = Object.fromEntries(
-    (['bus', 'tram', 'train'] as Mode[]).map((m) => [m, Array<number>(SPEC[m].cars).fill(SPEC[m].len + CAR_GAP)]),
+    (['bus', 'tram', 'train'] as Mode[]).map((m) => [m, Array<number>(SPEC[m].cars).fill(SPEC[m].len + gapOf(m))]),
   ) as Record<Mode, number[]>;
   private markerScale = new Vector3();
 
@@ -763,10 +773,11 @@ export class VehicleManager {
       const lv = this.liveryAttr[v.mode];
       const li = liveryIndex(v.livery), fade = v.live ? 0 : SCHED_FADE;
       const pitches = v.consist ?? this.defaultPitches[v.mode];
+      const gap = gapOf(v.mode);
       let front = 0, mid0 = 0; // m from the nose to this car's front; to the first car's middle
       for (let c = 0; c < pitches.length; c++) {
         if (counts[v.mode] >= MAX_INSTANCES[v.mode]) break;
-        const carLen = pitches[c] - CAR_GAP, mid = front + carLen / 2;
+        const carLen = pitches[c] - gap, mid = front + carLen / 2;
         front += pitches[c];
         let x: number, z: number, h: number, y = 0;
         if (line) {
@@ -796,7 +807,7 @@ export class VehicleManager {
       if (v.live && v.trip && line && v.delay >= LATE) {
         late++;
         if (markers < MAX_MARKERS) {
-          const length = front - CAR_GAP;
+          const length = front - gap;
           // grows a little slower than the distance: readable far away without dominating the view
           const size = Math.max(10, 12 * (this.viewDist / 300) ** 0.7);
           const p = line.at(s - v.dir * length / 2, this.tmp);

@@ -241,6 +241,7 @@
           {#if vehicle.speed != null}<dt>{T.speed}</dt><dd>{vehicle.speed} {T.kmh}</dd>{/if}
         {:else}
           {#if vehicle.live}<dt>{T.vehicle}</dt><dd>{vehicle.label ?? '–'}</dd>{/if}
+          {#if vehicle.model}<dt>{T.model}</dt><dd>{vehicle.model}</dd>{/if}
         {/if}
         <dt>{T.operator}</dt><dd>{vehicle.operator}</dd>
         {#if !vehicle.live}

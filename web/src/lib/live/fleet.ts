@@ -58,3 +58,80 @@ export function stockText(units: string[]): string {
   const types = units.map((nr) => nsUnit(nr)?.type ?? nr);
   return `${types.join(' + ')} · ${Math.round(consistLength(units))} m`;
 }
+
+/** Buses by operator (the KV6 data owner code) and fleet number: model and length (m). Sources, checked
+ *  Dec 2026: nl.wikipedia U-OV (fleets of Transdev Utrecht Binnen and Keolis Utrecht Buiten since
+ *  14 Dec 2025), nl.wikipedia Qbuzz (DMG), maker data sheets / Wikipedia per model. `~`: length of the
+ *  model class, not confirmed for this model. */
+export interface BusType {
+  model: string;
+  len: number;
+}
+type Series = [from: number, to: number, bus: BusType];
+const bus = (model: string, len: number): BusType => ({ model, len });
+const MINIBUS = 8; // ~
+
+const BUSES: Record<string, Series[]> = {
+  // Transdev, Utrecht Binnen (U-OV city buses)
+  CXX: [
+    [2263, 2277, bus('VDL Citea LF-122 Electric', 12.2)],
+    [2278, 2302, bus('Yutong U12 LE', 12)], // ~
+    [2400, 2413, bus('Solaris Urbino 15 LE Electric', 14.89)],
+    [4307, 4309, bus('Iveco E-Way 10.7', 10.7)],
+    [4525, 4542, bus('Mercedes-Benz Citaro NGT Hybrid', 12.1)],
+    [4601, 4610, bus('Ebusco 2.1', 12)],
+    [4611, 4611, bus('Ebusco 2.0', 12)],
+    [4650, 4669, bus('Ebusco 2.2', 12)],
+    [4801, 4835, bus('Heuliez GX 437 ELEC', 17.98)],
+    [7354, 7367, bus('Tribus Civitas', MINIBUS)],
+    [7700, 7710, bus('Solaris Urbino 9 LE Electric', 9)], // ~
+    [9561, 9606, bus('Volvo 7900 Electric Articulated', 18)], // 17.85 or 18.56: which version is unknown
+    [9607, 9652, bus('Yutong U18 LF', 18)], // ~
+    [9653, 9698, bus('Solaris Urbino 18 Electric', 18)],
+    [9840, 9864, bus('Solaris Urbino 24 Electric', 24)],
+    [49417, 49419, bus('VDL MidCity', MINIBUS)],
+  ],
+  // Keolis, Utrecht Buiten (U-OV regional buses)
+  KEOLIS: [
+    [138, 158, bus('VDL MidCity', MINIBUS)],
+    [159, 160, bus('Tribus Civitas Economy', MINIBUS)],
+    [1001, 1099, bus('Setra S 415 LE Business', 12.2)],
+    [1201, 1204, bus('Mercedes-Benz Citaro G', 18.1)],
+    [1601, 1699, bus('Setra S 415 LE Business', 12.2)],
+    [1700, 1729, bus('Setra S 418 LE Business', 14.64)],
+    [1801, 1899, bus('Rošero First', 8)],
+    [4701, 4715, bus('Setra S 418 LE Business', 14.64)],
+    [6124, 6133, bus("MAN Lion's City L LE", 14.7)],
+    [8101, 8104, bus('Yutong U12 LF', 12)], // ~
+    [8201, 8234, bus('Yutong U12 LF', 12)], // ~
+    [8301, 8330, bus('Yutong U15 LE', 15)], // ~
+    [8403, 8412, bus("MAN Lion's City G", 18)],
+    [8501, 8513, bus('Yutong U15 LE', 15)], // ~
+    [8601, 8602, bus('Yutong U18 LF', 18)], // ~
+    [8701, 8703, bus('Yutong U18 LF', 18)], // ~
+  ],
+  // Qbuzz, Drechtsteden-Molenlanden-Gorinchem (lines 387 and 388 to Utrecht)
+  QBUZZ: [
+    [6201, 6222, bus('Scania-Higer A30', 12)], // ~
+    [6301, 6328, bus('Iveco Crossway LE 13', 13)],
+    [6401, 6416, bus('Iveco Crossway LE 13', 13)],
+    [6501, 6522, bus('Iveco Crossway LE 13', 13)],
+  ],
+};
+
+export function busType(op: string, nr?: string): BusType | undefined {
+  const n = Number(nr);
+  if (!nr || !Number.isFinite(n)) return undefined;
+  for (const [from, to, b] of BUSES[op] ?? []) if (n >= from && n <= to) return b;
+}
+
+/** Section pitches of a bus, front first: rigid up to 15 m, articulated (2 sections) up to 19 m, else
+ *  double-articulated (3). The front section is the longest, as on the real buses. */
+export function busConsist(len: number): number[] {
+  if (len <= 15.5) return [len];
+  if (len <= 19) return [len * 0.58, len * 0.42];
+  return [len * 0.4, len * 0.3, len * 0.3];
+}
+
+/** "Solaris Urbino 18 Electric · 18 m" */
+export const busText = (b: BusType) => `${b.model} · ${+b.len.toFixed(1)} m`;
