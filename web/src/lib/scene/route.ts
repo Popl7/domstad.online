@@ -107,15 +107,16 @@ export class RouteOverlay {
   /** Each frame: where the vehicle is (s along the line, dir +1/-1) and how far the camera is. */
   update(s: number, dir: number, camDist: number) {
     if (!this.line) return;
+    // ribbon about half a road wide; discs sized from the road width so they stay easy to spot
     const w = Math.max(3, Math.min(40, camDist * 0.006));
-    this.uniforms.uWidth.value = w;
+    this.uniforms.uWidth.value = w * 0.5;
     this.uniforms.uS.value = s;
     this.uniforms.uDir.value = dir;
     let next = true;
     for (let k = 0; k < this.stops.length; k++) {
       const ss = this.stops[k];
       const ahead = (ss - s) * dir >= -2;
-      const r = w * (ahead && next ? 1.7 : 1.25); // wider than the ribbon; the next stop larger still
+      const r = w * (ahead && next ? 1.7 : 1.25); // well wider than the ribbon; the next stop larger still
       if (ahead) next = false;
       const p = this.line.at(ss, this.p);
       this.m4.compose(this.v.set(p.x, (p.y ?? 0) + LIFT + 0.2, p.z), this.q, this.sc.set(r, 0.4, r));
