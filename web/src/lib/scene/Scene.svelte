@@ -8,11 +8,13 @@
   import { onDestroy, onMount } from 'svelte';
   import { createCityMaterial } from './cityMaterial';
   import { palette } from './palette';
-  import { TileManager } from './tiles';
+  import { TileManager, type Tile } from './tiles';
   import { Environment } from './environment';
   import { createFacadeText } from './facadeText';
   import { VehicleManager } from '../live/vehicles';
-  import { currentSeason, initialCam, initialVehicle, photoRoofs, sceneDate, ui, type Mode } from '../state.svelte';
+  import {
+    currentSeason, initialCam, initialPick, initialVehicle, photoRoofs, pickKey, sceneDate, ui, type Mode,
+  } from '../state.svelte';
   import { writeView } from '../url';
   import { world } from '../world';
 
@@ -64,21 +66,35 @@
     polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
   });
   let highlight: Mesh | undefined;
+  // the selected building or tree, highlighted on whichever of its tile's meshes is drawn: the
+  // detailed and the far mesh swap as the camera moves, and a shared link's tile may not be loaded yet
+  let hlWant: { tile: Tile; mid: number } | null = null;
+  let hlSrc: Mesh | undefined;
   function clearHighlight() {
+    hlSrc = undefined;
     if (!highlight) return;
     scene.remove(highlight);
     highlight.geometry.dispose();
     highlight = undefined;
   }
-  function highlightBuilding(src: Mesh, id: number) {
+  /** Highlights feature `id` of a tile mesh; returns its centre, or null if the mesh doesn't have it
+   *  (low trees are left out of the far mesh). */
+  function highlightBuilding(src: Mesh, id: number): Vector3 | null {
     clearHighlight();
+    hlSrc = src;
     const g = src.geometry as BufferGeometry;
     const attr = g.getAttribute('_attr') as BufferAttribute;
+    const pos = g.getAttribute('position') as BufferAttribute;
     const idx = g.getIndex()!;
     const out: number[] = [];
+    const lo = new Vector3(Infinity, Infinity, Infinity), hi = new Vector3(-Infinity, -Infinity, -Infinity), p = new Vector3();
     for (let k = 0; k < idx.count; k += 3) {
       const a = idx.getX(k);
-      if (attr.getZ(a) + attr.getW(a) * 256 === id) out.push(a, idx.getX(k + 1), idx.getX(k + 2));
+      if (attr.getZ(a) + attr.getW(a) * 256 !== id) continue;
+      out.push(a, idx.getX(k + 1), idx.getX(k + 2));
+      p.fromBufferAttribute(pos, a);
+      lo.min(p);
+      hi.max(p);
     }
     const hg = new BufferGeometry();
     hg.setAttribute('position', g.getAttribute('position'));
@@ -88,8 +104,35 @@
     highlight.matrix.copy(src.matrix);
     highlight.renderOrder = 2;
     scene.add(highlight);
+    return out.length ? lo.add(hi).multiplyScalar(0.5).applyMatrix4(src.matrix) : null;
   }
-  $effect(() => { if (ui.selection?.kind !== 'building' && ui.selection?.kind !== 'tree') clearHighlight(); });
+  $effect(() => {
+    if (ui.selection?.kind !== 'building' && ui.selection?.kind !== 'tree') { hlWant = null; clearHighlight(); }
+  });
+  /** Every frame: (re)draw the highlight on the shown mesh, and fly to a shared link's building or tree. */
+  function updateHighlight() {
+    if (!hlWant) return;
+    const m = tiles.shownMesh(hlWant.tile);
+    if (!m || m === hlSrc) return;
+    const centre = highlightBuilding(m, hlWant.mid);
+    if (!flyToPick) return;
+    // no camera in the link: look at it, or first at its tile, so the detailed mesh loads
+    const p = centre ?? new Vector3(hlWant.tile.x, 0, hlWant.tile.z);
+    controls.target.copy(p);
+    camera.position.set(p.x - 110, p.y + 150, p.z + 140);
+    if (centre) flyToPick = false;
+  }
+
+  function select(tile: Tile, mid: number, info: (string | number | null)[]) {
+    const name = `${tile.i}_${tile.j}`;
+    if (info[0] === 't') {
+      ui.selection = { kind: 'tree', tile: name, mid, nr: info[1] as number | null, year: info[2] as number | null,
+        height: info[3] as number, species: info[4] as string | null, sci: (info[5] ?? null) as string | null };
+    } else {
+      ui.selection = { kind: 'building', tile: name, mid, id: info[0] as string, year: info[1] as number | null,
+        height: info[2] as number, roof: info[3] as string | null };
+    }
+  }
 
   // ---------------------------------------------------------------- picking
   const ray = new Raycaster();
@@ -100,6 +143,8 @@
     if (!down || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 5) return;
     down = null;
     pendingVid = null; // a click of your own wins over the shared link
+    pendingPick = null;
+    flyToPick = false;
     const rect = renderer.domElement.getBoundingClientRect();
     ndc.set(((e.clientX - rect.left) / rect.width) * 2 - 1, -((e.clientY - rect.top) / rect.height) * 2 + 1);
     ray.setFromCamera(ndc, camera);
@@ -124,15 +169,11 @@
     const a = hit.face!.a;
     const id = attr.getZ(a) + attr.getW(a) * 256;
     if (!id) { ui.selection = null; return; }
+    const tile = mesh.userData.tile as Tile;
+    hlWant = { tile, mid: id };
     highlightBuilding(mesh, id);
-    const info = await tiles.info(mesh.userData.tile, id);
-    if (info?.[0] === 't') {
-      ui.selection = { kind: 'tree', nr: info[1] as number | null, year: info[2] as number | null,
-        height: info[3] as number, species: info[4] as string | null, sci: (info[5] ?? null) as string | null };
-    } else if (info) {
-      ui.selection = { kind: 'building', id: info[0] as string, year: info[1] as number | null,
-        height: info[2] as number, roof: info[3] as string | null };
-    }
+    const info = await tiles.info(tile, id);
+    if (info) select(tile, id, info);
   }
 
   const projected = new Vector3();
@@ -158,7 +199,7 @@
     const el = renderer.domElement;
     el.addEventListener('pointerdown', onDown);
     el.addEventListener('pointerup', onUp);
-    tiles.init().then(() => tiles.update(camera.position));
+    tiles.init().then(() => { tiles.update(camera.position); resolvePick(); });
     vehicles.start();
     return () => {
       el.removeEventListener('pointerdown', onDown);
@@ -190,16 +231,34 @@
     }
   }
 
+  // A ?b= or ?t= link names a building or tree: select it once its tile's info is in; the highlight
+  // follows when a mesh of the tile is (updateHighlight).
+  let pendingPick = initialPick;
+  let flyToPick = !camFromUrl && !!initialPick;
+  async function resolvePick() {
+    const p = pendingPick, tile = p && tiles.tile(p.tile);
+    const found = tile && p ? await tiles.find(tile, p.kind, p.key) : null;
+    if (pendingPick !== p) return; // clicked something else meanwhile
+    pendingPick = null;
+    if (!tile || !found) { flyToPick = false; return; } // gone since the link was made (or a rebake)
+    hlWant = { tile, mid: found.mid };
+    select(tile, found.mid, found.row);
+  }
+
   const r = Math.round;
   const HOME_CAM = [HOME.pos.x, HOME.pos.y, HOME.pos.z, HOME.target.x, HOME.target.z].map(r).join(',');
   world.syncUrl = () => {
     const c = camera.position, t = controls.target;
     const cam = [c.x, c.y, c.z, t.x, t.z].map(r).join(',');
     const sel = ui.selection;
+    const pick = pendingPick ? { kind: pendingPick.kind, key: `${pendingPick.tile}:${pendingPick.key}` }
+      : sel && sel.kind !== 'vehicle' ? { kind: sel.kind, key: pickKey(sel) } : null;
     writeView({
       cam: cam === HOME_CAM ? null : cam,
       v: pendingVid ?? (sel?.kind === 'vehicle' ? sel.vid : null),
       hour: ui.timeMode === 'manual' ? String(ui.hour) : null,
+      b: pick?.kind === 'building' ? pick.key : null,
+      t: pick?.kind === 'tree' ? pick.key : null,
     });
   };
 
@@ -221,6 +280,7 @@
       }
     }
     controls.update(dt);
+    updateHighlight();
 
     tileTimer -= dt;
     if (tileTimer <= 0) { tileTimer = 0.25; tiles.update(camera.position); }

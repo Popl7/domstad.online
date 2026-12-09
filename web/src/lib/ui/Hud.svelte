@@ -26,13 +26,16 @@
   });
 
   // share the current view (the address bar already holds camera, vehicle and time)
-  let shared = $state<'' | 'view' | 'vehicle'>('');
+  let shared = $state<'' | 'view' | 'vehicle' | 'pick'>('');
   let sharedMsg = $state('');
-  async function share(what: 'view' | 'vehicle') {
+  async function share(what: 'view' | 'vehicle' | 'pick') {
     world.syncUrl?.();
     const v = what === 'vehicle' ? vehicle : undefined;
+    const s = what === 'pick' ? ui.selection : null;
     const title = v
       ? `${MODE_NL[v.mode]} ${v.route?.n ?? v.trainType ?? ''}${v.headsign ? ` naar ${v.headsign}` : ''} · Domstad Live`
+      : s?.kind === 'building' ? `Pand${s.year ? ` uit ${s.year}` : ''} · Domstad Live`
+      : s?.kind === 'tree' ? `${s.species ?? 'Boom'} · Domstad Live`
       : 'Domstad Live · low-poly Utrecht';
     const r = await shareView(title);
     if (r === 'shared') return;
@@ -62,6 +65,12 @@
 {#snippet shareIcon()}
   <!-- arrow out of an open box -->
   <svg viewBox="0 0 14 16" aria-hidden="true"><path d="M7 10.5V1.5M3.8 4.5 7 1.3l3.2 3.2M4.5 7H2v7.5h10V7H9.5" /></svg>
+{/snippet}
+
+{#snippet sharePick()}
+  <div class="row end">
+    <button class="share" onclick={() => share('pick')}>{@render shareIcon()}{shared === 'pick' ? sharedMsg : 'Deel link'}</button>
+  </div>
 {/snippet}
 
 <header class="panel title">
@@ -119,6 +128,7 @@
         <dt>BAG-id</dt>
         <dd><a href={`https://bagviewer.kadaster.nl/lvbag/bag-viewer/?objectId=${ui.selection.id}`} target="_blank" rel="noopener">{ui.selection.id}</a></dd>
       </dl>
+      {@render sharePick()}
     {:else if ui.selection.kind === 'tree'}
       {@const t = ui.selection}
       <h2>{t.species ?? 'Boom'}</h2>
@@ -133,6 +143,7 @@
       {#if t.nr == null}
         <p class="muted">Niet in de bomenkaart van de gemeente: gevonden in de hoogtedata (AHN), soort onbekend.</p>
       {/if}
+      {@render sharePick()}
     {:else if vehicle}
       <h2>
         <span class="chip {vehicle.mode}">{MODE_NL[vehicle.mode]} {vehicle.route?.n ?? vehicle.trainType ?? ''}</span>

@@ -8,7 +8,7 @@ interface TileIndex {
   tiles: { i: number; j: number; x: number; z: number; n: number }[];
 }
 
-interface Tile {
+export interface Tile {
   i: number;
   j: number;
   x: number;
@@ -17,9 +17,12 @@ interface Tile {
   lod1?: Mesh;
   loading0?: boolean;
   loading1?: boolean;
-  // buildings: [BAG id, year, height, roof type]; trees: ['t', tree number, planting year, height, species]
-  info?: Promise<(string | number | null)[][]>;
+  // buildings: [BAG id, year, height, roof type]; trees: ['t', tree number, planting year, height, Dutch name,
+  // scientific name]. Row k describes feature id k + 1.
+  info?: Promise<Row[]>;
 }
+
+type Row = (string | number | null)[];
 
 const LOD0_IN = 1100;  // load detailed tile when camera (ground distance) is closer than this
 const LOD0_OUT = 1500; // and drop it again beyond this
@@ -110,8 +113,30 @@ export class TileManager {
     return this.group.children.filter((o) => o.visible) as Mesh[];
   }
 
+  private loadInfo(t: Tile): Promise<Row[]> {
+    return (t.info ??= fetch(`/tiles/${t.i}_${t.j}.json`).then((r) => r.json()));
+  }
+
   info(t: Tile, id: number) {
-    t.info ??= fetch(`/tiles/${t.i}_${t.j}.json`).then((r) => r.json());
-    return t.info.then((arr) => arr[id - 1]);
+    return this.loadInfo(t).then((arr) => arr[id - 1]);
+  }
+
+  /** A tile by name ("4_5"). */
+  tile(name: string) {
+    return this.tiles.find((t) => `${t.i}_${t.j}` === name);
+  }
+
+  /** The tile's mesh that is drawn now (the detailed one when both are loaded and it is near). */
+  shownMesh(t: Tile) {
+    return t.lod0?.visible ? t.lod0 : t.lod1 ?? t.lod0;
+  }
+
+  /** A building by BAG id or a tree by tree number in a tile; "~123" is feature id 123. */
+  async find(t: Tile, kind: 'building' | 'tree', key: string): Promise<{ mid: number; row: Row } | null> {
+    const arr = await this.loadInfo(t).catch(() => [] as Row[]);
+    const k = key.startsWith('~') ? Number(key.slice(1)) - 1
+      : arr.findIndex((r) => (kind === 'building' ? r[0] === key : r[0] === 't' && String(r[1]) === key));
+    const row = arr[k];
+    return row && (row[0] === 't') === (kind === 'tree') ? { mid: k + 1, row } : null;
   }
 }

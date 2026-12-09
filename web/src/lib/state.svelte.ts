@@ -3,6 +3,8 @@ export type Mode = 'bus' | 'tram' | 'train';
 
 export interface BuildingSel {
   kind: 'building';
+  tile: string; // "4_5"
+  mid: number;  // feature id in the tile (1-based row of its info file)
   id: string;
   year: number | null;
   height: number;
@@ -14,6 +16,8 @@ export interface VehicleSel {
 }
 export interface TreeSel {
   kind: 'tree';
+  tile: string;
+  mid: number;
   nr: number | null; // municipal tree number; null for trees found only in the height data
   year: number | null;
   height: number;
@@ -31,8 +35,8 @@ export const ui = $state({
   selection: null as Selection | null,
 });
 
-// shareable view settings: ?hour=21.5&season=snow&pixel=1&cam=x,y,z,tx,tz&v=<vehicle id>
-// (cam, v and hour are kept up to date by url.ts)
+// shareable view settings: ?hour=21.5&season=snow&pixel=1&cam=x,y,z,tx,tz&v=<vehicle id>&b=..&t=..
+// (cam, v, b, t and hour are kept up to date by url.ts)
 const q = new URLSearchParams(location.search);
 if (q.has('hour')) { ui.timeMode = 'manual'; ui.hour = Number(q.get('hour')); }
 if (q.has('season')) ui.season = q.get('season') as Season;
@@ -40,6 +44,20 @@ if (q.has('pixel')) ui.pixel = Number(q.get('pixel'));
 export const initialCam = q.get('cam')?.split(',').map(Number);
 /** Vehicle to find and follow once the live data is in (a shared link). */
 export const initialVehicle = q.get('v');
+/** Building or tree to select once its tile is in (a shared link): ?b=4_5:<BAG id>, ?t=4_5:<tree number>,
+ *  or ?t=4_5:~<feature id> for a tree that is only in the height data (no number; valid for this bake). */
+export interface Pick { kind: 'building' | 'tree'; tile: string; key: string }
+export const initialPick: Pick | null = (() => {
+  for (const [k, kind] of [['b', 'building'], ['t', 'tree']] as const) {
+    const m = q.get(k)?.match(/^(\d+_\d+):(~?\d+)$/);
+    if (m) return { kind, tile: m[1], key: m[2] };
+  }
+  return null;
+})();
+/** The link key of a selected building or tree. */
+export function pickKey(s: BuildingSel | TreeSel) {
+  return `${s.tile}:${s.kind === 'building' ? s.id : s.nr ?? `~${s.mid}`}`;
+}
 /** Roofs in their real colour from the PDOK aerial photo; ?roofs=palette for the stylised colours. */
 export const photoRoofs = q.get('roofs') !== 'palette';
 
