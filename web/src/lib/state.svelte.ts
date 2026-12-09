@@ -17,7 +17,8 @@ export interface TreeSel {
   nr: number | null; // municipal tree number; null for trees found only in the height data
   year: number | null;
   height: number;
-  species: string | null;
+  species: string | null; // Dutch name
+  sci: string | null;     // scientific name, with cultivar
 }
 export type Selection = BuildingSel | VehicleSel | TreeSel;
 

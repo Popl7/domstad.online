@@ -36,7 +36,7 @@ from config import (BBOX, BUILD, CLS, DOM_BAG_ID, DOM_BLOCKS, DOM_EXTRA_HIDE, DO
                     GROUND_BASE, NX, NY, OUT_TILES, OX, OY, RAW, TILE, tile_bbox, tile_of)
 from glb import MeshBuilder
 from terrain import Terrain, read_features
-from trees import LOD1_MIN, plant, tree_parts
+from trees import LOD1_MIN, clean_names, plant, tree_parts
 
 TILES_OUT = BUILD / "tiles"
 CELL = 6.0        # m: ground that isn't flat is cut into cells this size to follow the terrain
@@ -565,7 +565,9 @@ def main():
     terrain = Terrain(read_features(classify), [f for v in buildings.values() for b in v for f in b["foot"]])
     terrain.write_grid()
     register = defaultdict(list)
-    for t in json.loads((RAW / "trees" / "bomen.json").read_text()):
+    records = json.loads((RAW / "trees" / "bomen.json").read_text())
+    clean_names(records)
+    for t in records:
         if (k := tile_of(t["x"], t["y"])) is not None:
             register[k].append(t)
     index = []
@@ -599,7 +601,8 @@ def main():
                 if not mb.empty:
                     mb.write(TILES_OUT / f"{i}_{j}_{lod}.glb")
             info = [[b["id"], b["year"], b["height"], b["roof"]] for b in bl]
-            info += [["t", (r := t["rec"] or {}).get("nr"), r.get("year"), t["h"], r.get("nl")] for t in trees]
+            info += [["t", (r := t["rec"] or {}).get("nr"), r.get("year"), t["h"], r.get("nl"), r.get("sci")]
+                     for t in trees]
             (OUT_TILES / f"{i}_{j}.json").write_text(json.dumps(info, separators=(",", ":")))
             x0, y0, x1, y1 = tile_bbox(i, j)
             index.append({"i": i, "j": j, "x": (x0 + x1) / 2 - OX, "z": -((y0 + y1) / 2 - OY), "n": len(bl)})

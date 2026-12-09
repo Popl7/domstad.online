@@ -16,6 +16,7 @@ Each tree becomes a few low-poly parts: a trunk and a crown whose shape follows 
 """
 import re
 import zlib
+from collections import Counter, defaultdict
 
 import numpy as np
 import shapely
@@ -115,6 +116,38 @@ class Canopy:
 
 
 # ---------------------------------------------------------------- species
+NOT_A_NAME = {"Alleen Wetenschappelijke naam bekend"}
+
+
+def _species(sci: str) -> str:
+    """The scientific name without its cultivar: "Acer campestre 'Elsrijk'" -> "Acer campestre"."""
+    return re.split(r"\s*\(?'", sci)[0].strip()
+
+
+def clean_names(register: list[dict]) -> None:
+    """Tidy the register's names in place, for the tree panel.
+
+    Dutch names lose the cultivar (" CV.", "'Rancho'"): the scientific name keeps it. A missing Dutch
+    name (9,000 trees) becomes the one most often given to the same cultivar, else the same species.
+    Remarks typed into the species field ("stobbe moet nog weg ...", "Onbekend") are dropped.
+    """
+    for r in register:
+        sp = _species(r["sci"] or "")
+        if not sp or not sp[0].isupper() or len(sp.split()) > 4 or sp.startswith("Onbekend"):
+            r["sci"] = None
+        nl = r["nl"] if r["nl"] not in NOT_A_NAME else None
+        r["nl"] = (re.sub(r"\s*CV\.?$|\s*'[^']*'", "", nl).strip() or None) if nl else None
+    by_sci, by_species = defaultdict(Counter), defaultdict(Counter)
+    for r in register:
+        if r["nl"] and r["sci"]:
+            by_sci[r["sci"]][r["nl"]] += 1
+            by_species[_species(r["sci"])][r["nl"]] += 1
+    for r in register:
+        if not r["nl"] and r["sci"]:
+            names = by_sci.get(r["sci"]) or by_species.get(_species(r["sci"]))
+            r["nl"] = names.most_common(1)[0][0] if names else None
+
+
 def shape_of(genus: str | None, sci: str | None) -> str:
     cultivar = " ".join(re.findall(r"'([^']+)'", sci or ""))
     sci = sci or ""

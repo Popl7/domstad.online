@@ -46,6 +46,15 @@
     return m === 0 ? 'op tijd' : m > 0 ? `+${m} min` : `${m} min (vroeg)`;
   }
 
+  function ageText(year: number) {
+    const a = new Date(now).getFullYear() - year;
+    return a <= 0 ? 'dit jaar' : a === 1 ? '1 jaar geleden' : `${a} jaar geleden`;
+  }
+  // the species without its cultivar ("Acer campestre 'Elsrijk'" -> "Acer campestre"); Wikipedia's
+  // search jumps straight to the article (or the Dutch-named one it redirects to)
+  const wikiUrl = (sci: string) =>
+    `https://nl.wikipedia.org/wiki/Special:Search?search=${encodeURIComponent(sci.split(/\s*\(?'/)[0])}`;
+
   const MODE_NL = { bus: 'Bus', tram: 'Tram', train: 'Trein' };
   const ROOF = { slanted: 'schuin', multiple_horizontal: 'plat, meerdere niveaus', single_horizontal: 'plat', horizontal: 'plat' } as Record<string, string>;
 </script>
@@ -111,13 +120,19 @@
         <dd><a href={`https://bagviewer.kadaster.nl/lvbag/bag-viewer/?objectId=${ui.selection.id}`} target="_blank" rel="noopener">{ui.selection.id}</a></dd>
       </dl>
     {:else if ui.selection.kind === 'tree'}
-      <h2>Boom</h2>
+      {@const t = ui.selection}
+      <h2>{t.species ?? 'Boom'}</h2>
+      {#if t.sci}
+        <div class="sci"><a href={wikiUrl(t.sci)} target="_blank" rel="noopener">{t.sci}</a></div>
+      {/if}
       <dl>
-        <dt>Soort</dt><dd>{ui.selection.species ?? (ui.selection.nr == null ? 'niet in de bomenkaart' : '–')}</dd>
-        <dt>Plantjaar</dt><dd>{ui.selection.year ?? '–'}</dd>
-        <dt>Hoogte</dt><dd>{ui.selection.height} m</dd>
-        {#if ui.selection.nr != null}<dt>Boomnummer</dt><dd>{ui.selection.nr}</dd>{/if}
+        {#if t.year}<dt>Geplant</dt><dd>{t.year} <span class="age">· {ageText(t.year)}</span></dd>{/if}
+        <dt>Hoogte</dt><dd>{t.height} m</dd>
+        {#if t.nr != null}<dt>Boomnummer</dt><dd>{t.nr}</dd>{/if}
       </dl>
+      {#if t.nr == null}
+        <p class="muted">Niet in de bomenkaart van de gemeente: gevonden in de hoogtedata (AHN), soort onbekend.</p>
+      {/if}
     {:else if vehicle}
       <h2>
         <span class="chip {vehicle.mode}">{MODE_NL[vehicle.mode]} {vehicle.route?.n ?? vehicle.trainType ?? ''}</span>

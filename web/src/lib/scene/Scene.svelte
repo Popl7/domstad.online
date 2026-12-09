@@ -128,7 +128,7 @@
     const info = await tiles.info(mesh.userData.tile, id);
     if (info?.[0] === 't') {
       ui.selection = { kind: 'tree', nr: info[1] as number | null, year: info[2] as number | null,
-        height: info[3] as number, species: info[4] as string | null };
+        height: info[3] as number, species: info[4] as string | null, sci: (info[5] ?? null) as string | null };
     } else if (info) {
       ui.selection = { kind: 'building', id: info[0] as string, year: info[1] as number | null,
         height: info[2] as number, roof: info[3] as string | null };
