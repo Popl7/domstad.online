@@ -12,7 +12,11 @@ Output (before compression, see compress.mjs):
   web/public/data/heights.bin.gz      ground and deck heights for the client (terrain.py)
 
 Roof colours come from the aerial photo per tile (fetch_ortho.py), one colour per building.
+The Dom tower's 3DBAG block is swapped for a detailed model (pipeline/assets/domtoren.stl).
+
+  build_tiles.py [--only 4_5,5_5]   rebuild only these tiles (index.json is left alone)
 """
+import argparse
 import gzip
 import json
 import zlib
@@ -27,7 +31,8 @@ from shapely import make_valid, segmentize
 from shapely.geometry import LineString, MultiPolygon, Polygon, box, shape
 from shapely.ops import unary_union
 
-from config import BBOX, BUILD, CLS, GROUND_BASE, NX, NY, OUT_TILES, OX, OY, RAW, TILE, tile_bbox, tile_of
+from config import (BBOX, BUILD, CLS, DOM_BAG_ID, DOM_BLOCKS, DOM_EXTRA_HIDE, DOM_HEIGHT, DOM_MODEL, DOM_ROT_OFFSET,
+                    GROUND_BASE, NX, NY, OUT_TILES, OX, OY, RAW, TILE, tile_bbox, tile_of)
 from glb import MeshBuilder
 from terrain import Terrain, read_features
 
@@ -133,7 +138,8 @@ def load_buildings():
         V = np.asarray(cj["vertices"], dtype=np.float64) * scale + trans
         objs = cj["CityObjects"]
         for bid, b in objs.items():
-            if b["type"] != "Building" or bid in seen:
+            pid = bid.replace("NL.IMBAG.Pand.", "")
+            if b["type"] != "Building" or bid in seen or pid in DOM_EXTRA_HIDE:
                 continue
             a = b.get("attributes", {})
             if a.get("status") not in (None, "Pand in gebruik", "Pand in gebruik (niet ingemeten)",
@@ -148,6 +154,8 @@ def load_buildings():
                     lods.setdefault(g["lod"], []).append(g)
             foot = [g for g in b.get("geometry", []) if g["lod"] == "0" and g["type"] == "MultiSurface"]
             geo22 = lods.get("2.2") or lods.get("1.3") or lods.get("1.2")
+            if pid in DOM_BLOCKS:
+                geo22 = lods.get("1.2") or geo22
             geo12 = lods.get("1.2") or geo22
             if not geo22:
                 continue
@@ -160,10 +168,11 @@ def load_buildings():
                 continue
             seen.add(bid)
             per_tile[t].append({
-                "id": bid.replace("NL.IMBAG.Pand.", ""),
+                "id": pid,
                 "ground": ground,
                 "year": a.get("oorspronkelijkbouwjaar"),
-                "height": round((a.get("b3_h_dak_max") or ground) - ground, 1),
+                "height": DOM_HEIGHT if pid == DOM_BAG_ID else round((a.get(
+                    "b3_h_dak_70p" if pid in DOM_BLOCKS else "b3_h_dak_max") or ground) - ground, 1),
                 "roof": a.get("b3_dak_type"),
                 "lod0": surfaces22,
                 "lod1": list(iter_surfaces(geo12, V)),
@@ -232,6 +241,9 @@ def roof_colour(foot, ortho):
 
 def add_building(mb: MeshBuilder, b, lod: str, fid: int, ortho=None):
     shade = shade_of(b["id"])
+    if b["id"] == DOM_BAG_ID:
+        add_dom(mb, b, shade, fid)
+        return
     for kind, rings in b[lod]:
         if not rings:
             continue
@@ -257,6 +269,64 @@ def add_building(mb: MeshBuilder, b, lod: str, fid: int, ortho=None):
             # reach a little into the ground, so sloping terrain shows no gap under the walls
             v[verts[:, 2] <= b["ground"] + 0.05, 1] -= WALL_SINK
         mb.add(v, tris, cls, shade, fid, roof)
+
+
+# ---------------------------------------------------------------- the Dom tower model
+def read_stl(path: Path) -> np.ndarray:
+    """Binary STL -> (n, 3, 3) triangles."""
+    raw = path.read_bytes()
+    n = int.from_bytes(raw[80:84], "little")
+    dt = np.dtype([("n", "<f4", 3), ("v", "<f4", (3, 3)), ("a", "<u2")])
+    return np.frombuffer(raw, dtype=dt, count=n, offset=84)["v"].astype(np.float64)
+
+
+def fit_dom(b) -> np.ndarray:
+    """The Dom model as RD triangles: scaled to DOM_HEIGHT, standing on the building's ground,
+    centred on the 3DBAG footprint, with its passage (model y) along the footprint's east-west edge."""
+    tris = read_stl(DOM_MODEL)
+    v = tris.reshape(-1, 3)
+    lo, hi = v.min(0), v.max(0)
+    s = DOM_HEIGHT / (hi[2] - lo[2])
+    base = v[v[:, 2] <= lo[2] + 1e-6]
+    bmin, bmax = base[:, :2].min(0), base[:, :2].max(0)
+    centre = (bmin + bmax) / 2
+
+    rect = unary_union(b["foot"]).minimum_rotated_rectangle
+    c = np.asarray(rect.exterior.coords)[:4]
+    edges = np.roll(c, -1, axis=0) - c
+    ang = np.degrees(np.arctan2(edges[:, 1], edges[:, 0]))
+    ang = (ang + 45) % 90 - 45                      # edge direction nearest to east, in [-45, 45)
+    theta = ang[np.argmin(np.abs(ang))]
+    phi = np.radians(theta - 90 + DOM_ROT_OFFSET)   # model +y -> (cos theta, sin theta)
+    rot = np.array([[np.cos(phi), -np.sin(phi)], [np.sin(phi), np.cos(phi)]])
+
+    out = np.empty_like(v)
+    out[:, :2] = ((v[:, :2] - centre) * s) @ rot.T + np.asarray(rect.centroid.coords[0])
+    out[:, 2] = b["ground"] + (v[:, 2] - lo[2]) * s
+    model = np.sort((bmax - bmin) * s)
+    foot = np.sort(np.linalg.norm(edges[:2], axis=1))
+    ratio = model / foot
+    print(f"Dom model: {len(tris)} triangles, scale {s:.3f}, rotation {theta + DOM_ROT_OFFSET:.1f} deg, "
+          f"base {model[0]:.1f} x {model[1]:.1f} m vs footprint {foot[0]:.1f} x {foot[1]:.1f} m"
+          + ("  WARNING: >10% off" if np.any(np.abs(ratio - 1) > 0.1) else ""))
+    return out.reshape(-1, 3, 3)
+
+
+def add_dom(mb: MeshBuilder, b, shade: int, fid: int):
+    """The same model at both LoDs: ~5k triangles, and its silhouette is the point from afar."""
+    if "dom" not in b:
+        b["dom"] = fit_dom(b)
+    tris = b["dom"]
+    n = np.cross(tris[:, 1] - tris[:, 0], tris[:, 2] - tris[:, 0])
+    up = n[:, 2] / np.linalg.norm(n, axis=1)
+    for cls, sel in ((CLS["roof_flat"], up > 0.7), (CLS["stone"], up <= 0.7)):
+        t = tris[sel]
+        if not len(t):
+            continue
+        rd = t.reshape(-1, 3)
+        v = to_scene(rd, -GROUND_BASE)
+        v[rd[:, 2] <= b["ground"] + 0.05, 1] -= WALL_SINK
+        mb.add(v, np.arange(len(v), dtype=np.uint32).reshape(-1, 3), cls, shade, fid)
 
 
 # ---------------------------------------------------------------- ground
@@ -482,6 +552,10 @@ def on_border(x0, y0, x1, y1, b, eps=0.01):
 
 # ---------------------------------------------------------------- main
 def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--only", help="comma-separated tiles to rebuild, e.g. 4_5,5_5")
+    args = ap.parse_args()
+    only = set(args.only.split(",")) if args.only else None
     TILES_OUT.mkdir(parents=True, exist_ok=True)
     OUT_TILES.mkdir(parents=True, exist_ok=True)
     buildings = load_buildings()
@@ -491,6 +565,8 @@ def main():
     index = []
     for i in range(NX):
         for j in range(NY):
+            if only and f"{i}_{j}" not in only:
+                continue
             items, water, tb = load_ground(i, j, terrain)
             bl = buildings.get((i, j), [])
             ortho = load_ortho(i, j)
@@ -508,6 +584,8 @@ def main():
             x0, y0, x1, y1 = tile_bbox(i, j)
             index.append({"i": i, "j": j, "x": (x0 + x1) / 2 - OX, "z": -((y0 + y1) / 2 - OY), "n": len(bl)})
             print(f"tile {i}_{j}: {len(bl)} buildings, {len(items)} ground polys")
+    if only:
+        return
     (OUT_TILES / "index.json").write_text(json.dumps({
         "tile": TILE, "nx": NX, "ny": NY, "origin_rd": [OX, OY],
         "bbox_rd": BBOX, "classes": CLS, "tiles": index,

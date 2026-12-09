@@ -45,7 +45,20 @@ CLS = {
     "yard": 13,
     "roof_flat": 14,
     "wall2": 15,  # alternate wall colour, chosen per building in the shader
+    "stone": 16,  # the Dom tower model (no lit windows)
 }
+
+# The Dom tower: its 3DBAG block is replaced by a detailed model (pipeline/assets/domtoren.stl,
+# z-up, arbitrary units), scaled to the real height and fitted onto the 3DBAG footprint.
+DOM_BAG_ID = "0344100000039864"
+DOM_MODEL = ROOT / "pipeline" / "assets" / "domtoren.stl"
+DOM_HEIGHT = 112.32    # m above street level (3DBAG's lidar misses the lantern tip: 104.3)
+DOM_ROT_OFFSET = 0.0   # degrees, on top of the fit; the model's passage (its y axis) runs east-west
+# Neighbours that took the tower's height from the lidar: a 12 m2 sliver on its corner is dropped
+# (the model covers it); two houses whose LoD2.2 roofs spike to 48-78 m keep their LoD1.2 block,
+# which stands at the 70th-percentile roof height
+DOM_EXTRA_HIDE = ["0344100000051237"]
+DOM_BLOCKS = ["0344100000005581", "0344100000039778"]
 
 PDOK_BGT = "https://api.pdok.nl/lv/bgt/ogc/v1"
 BGT_COLLECTIONS = [

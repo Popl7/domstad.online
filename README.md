@@ -197,6 +197,7 @@ Rollback: `sudo systemctl stop domstad-relay`; the Worker cron takes over within
 ## Data and credits
 
 - Buildings: © [3DBAG](https://3dbag.nl) (CC BY 4.0)
+- Dom tower model: [Domtoren / Dom Tower (Utrecht, The Netherlands)](https://www.thingiverse.com/thing:1868604) by [Infi](https://www.thingiverse.com/infi/about) (CC BY-NC-SA), see `pipeline/assets/README.md`
 - Ground: BGT © [PDOK](https://www.pdok.nl) / Kadaster (CC0)
 - Buses, trams and trains (realtime): [NDOV Loket](https://ndovloket.nl) best-effort streams (CC0) and [OVapi](https://ovapi.nl)
 - Trains: [NS API](https://apiportal.ns.nl)

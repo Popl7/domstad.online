@@ -85,6 +85,6 @@ if (cls == 4) totalEmissiveRadiance += vec3(0.02, 0.05, 0.09) * (1.0 - uNight);`
       );
     }
   };
-  mat.customProgramCacheKey = () => 'utrecht-city-v2';
+  mat.customProgramCacheKey = () => 'utrecht-city-v3';
   return { material: mat, uniforms };
 }

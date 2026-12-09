@@ -5,6 +5,7 @@ import type { Season } from '../state.svelte';
 export const CLASSES = [
   'earth', 'road', 'paving', 'green', 'water', 'quay', 'rail', 'bridge',
   'roof', 'wall', 'cycle', 'unpaved', 'busway', 'yard', 'roof_flat', 'wall2',
+  'stone',
 ] as const;
 type Cls = (typeof CLASSES)[number];
 
@@ -25,6 +26,7 @@ const BASE: Record<Cls, string> = {
   yard: '#aaa38f',
   roof_flat: '#8c8c8a',
   wall2: '#e2d6c0',      // plaster / light facades
+  stone: '#b0a48c',      // the Dom tower: weathered yellow-grey brick and sandstone
 };
 
 const SEASON: Record<Season, Partial<Record<Cls, string>>> = {
