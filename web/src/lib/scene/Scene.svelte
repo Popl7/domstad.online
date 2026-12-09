@@ -437,6 +437,7 @@
     const pxPerMetre = drawSize.y / (2 * Math.tan((camera.fov * Math.PI) / 360));
     festive.update(festiveTime, pxPerMetre);
     domLights.update(festiveTime, pxPerMetre);
+    vehicles.lights.setScale(pxPerMetre);
     fw.update(rawDt, pxPerMetre);
 
     sky.setActive(tabVisible && !ui.eco);

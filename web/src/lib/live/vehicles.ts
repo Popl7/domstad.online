@@ -14,6 +14,7 @@ import { LIVERIES, PARTS, liveryColors, liveryIndex, liveryOf, liveryStyle, type
 import {
   HeightGrid, fromDay, fromStatic, Polyline, type Network, type RouteInfo, type Stop, type StopGroup, type Trip,
 } from './transit';
+import { VehicleLights } from './vehicleLights';
 
 const POLL_MS = 5_000;         // the relay rewrites vehicles.json every 5 s (the Worker cron every 30 s)
 const ECO_POLL_MS = 15_000;    // in eco mode: about one fix per vehicle per poll (KV6 sends one ~every 15 s)
@@ -259,6 +260,8 @@ export class VehicleManager {
   });
   /** m from the camera to what it looks at (set by the scene each frame): markers grow with it */
   viewDist = 1000;
+  /** head and tail lights, and the beam ahead at night */
+  readonly lights = new VehicleLights();
 
   constructor() {
     this.group.name = 'vehicles';
@@ -302,7 +305,7 @@ export class VehicleManager {
     hidden.frustumCulled = false;
     hidden.renderOrder = 7;
     this.markerHidden = hidden;
-    this.group.add(marker, hidden);
+    this.group.add(marker, hidden, this.lights.group);
   }
 
   async start() {
@@ -721,6 +724,8 @@ export class VehicleManager {
   private pos = new Vector3();
   private carScale = new Vector3();
   private markerScale = new Vector3();
+  private nose = { x: 0, y: 0, z: 0, h: 0, len: 0 };
+  private tail = { x: 0, y: 0, z: 0, h: 0, len: 0 };
 
   /** Advance every vehicle by dt seconds and write instance matrices. */
   update(dt: number) {
@@ -736,6 +741,7 @@ export class VehicleManager {
     let markers = 0, late = 0, xrayCars = 0, xrayMode: Mode | undefined;
     const owners2: string[] = [];
     const bobT = performance.now() / 1000;
+    this.lights.begin();
     for (const v of this.vehicles.values()) {
       if (v.partOf) { v.visible = false; continue; } // drawn as part of the train it is coupled to
       let s = 0, line: Polyline | undefined;
@@ -779,6 +785,8 @@ export class VehicleManager {
       const pitches = pitchesOf(v);
       const gap = gapOf(v.mode);
       let front = 0, mid0 = 0; // m from the nose to this car's front; to the first car's middle
+      // pose of the first and last car drawn, for the lights: middle, heading towards the nose, length
+      const nose = this.nose, tail = this.tail;
       for (let c = 0; c < pitches.length; c++) {
         if (counts[v.mode] >= MAX_INSTANCES[v.mode]) break;
         const carLen = pitches[c] - gap, mid = front + carLen / 2;
@@ -796,6 +804,10 @@ export class VehicleManager {
           y = this.grid?.ground(x, z) ?? 0;
           if (c === 0) v.y = y;
         }
+        // h runs along the line; a vehicle driving it backwards (dir -1) has its nose the other way
+        const hf = line && v.dir === -1 ? h + Math.PI : h;
+        if (c === 0) { nose.x = x; nose.y = y; nose.z = z; nose.h = hf; nose.len = carLen; }
+        tail.x = x; tail.y = y; tail.z = z; tail.h = hf; tail.len = carLen;
         this.q.setFromAxisAngle(this.up, h); // level: no pitching up and down slopes
         // the car mesh is sp.len long: stretch it to this car's length
         this.m4.compose(this.pos.set(x, y + 0.05, z), this.q, this.carScale.set(1, 1, carLen / sp.len));
@@ -806,6 +818,11 @@ export class VehicleManager {
         if (v.id === sel) { this.xray[v.mode].setMatrixAt(xrayCars++, this.m4); xrayMode = v.mode; }
       }
       if (v.id === sel) this.xrayMat.color.set(liveryStyle(v.livery).route);
+      if (nose.len > 0) {
+        this.lights.add(v.mode, sp.w, v.live, nose.x, nose.y + 0.05, nose.z, nose.h, nose.len,
+          tail.x, tail.y + 0.05, tail.z, tail.h, tail.len);
+      }
+      nose.len = 0;
 
       // late marker: floats (and bobs a little) above the middle of the vehicle, facing the camera
       if (v.live && v.trip && line && v.delay >= LATE) {
@@ -824,6 +841,7 @@ export class VehicleManager {
         }
       }
     }
+    this.lights.end();
     this.marker.count = this.markerHidden.count = markers;
     this.marker.instanceMatrix.needsUpdate = true;
     this.markerOwners = owners2;
@@ -857,5 +875,6 @@ export class VehicleManager {
 
   setNight(night: number) {
     this.material.emissive.setRGB(0.25 * night, 0.22 * night, 0.15 * night);
+    this.lights.setNight(night);
   }
 }
