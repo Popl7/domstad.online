@@ -1,7 +1,7 @@
 // Domstad Live Worker
 //  - serves the static site (Workers Static Assets)
 //  - cron (every minute): fetches OVapi GTFS-RT + NS Virtual Train API REFRESHES_PER_MINUTE
-//    times (default 3, so every 20 s), filters to the scene and writes vehicles.json to R2.
+//    times (default 2, so every 30 s), filters to the scene and writes vehicles.json to R2.
 //    Browsers read it from the R2 custom domain (data.domstad.online), so visitors cost no
 //    Worker requests and OVapi sees one client.
 //  - /api/vehicles.json and /api/day-YYYYMMDD.json: same data through the Worker (local dev,
@@ -41,7 +41,20 @@ export interface OutVehicle {
 }
 
 // lag: s between the newest fix and the fetch (how stale the upstream copy was)
-interface SourceState { ok?: number; backoff?: number; err?: string; lag?: number }
+// fails: consecutive failures, for the exponential backoff
+interface SourceState { ok?: number; backoff?: number; err?: string; lag?: number; fails?: number }
+
+/** Upstream answered with an error status; carries its Retry-After (seconds) when it sent one. */
+class HttpError extends Error {
+  constructor(status: number, readonly retryAfter?: number) { super(`HTTP ${status}`); }
+}
+const httpError = (r: Response) => {
+  const ra = r.headers.get('retry-after');
+  const secs = ra == null ? NaN : /^\d+$/.test(ra) ? Number(ra) : (Date.parse(ra) - Date.now()) / 1000;
+  return new HttpError(r.status, Number.isFinite(secs) && secs > 0 ? Math.ceil(secs) : undefined);
+};
+const BACKOFF_MIN_S = 60;
+const BACKOFF_MAX_S = 300;
 export interface VehiclesFile {
   t: number;
   v: OutVehicle[];
@@ -62,7 +75,7 @@ export default {
   async scheduled(ev: ScheduledController, env: Env) {
     // Cron runs once a minute at most, so refresh several times spread over the minute. Waiting
     // costs no CPU time; a scheduled handler may run for up to 15 minutes.
-    const runs = Math.max(1, Math.min(6, Number(env.REFRESHES_PER_MINUTE ?? 3) || 1));
+    const runs = Math.max(1, Math.min(6, Number(env.REFRESHES_PER_MINUTE ?? 2) || 1));
     for (let k = 0; k < runs; k++) {
       const wait = ev.scheduledTime + (k * 60_000) / runs - Date.now();
       if (wait > 0) await new Promise((r) => setTimeout(r, wait));
@@ -132,12 +145,16 @@ export async function refresh(env: Env): Promise<VehiclesFile> {
       try {
         const got = await sources[name]();
         out.v.push(...got);
-        st.ok = now; st.backoff = undefined; st.err = undefined;
+        st.ok = now; st.backoff = undefined; st.err = undefined; st.fails = undefined;
         // NS positions carry no fix time (ts = fetch time), so only OVapi has a meaningful lag
         st.lag = name === 'ov' && got.length ? now - Math.max(...got.map((v) => v.ts)) : undefined;
       } catch (e) {
         st.err = (e as Error).message;
-        st.backoff = now + (st.err.includes('429') ? 180 : 60);
+        st.fails = (st.fails ?? 0) + 1;
+        // Honour Retry-After; otherwise back off 60, 120, 240, 300, 300... s
+        const exp = Math.min(BACKOFF_MAX_S, BACKOFF_MIN_S * 2 ** (st.fails - 1));
+        const ra = e instanceof HttpError ? e.retryAfter : undefined;
+        st.backoff = now + (ra ? Math.min(Math.max(ra, BACKOFF_MIN_S / 2), 3600) : exp);
         out.errors.push(`${name}: ${st.err}${reuse()}`);
       }
     }
@@ -157,7 +174,7 @@ async function fetchOvapi(keep: (la: number, lo: number) => boolean, now: number
     headers: { 'user-agent': UA, 'accept-encoding': 'identity' },
     signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
   });
-  if (!r.ok) throw new Error(`HTTP ${r.status}`);
+  if (!r.ok) throw httpError(r);
   const { vehicles } = decodeVehiclePositions(new Uint8Array(await r.arrayBuffer()), keep);
   return vehicles
     .filter((v) => !v.ts || now - v.ts < MAX_FIX_AGE_S)
@@ -169,12 +186,12 @@ async function fetchOvapi(keep: (la: number, lo: number) => boolean, now: number
 }
 
 async function fetchNs(env: Env, keep: (la: number, lo: number) => boolean, now: number): Promise<OutVehicle[]> {
-  if (!env.NS_API_KEY) return [];
+  if (!env.NS_API_KEY) throw new Error('no NS_API_KEY set');
   const r = await fetch(NS, {
     headers: { 'Ocp-Apim-Subscription-Key': env.NS_API_KEY, 'user-agent': UA },
     signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
   });
-  if (!r.ok) throw new Error(`HTTP ${r.status}`);
+  if (!r.ok) throw httpError(r);
   const body: any = await r.json();
   // Response shape: { payload: { treinen: [{ treinNummer, ritId, lat, lng, snelheid, richting, type, ... }] } }
   const list: any[] = body?.payload?.treinen ?? body?.treinen ?? [];
