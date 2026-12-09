@@ -30,12 +30,15 @@ export const ui = $state({
   selection: null as Selection | null,
 });
 
-// shareable view settings: ?hour=21.5&season=snow&pixel=1&cam=x,y,z,tx,tz
+// shareable view settings: ?hour=21.5&season=snow&pixel=1&cam=x,y,z,tx,tz&v=<vehicle id>
+// (cam, v and hour are kept up to date by url.ts)
 const q = new URLSearchParams(location.search);
 if (q.has('hour')) { ui.timeMode = 'manual'; ui.hour = Number(q.get('hour')); }
 if (q.has('season')) ui.season = q.get('season') as Season;
 if (q.has('pixel')) ui.pixel = Number(q.get('pixel'));
 export const initialCam = q.get('cam')?.split(',').map(Number);
+/** Vehicle to find and follow once the live data is in (a shared link). */
+export const initialVehicle = q.get('v');
 /** Roofs in their real colour from the PDOK aerial photo; ?roofs=palette for the stylised colours. */
 export const photoRoofs = q.get('roofs') !== 'palette';
 

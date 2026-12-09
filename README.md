@@ -106,12 +106,16 @@ Stop the local relay before a production relay connects: NDOV allows one connect
 
 ### URL parameters
 
+The address bar follows the view (`cam`, `v`, and `hour` when *live* is off), so a reload or the
+*Deel* button gives a link to the same scene.
+
 | Parameter | Effect |
 | --- | --- |
 | `?hour=21.5` | fixed time of day instead of the real time |
 | `?season=spring\|summer\|autumn\|winter\|snow` | fixed season |
 | `?pixel=1` … `6` | pixel size (`1` = off, the default) |
-| `?cam=x,y,z,targetX,targetZ` | camera position, in scene metres with the Dom as origin |
+| `?cam=x,y,z,targetX,targetZ` | starting camera position, in scene metres with the Dom as origin |
+| `?v=<vehicle id>` | find and follow that vehicle once the live data is in |
 | `?debug=1\|albedo\|noshadow` | debug views; exposes `window.__u` |
 
 ## Deploy

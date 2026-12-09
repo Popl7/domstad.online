@@ -3,7 +3,7 @@ import {
   InstancedMesh, Matrix4, MeshLambertMaterial, Quaternion, Vector3,
 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { stats, type Mode } from '../state.svelte';
+import { stats, ui, type Mode } from '../state.svelte';
 import { amsClock } from './clock';
 import { HeightGrid, fromDay, fromStatic, Polyline, type Network, type RouteInfo, type Trip } from './transit';
 
@@ -141,10 +141,34 @@ export class VehicleManager {
   async start() {
     await this.loadNetwork();
     await this.poll();
-    this.timer = setInterval(() => this.poll(), POLL_MS);
+    document.addEventListener('visibilitychange', this.onVisibility);
+    this.onVisibility();
   }
 
-  stop() { clearInterval(this.timer); }
+  stop() {
+    document.removeEventListener('visibilitychange', this.onVisibility);
+    clearInterval(this.timer);
+    this.timer = undefined;
+  }
+
+  /** Poll only while the tab is visible; catch up at once when it comes back. */
+  private onVisibility = () => {
+    if (document.hidden) {
+      clearInterval(this.timer);
+      this.timer = undefined;
+    } else if (!this.timer) {
+      if (stats.updated && Date.now() - stats.updated > POLL_MS) this.poll();
+      this.timer = setInterval(() => this.poll(), POLL_MS);
+    }
+  };
+
+  /** A vehicle by id; a timetable-only id (`sched:<trip>`) also finds the live vehicle that took over its trip. */
+  find(id: string): LiveVehicle | undefined {
+    const v = this.vehicles.get(id);
+    if (v || !id.startsWith('sched:')) return v;
+    const trip = id.slice(6);
+    for (const w of this.vehicles.values()) if (w.trip?.id === trip) return w;
+  }
 
   get timetable() { return !!this.net?.trips.size; }
 
@@ -223,7 +247,11 @@ export class VehicleManager {
       // Timetable-driven: the fix only tells us how late the vehicle is.
       this.everLive.add(trip.id);
       const sched = this.vehicles.get(`sched:${trip.id}`);
-      if (sched) this.vehicles.delete(sched.id);
+      if (sched) {
+        this.vehicles.delete(sched.id);
+        // keep following when realtime takes over the trip
+        if (ui.selection?.kind === 'vehicle' && ui.selection.vid === sched.id) ui.selection = { kind: 'vehicle', vid: v.id };
+      }
       const newTrip = v.trip !== trip;
       v.trip = trip;
       v.line = undefined;

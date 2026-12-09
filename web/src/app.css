@@ -46,9 +46,14 @@ a { color: #9cc7ff; }
 select, button, input[type='range'] { font: inherit; }
 select, button { background: #2a3140; color: var(--fg); border: 1px solid #3a4354; border-radius: 6px; padding: 3px 6px; }
 button { cursor: pointer; }
+.controls .buttons > button.dom { flex: 1; }
+.row.between { justify-content: space-between; }
 button.dom { display: inline-flex; align-items: center; justify-content: center; gap: 5px; }
 button.dom svg { width: 7px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.25px; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
 button.dom svg path { vector-effect: non-scaling-stroke; }
+button.share { display: inline-flex; align-items: center; justify-content: center; gap: 5px; }
+button.share svg { width: 11px; height: 13px; fill: none; stroke: currentColor; stroke-width: 1.25px; stroke-linecap: round; stroke-linejoin: round; }
+button.share svg path { vector-effect: non-scaling-stroke; }
 .attribution {
   position: fixed; bottom: 0; left: 0; right: 0;
   padding: 4px 10px; font-size: 11px; color: var(--muted);

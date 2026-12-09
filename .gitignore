@@ -8,3 +8,4 @@ web/public/data/
 worker/.dev.vars
 worker/.wrangler/
 .DS_Store
+future-plans.md

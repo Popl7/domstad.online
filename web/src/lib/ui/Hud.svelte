@@ -2,6 +2,7 @@
   import { onMount } from 'svelte';
   import { photoRoofs, stats, ui } from '../state.svelte';
   import { world } from '../world';
+  import { shareView } from '../url';
 
   let now = $state(Date.now());
   onMount(() => {
@@ -21,8 +22,24 @@
   const vehicle = $derived.by(() => {
     now;
     const s = ui.selection;
-    return s?.kind === 'vehicle' ? world.vehicles?.vehicles.get(s.vid) : undefined;
+    return s?.kind === 'vehicle' ? world.vehicles?.find(s.vid) : undefined;
   });
+
+  // share the current view (the address bar already holds camera, vehicle and time)
+  let shared = $state<'' | 'view' | 'vehicle'>('');
+  let sharedMsg = $state('');
+  async function share(what: 'view' | 'vehicle') {
+    world.syncUrl?.();
+    const v = what === 'vehicle' ? vehicle : undefined;
+    const title = v
+      ? `${MODE_NL[v.mode]} ${v.route?.n ?? v.trainType ?? ''}${v.headsign ? ` naar ${v.headsign}` : ''} · Domstad Live`
+      : 'Domstad Live · low-poly Utrecht';
+    const r = await shareView(title);
+    if (r === 'shared') return;
+    sharedMsg = r === 'copied' ? 'link gekopieerd' : 'kopiëren mislukt';
+    shared = what;
+    setTimeout(() => (shared = ''), 2000);
+  }
 
   function delayText(d: number) {
     const m = Math.round(d / 60);
@@ -32,6 +49,11 @@
   const MODE_NL = { bus: 'Bus', tram: 'Tram', train: 'Trein' };
   const ROOF = { slanted: 'schuin', multiple_horizontal: 'plat, meerdere niveaus', single_horizontal: 'plat', horizontal: 'plat' } as Record<string, string>;
 </script>
+
+{#snippet shareIcon()}
+  <!-- arrow out of an open box -->
+  <svg viewBox="0 0 14 16" aria-hidden="true"><path d="M7 10.5V1.5M3.8 4.5 7 1.3l3.2 3.2M4.5 7H2v7.5h10V7H9.5" /></svg>
+{/snippet}
 
 <header class="panel title">
   <h1>Domstad <span class="live" class:off={!!stats.error}>● live</span></h1>
@@ -63,6 +85,7 @@
   {#if ui.timeMode === 'manual'}
     <input type="range" min="0" max="23.75" step="0.25" bind:value={ui.hour} />
   {/if}
+  <div class="row buttons">
   <button class="dom" onclick={() => world.resetView?.()}>
     <!-- Dom tower outline: two square stages, octagonal lantern, spire, door -->
     <svg viewBox="-0.5 0 11 24.5" aria-hidden="true">
@@ -70,6 +93,9 @@
     </svg>
     Dom
   </button>
+  <button class="share" onclick={() => share('view')} title="link naar deze weergave">{@render shareIcon()}Deel</button>
+  </div>
+  {#if shared === 'view'}<div class="muted">{sharedMsg}</div>{/if}
 </section>
 
 {#if ui.selection}
@@ -112,7 +138,10 @@
           <dt>Laatste fix</dt><dd>{Math.max(0, Math.round(now / 1000 - vehicle.fixTs))}s oud</dd>
         {/if}
       </dl>
-      <label class="row"><input type="checkbox" bind:checked={ui.follow} /> volgen</label>
+      <div class="row between">
+        <label class="row"><input type="checkbox" bind:checked={ui.follow} /> volgen</label>
+        <button class="share" onclick={() => share('vehicle')}>{@render shareIcon()}{shared === 'vehicle' ? sharedMsg : 'Deel link'}</button>
+      </div>
     {:else}
       <p class="muted">Voertuig niet meer in beeld.</p>
     {/if}

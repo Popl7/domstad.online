@@ -12,22 +12,25 @@
   import { Environment } from './environment';
   import { createFacadeText } from './facadeText';
   import { VehicleManager } from '../live/vehicles';
-  import { currentSeason, initialCam, photoRoofs, sceneDate, ui, type Mode } from '../state.svelte';
+  import { currentSeason, initialCam, initialVehicle, photoRoofs, sceneDate, ui, type Mode } from '../state.svelte';
+  import { writeView } from '../url';
   import { world } from '../world';
 
   const { scene, renderer } = useThrelte();
 
+  // HOME is the Dom view (the Dom button); ?cam= only sets where the camera starts
   const HOME = { pos: new Vector3(-620, 560, 820), target: new Vector3(-150, 0, 60) };
-  const camera = new PerspectiveCamera(38, 1, 4, 30000);
-  camera.position.copy(HOME.pos);
-  if (initialCam?.length === 5 && initialCam.every(Number.isFinite)) {
-    HOME.pos.set(initialCam[0], initialCam[1], initialCam[2]);
-    HOME.target.set(initialCam[3], 0, initialCam[4]);
-    camera.position.copy(HOME.pos);
+  const START = { pos: HOME.pos.clone(), target: HOME.target.clone() };
+  const camFromUrl = initialCam?.length === 5 && initialCam.every(Number.isFinite);
+  if (camFromUrl && initialCam) {
+    START.pos.set(initialCam[0], initialCam[1], initialCam[2]);
+    START.target.set(initialCam[3], 0, initialCam[4]);
   }
+  const camera = new PerspectiveCamera(38, 1, 4, 30000);
+  camera.position.copy(START.pos);
 
   const controls = new MapControls(camera, renderer.domElement);
-  controls.target.copy(HOME.target);
+  controls.target.copy(START.target);
   controls.enableDamping = true;
   controls.dampingFactor = 0.12;
   controls.screenSpacePanning = false;
@@ -96,6 +99,7 @@
   async function onUp(e: PointerEvent) {
     if (!down || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 5) return;
     down = null;
+    pendingVid = null; // a click of your own wins over the shared link
     const rect = renderer.domElement.getBoundingClientRect();
     ndc.set(((e.clientX - rect.left) / rect.width) * 2 - 1, -((e.clientY - rect.top) / rect.height) * 2 + 1);
     ray.setFromCamera(ndc, camera);
@@ -163,12 +167,49 @@
   });
   onDestroy(() => { vehicles.stop(); controls.dispose(); });
 
+  // ---------------------------------------------------------------- shared links
+  // A ?v= link names a vehicle that only exists once the live data (or the timetable) is in:
+  // look for it every frame for a while, then follow it.
+  let pendingVid = initialVehicle;
+  const pendingSince = performance.now();
+  function resolvePending() {
+    if (!pendingVid) return;
+    const v = vehicles.find(pendingVid);
+    if (v?.visible) {
+      if (!camFromUrl) {
+        // no camera in the link: start close behind the vehicle instead of at the Dom view
+        controls.target.set(v.x, v.y, v.z);
+        camera.position.set(v.x - 90, v.y + 170, v.z + 120); // steep enough to see over the buildings
+      }
+      ui.selection = { kind: 'vehicle', vid: v.id };
+      ui.follow = true;
+      pendingVid = null;
+    } else if (performance.now() - pendingSince > 20_000) {
+      ui.selection = { kind: 'vehicle', vid: pendingVid }; // the panel says it's no longer in view
+      pendingVid = null;
+    }
+  }
+
+  const r = Math.round;
+  const HOME_CAM = [HOME.pos.x, HOME.pos.y, HOME.pos.z, HOME.target.x, HOME.target.z].map(r).join(',');
+  world.syncUrl = () => {
+    const c = camera.position, t = controls.target;
+    const cam = [c.x, c.y, c.z, t.x, t.z].map(r).join(',');
+    const sel = ui.selection;
+    writeView({
+      cam: cam === HOME_CAM ? null : cam,
+      v: pendingVid ?? (sel?.kind === 'vehicle' ? sel.vid : null),
+      hour: ui.timeMode === 'manual' ? String(ui.hour) : null,
+    });
+  };
+
   // ---------------------------------------------------------------- frame loop
-  let tileTimer = 0, envTimer = 1;
+  let tileTimer = 0, envTimer = 1, urlTimer = 1;
   const followTarget = new Vector3();
   useTask((rawDt) => {
     vehicles.update(Math.min(rawDt, 1)); // real time, so vehicles keep pace on slow devices
     const dt = Math.min(rawDt, 0.1);
+    resolvePending();
 
     if (ui.follow && ui.selection?.kind === 'vehicle') {
       const v = vehicles.vehicles.get(ui.selection.vid);
@@ -192,6 +233,9 @@
       vehicles.setNight(env.night);
       facadeText.update(env.night, camera.position);
     }
+
+    urlTimer -= dt;
+    if (urlTimer <= 0) { urlTimer = 1; world.syncUrl?.(); }
   });
 </script>
 
