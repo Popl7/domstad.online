@@ -1,0 +1,142 @@
+import {
+  BufferGeometry, Color, CylinderGeometry, DoubleSide, DynamicDrawUsage, Float32BufferAttribute, Group, InstancedMesh,
+  Matrix4, MeshBasicMaterial, Quaternion, ShaderMaterial, Mesh, Vector3,
+} from 'three';
+import type { Polyline } from '../live/transit';
+
+const STEP = 3;       // m between ribbon samples
+const LIFT = 0.6;     // m above the line, so the ribbon lies on top of the road
+const MAX_STOPS = 200;
+
+const vertexShader = /* glsl */ `
+  attribute vec3 aSide;
+  attribute float aS;
+  uniform float uWidth;
+  varying float vS;
+  void main() {
+    vS = aS;
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(position + aSide * (0.5 * uWidth), 1.0);
+  }
+`;
+const fragmentShader = /* glsl */ `
+  uniform vec3 uColor;
+  uniform float uS;
+  uniform float uDir;
+  varying float vS;
+  void main() {
+    float ahead = step(0.0, (vS - uS) * uDir);
+    gl_FragColor = vec4(mix(vec3(0.82), uColor, ahead), mix(0.35, 0.9, ahead));
+    #ifdef XRAY
+      gl_FragColor.a *= 0.3;
+    #endif
+    #include <colorspace_fragment>
+  }
+`;
+
+/** The route of the selected vehicle: a ribbon along its line (the part already driven faded) with
+ *  a disc at every stop. Hidden parts (behind buildings) show faintly, like an x-ray. */
+export class RouteOverlay {
+  readonly group = new Group();
+  private line?: Polyline;
+  private stops: number[] = [];
+  private uniforms = {
+    uColor: { value: new Color() }, uS: { value: 0 }, uDir: { value: 1 }, uWidth: { value: 4 },
+  };
+  private ribbon?: Mesh;
+  private xray?: Mesh;
+  private discs: InstancedMesh;
+  private white = new Color('#ffffff');
+  private grey = new Color('#9aa0a6');
+  private m4 = new Matrix4();
+  private q = new Quaternion();
+  private v = new Vector3();
+  private sc = new Vector3();
+  private p = { x: 0, z: 0, h: 0, y: 0 };
+
+  constructor() {
+    this.group.name = 'route';
+    const disc = new CylinderGeometry(1, 1, 1, 20);
+    this.discs = new InstancedMesh(disc, new MeshBasicMaterial({ transparent: true, depthWrite: false }), MAX_STOPS);
+    this.discs.instanceMatrix.setUsage(DynamicDrawUsage);
+    this.discs.count = 0;
+    this.discs.frustumCulled = false;
+    this.discs.renderOrder = 5;
+    for (let k = 0; k < MAX_STOPS; k++) this.discs.setColorAt(k, this.white);
+    this.group.add(this.discs);
+  }
+
+  /** Show this line with stops at these distances along it (or nothing). */
+  show(line: Polyline | undefined, stops: number[], color: string) {
+    this.uniforms.uColor.value.set(color);
+    if (line === this.line && stops.join() === this.stops.join()) return;
+    this.clear();
+    this.line = line;
+    this.stops = stops.slice(0, MAX_STOPS);
+    if (!line) return;
+
+    const n = Math.max(2, Math.ceil(line.length / STEP) + 1);
+    const pos = new Float32Array(n * 6), side = new Float32Array(n * 6), along = new Float32Array(n * 2);
+    const idx: number[] = [];
+    for (let k = 0; k < n; k++) {
+      const s = Math.min(line.length, k * STEP);
+      const p = line.at(s, this.p);
+      const y = (p.y ?? 0) + LIFT, cx = Math.cos(p.h), cz = -Math.sin(p.h);
+      pos.set([p.x, y, p.z, p.x, y, p.z], k * 6);
+      side.set([cx, 0, cz, -cx, 0, -cz], k * 6);
+      along[2 * k] = along[2 * k + 1] = s;
+      if (k > 0) { const a = 2 * k - 2; idx.push(a, a + 2, a + 1, a + 1, a + 2, a + 3); }
+    }
+    const geo = new BufferGeometry();
+    geo.setAttribute('position', new Float32BufferAttribute(pos, 3));
+    geo.setAttribute('aSide', new Float32BufferAttribute(side, 3));
+    geo.setAttribute('aS', new Float32BufferAttribute(along, 1));
+    geo.setIndex(idx);
+    const mat = (xray: boolean) => new ShaderMaterial({
+      uniforms: this.uniforms, vertexShader, fragmentShader, transparent: true, depthWrite: false,
+      depthTest: !xray, side: DoubleSide, defines: xray ? { XRAY: '' } : {},
+      polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4,
+    });
+    this.xray = new Mesh(geo, mat(true));
+    this.ribbon = new Mesh(geo, mat(false));
+    this.xray.renderOrder = 3;
+    this.ribbon.renderOrder = 4;
+    this.xray.frustumCulled = this.ribbon.frustumCulled = false;
+    this.group.add(this.xray, this.ribbon);
+  }
+
+  /** Each frame: where the vehicle is (s along the line, dir +1/-1) and how far the camera is. */
+  update(s: number, dir: number, camDist: number) {
+    if (!this.line) return;
+    const w = Math.max(3, Math.min(40, camDist * 0.006));
+    this.uniforms.uWidth.value = w;
+    this.uniforms.uS.value = s;
+    this.uniforms.uDir.value = dir;
+    let next = true;
+    for (let k = 0; k < this.stops.length; k++) {
+      const ss = this.stops[k];
+      const ahead = (ss - s) * dir >= -2;
+      const r = w * (ahead && next ? 1.7 : 1.25); // wider than the ribbon; the next stop larger still
+      if (ahead) next = false;
+      const p = this.line.at(ss, this.p);
+      this.m4.compose(this.v.set(p.x, (p.y ?? 0) + LIFT + 0.2, p.z), this.q, this.sc.set(r, 0.4, r));
+      this.discs.setMatrixAt(k, this.m4);
+      this.discs.setColorAt(k, ahead ? this.white : this.grey);
+    }
+    this.discs.count = this.stops.length;
+    this.discs.instanceMatrix.needsUpdate = true;
+    if (this.discs.instanceColor) this.discs.instanceColor.needsUpdate = true;
+  }
+
+  clear() {
+    for (const m of [this.ribbon, this.xray]) {
+      if (!m) continue;
+      this.group.remove(m);
+      (m.material as ShaderMaterial).dispose();
+    }
+    this.ribbon?.geometry.dispose();
+    this.ribbon = this.xray = undefined;
+    this.line = undefined;
+    this.stops = [];
+    this.discs.count = 0;
+  }
+}

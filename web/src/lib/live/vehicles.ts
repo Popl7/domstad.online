@@ -5,7 +5,7 @@ import {
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { stats, ui, type Mode } from '../state.svelte';
 import { amsClock } from './clock';
-import { HeightGrid, fromDay, fromStatic, Polyline, type Network, type RouteInfo, type Trip } from './transit';
+import { HeightGrid, fromDay, fromStatic, Polyline, type Network, type RouteInfo, type Stop, type Trip } from './transit';
 
 const POLL_MS = 5_000;         // the relay rewrites vehicles.json every 5 s (the Worker cron every 30 s)
 const REFRESH_S = 15;          // s: usual gap between two fixes of one vehicle (KV6: ~15 s)
@@ -44,7 +44,9 @@ export interface LiveVehicle {
   // free movement (no timetable): glide along a snapped line or straight towards the fix
   line?: Polyline;
   dir: 1 | -1;
-  s: number; sTarget: number; rate: number;
+  /** distance along the line it is drawn on (the trip's line when it has a trip) */
+  s: number;
+  sTarget: number; rate: number;
   fixS: number;                 // s of the last fix on `line`
   corr: number; corrT: number;  // dead reckoning: extra m/s for corrT more seconds
   fx: number; fz: number; vx: number; vz: number;
@@ -60,6 +62,15 @@ export interface LiveVehicle {
   trainType?: string;
   speed?: number;
   operator?: string;
+}
+
+/** A stop still ahead of a vehicle (or the one it stands at), with the time it is expected there. */
+export interface NextStop {
+  stop: Stop;
+  /** expected arrival (departure when standing there), seconds after midnight: timetable + delay */
+  time: number;
+  /** standing at it now */
+  here: boolean;
 }
 
 export const SPEC: Record<Mode, { cars: number; len: number; w: number; h: number; color: string }> = {
@@ -171,6 +182,29 @@ export class VehicleManager {
   }
 
   get timetable() { return !!this.net?.trips.size; }
+
+  /** The stops a vehicle has yet to reach (the stop it stands at first), from its trip. */
+  nextStops(v: LiveVehicle): NextStop[] {
+    const trip = v.trip;
+    if (!trip?.stops) return [];
+    const t = this.serviceSec() - v.delay;
+    const n = trip.s.length, out: NextStop[] = [];
+    for (let i = 0; i < n; i++) {
+      if (trip.dep[i] < t && i < n - 1) continue; // left it
+      const here = i === 0 ? t < trip.dep[0] : trip.arr[i] <= t;
+      out.push({ stop: trip.stops[i], time: (here && i < n - 1 ? trip.dep[i] : trip.arr[i]) + v.delay, here });
+    }
+    return out;
+  }
+
+  /** The line a vehicle drives along and, with a trip, its stops on that line (distance s along it). */
+  routeOf(v: LiveVehicle): { line: Polyline; stops: number[] } | undefined {
+    if (v.trip) {
+      const line = v.trip.line;
+      return { line, stops: v.trip.stops ? [...v.trip.s].filter((s) => s >= 0 && s <= line.length) : [] };
+    }
+    return v.line ? { line: v.line, stops: [] } : undefined;
+  }
 
   private heights?: Promise<HeightGrid | undefined>;
   private grid?: HeightGrid;
@@ -407,7 +441,7 @@ export class VehicleManager {
         // Timetable-only vehicles exist only while their trip runs; live ones wait at a
         // terminus. Off the line (s < 0 or > length: the trip's stops just outside the
         // scene) the vehicle hasn't entered the scene yet or has left it.
-        s = v.trip.sAt(t);
+        s = v.s = v.trip.sAt(t);
         v.visible = (v.live || (t >= v.trip.start && t <= v.trip.end)) && s >= 0 && s <= v.trip.line.length;
         line = v.trip.line;
         v.dir = 1;

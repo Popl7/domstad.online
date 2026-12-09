@@ -25,6 +25,20 @@
     return s?.kind === 'vehicle' ? world.vehicles?.find(s.vid) : undefined;
   });
 
+  const NEXT_SHOWN = 5;
+  const nextStops = $derived(vehicle && world.vehicles ? world.vehicles.nextStops(vehicle) : []);
+
+  /** "Utrecht, Neude" -> "Neude" (other towns keep their name); platform as the timetable gives it. */
+  function stopName(name: string) { return name.replace(/^Utrecht, /, ''); }
+  function platformText(mode: string, name: string, p?: string) {
+    if (!p || name.includes(`(${p})`)) return '';
+    return mode === 'train' ? `spoor ${p}` : `perron ${p}`;
+  }
+  function hhmm(sec: number) {
+    const m = Math.round(sec / 60) % 1440;
+    return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+  }
+
   // share the current view (the address bar already holds camera, vehicle and time)
   let shared = $state<'' | 'view' | 'vehicle' | 'pick'>('');
   let sharedMsg = $state('');
@@ -164,6 +178,19 @@
           <dt>Laatste fix</dt><dd>{Math.max(0, Math.round(now / 1000 - vehicle.fixTs))}s oud</dd>
         {/if}
       </dl>
+      {#if nextStops.length}
+        <h3>Volgende haltes</h3>
+        <ol class="stops">
+          {#each nextStops.slice(0, NEXT_SHOWN) as ns}
+            <li class:here={ns.here}>
+              <span class="time">{hhmm(ns.time)}</span>
+              <span class="name">{stopName(ns.stop.name)}{#if ns.here}<span class="muted">&nbsp;· hier</span>{/if}</span>
+              {#if platformText(vehicle.mode, ns.stop.name, ns.stop.platform)}<span class="muted">{platformText(vehicle.mode, ns.stop.name, ns.stop.platform)}</span>{/if}
+            </li>
+          {/each}
+        </ol>
+        {#if nextStops.length > NEXT_SHOWN}<div class="muted">en nog {nextStops.length - NEXT_SHOWN} haltes</div>{/if}
+      {/if}
       <div class="row between">
         <label class="row"><input type="checkbox" bind:checked={ui.follow} /> volgen</label>
         <button class="share" onclick={() => share('vehicle')}>{@render shareIcon()}{shared === 'vehicle' ? sharedMsg : 'Deel link'}</button>

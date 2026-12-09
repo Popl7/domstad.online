@@ -12,6 +12,7 @@
   import { Environment } from './environment';
   import { createFacadeText } from './facadeText';
   import { SPEC, VehicleManager } from '../live/vehicles';
+  import { RouteOverlay } from './route';
   import {
     currentSeason, initialCam, initialPick, initialVehicle, photoRoofs, pickKey, sceneDate, ui, type Mode,
   } from '../state.svelte';
@@ -50,7 +51,8 @@
   if (DEBUG === 'noshadow') env.sun.castShadow = false;
   if (DEBUG) Object.assign(window, { __u: { scene, camera, controls, env, tiles, vehicles, renderer, ui } });
   const facadeText = createFacadeText();
-  scene.add(tiles.group, vehicles.group, facadeText.mesh);
+  const route = new RouteOverlay();
+  scene.add(tiles.group, vehicles.group, facadeText.mesh, route.group);
   world.vehicles = vehicles;
 
   // palette follows the season selection
@@ -298,6 +300,12 @@
     }
     controls.update(dt);
     updateHighlight();
+
+    // route of the selected vehicle
+    const sel = ui.selection?.kind === 'vehicle' ? vehicles.find(ui.selection.vid) : undefined;
+    const rt = sel?.visible ? vehicles.routeOf(sel) : undefined;
+    route.show(rt?.line, rt?.stops ?? [], sel ? SPEC[sel.mode].color : '#ffffff');
+    if (rt && sel) route.update(sel.s, sel.trip ? 1 : sel.dir, camera.position.distanceTo(controls.target));
 
     tileTimer -= dt;
     if (tileTimer <= 0) { tileTimer = 0.25; tiles.update(camera.position); }
