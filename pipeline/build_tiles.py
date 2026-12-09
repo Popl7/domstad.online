@@ -1,10 +1,15 @@
 """Bake 3DBAG buildings + BGT ground into per-tile GLBs at two LODs.
 
+Ground surfaces follow the AHN terrain (terrain.py): flat ones stay single pieces, the rest is
+cut along a grid. Each surface samples the terrain just inside its outline, so a step between
+two surfaces (a wharf below a street) stays crisp and gets a wall.
+
 Output (before compression, see compress.mjs):
   data/build/tiles/{i}_{j}_lod0.glb   LoD2.2 buildings + detailed ground
   data/build/tiles/{i}_{j}_lod1.glb   LoD1.2 blocks + simplified ground
   web/public/tiles/{i}_{j}.json       building info, indexed by building id - 1
   web/public/tiles/index.json         tile grid metadata
+  web/public/data/heights.bin.gz      ground and deck heights for the client (terrain.py)
 """
 import gzip
 import json
@@ -14,15 +19,21 @@ from pathlib import Path
 
 import mapbox_earcut as earcut
 import numpy as np
-from shapely import make_valid
+import shapely
+from shapely import make_valid, segmentize
 from shapely.geometry import LineString, MultiPolygon, Polygon, box, shape
 from shapely.ops import unary_union
 
-from config import (BBOX, BUILD, CLS, NX, NY, OUT_TILES, OX, OY, RAISED_Y, RAW, TILE,
-                    WATER_Y, tile_bbox, tile_of)
+from config import BBOX, BUILD, CLS, GROUND_BASE, NX, NY, OUT_TILES, OX, OY, RAW, TILE, tile_bbox, tile_of
 from glb import MeshBuilder
+from terrain import Terrain, read_features
 
 TILES_OUT = BUILD / "tiles"
+CELL = 6.0        # m: ground that isn't flat is cut into cells this size to follow the terrain
+FLAT = 0.5        # m: a surface whose height varies less than this stays one flat-ish piece
+INSET = 1.0       # m: surfaces sample the terrain this far inside their outline (crisp steps)
+STEP = 0.5        # m: a drop at a surface's edge larger than this gets a wall
+WALL_SINK = 1.5   # m: building walls reach this far below their ground level
 
 
 # ---------------------------------------------------------------- geometry utils
@@ -65,8 +76,9 @@ def triangulate_3d(rings):
     return verts, tris
 
 
-def triangulate_2d(poly: Polygon, y: float):
-    """Flat polygon in RD -> scene verts at height y, triangles facing up (+y)."""
+def triangulate_2d(poly: Polygon, y):
+    """Polygon in RD -> scene verts, triangles facing up (+y). y is a height, or a function
+    from (n, 2) RD coordinates to heights."""
     rings = [np.asarray(poly.exterior.coords)[:-1]] + [np.asarray(r.coords)[:-1] for r in poly.interiors]
     rings = [r for r in rings if len(r) >= 3]
     if not rings:
@@ -76,7 +88,8 @@ def triangulate_2d(poly: Polygon, y: float):
     tris = earcut.triangulate_float64(v2.astype(np.float64), ends).reshape(-1, 3)
     if not len(tris):
         return None, None
-    verts = np.column_stack([v2[:, 0] - OX, np.full(len(v2), y), -(v2[:, 1] - OY)])
+    ys = y(v2) if callable(y) else np.full(len(v2), y)
+    verts = np.column_stack([v2[:, 0] - OX, ys, -(v2[:, 1] - OY)])
     # up-facing in scene (x, z=-Y): RD-CCW maps to scene-CW seen from +y, so check per tri
     a, b, c = verts[tris[:, 0]], verts[tris[:, 1]], verts[tris[:, 2]]
     flip = np.cross(b - a, c - a)[:, 1] < 0
@@ -127,6 +140,7 @@ def load_buildings():
             for cid in b.get("children", []):
                 for g in objs[cid].get("geometry", []):
                     lods.setdefault(g["lod"], []).append(g)
+            foot = [g for g in b.get("geometry", []) if g["lod"] == "0" and g["type"] == "MultiSurface"]
             geo22 = lods.get("2.2") or lods.get("1.3") or lods.get("1.2")
             geo12 = lods.get("1.2") or geo22
             if not geo22:
@@ -147,6 +161,8 @@ def load_buildings():
                 "roof": a.get("b3_dak_type"),
                 "lod0": surfaces22,
                 "lod1": list(iter_surfaces(geo12, V)),
+                "foot": [Polygon(V[np.asarray(surf[0])][:, :2], [V[np.asarray(r)][:, :2] for r in surf[1:]])
+                         for g in foot for surf in g["boundaries"] if len(surf[0]) >= 3],
             })
     return per_tile
 
@@ -184,7 +200,11 @@ def add_building(mb: MeshBuilder, b, lod: str, fid: int):
             cls = CLS["roof_flat"] if flat else CLS["roof"]
         else:
             cls = CLS["wall"]
-        mb.add(to_scene(verts, -b["ground"]), tris, cls, shade, fid)
+        v = to_scene(verts, -GROUND_BASE)
+        if cls == CLS["wall"]:
+            # reach a little into the ground, so sloping terrain shows no gap under the walls
+            v[verts[:, 2] <= b["ground"] + 0.05, 1] -= WALL_SINK
+        mb.add(v, tris, cls, shade, fid)
 
 
 # ---------------------------------------------------------------- ground
@@ -219,77 +239,158 @@ def classify(coll, p):
     return "paving"
 
 
-def load_ground(i, j):
-    """Returns list of (class, y, shapely polygon clipped to tile) and the water union."""
+def load_ground(i, j, terrain: Terrain):
+    """Returns (class, level, shapely polygon clipped to tile) for the land surfaces, the water
+    parts in the tile as (polygon, level) and the tile box."""
     tb = box(*tile_bbox(i, j))
-    items, water = [], []
+    items = []
     for coll_dir in (RAW / "bgt").iterdir():
         fp = coll_dir / f"{i}_{j}.json"
-        if not fp.exists():
+        if not fp.exists() or coll_dir.name == "waterdeel":
             continue
         for f in json.loads(fp.read_text()):
             p = f["properties"]
             h = int(p.get("relatieve_hoogteligging") or 0)
             cls = classify(coll_dir.name, p)
-            if h < 0 and cls != "water":
+            if h < 0:
                 continue  # tunnels / underpasses
             try:
                 g = make_valid(shape(f["geometry"]))
             except Exception:
                 continue
             g = g.intersection(tb)
-            if g.is_empty:
-                continue
-            if cls == "water":
-                water.append(g)
-                continue
-            y = RAISED_Y * h if h > 0 else 0.0
-            if cls == "bridge":
-                y = y - 0.12 if h > 0 else 0.0
-            items.append((cls, y, h, g))
-    water_u = unary_union(water) if water else Polygon()
-    return items, water_u, tb
+            if not g.is_empty:
+                items.append((cls, h, g))
+    water = []
+    for k in terrain.water_tree.query(tb, predicate="intersects"):
+        g = terrain.water_geoms[k].intersection(tb)
+        if not g.is_empty:
+            water.append((g, float(terrain.water_levels[k])))
+    return items, water, tb
 
 
-def add_ground(mb: MeshBuilder, items, water_u, tb, simplify: float):
-    min_area = 0.0 if simplify == 0 else 12.0
+def subdivide(poly: Polygon, fn, cell: float):
+    """Cut a polygon along a global grid where the terrain under it isn't flat, so the mesh can
+    follow it. Edges are split every `cell` metres either way, to line up with neighbours."""
+    poly = segmentize(poly, cell)
+    minx, miny, maxx, maxy = poly.bounds
+    gx = np.arange(np.floor((minx - BBOX[0]) / cell), np.ceil((maxx - BBOX[0]) / cell) + 1) * cell + BBOX[0]
+    gy = np.arange(np.floor((miny - BBOX[1]) / cell), np.ceil((maxy - BBOX[1]) / cell) + 1) * cell + BBOX[1]
+    xx, yy = np.meshgrid(gx, gy)
+    probe = np.concatenate([np.asarray(poly.exterior.coords)[:, :2], np.column_stack([xx.ravel(), yy.ravel()])])
+    probe = probe[shapely.contains_xy(poly.buffer(0.01), probe[:, 0], probe[:, 1])]
+    z = fn(probe)
+    if len(z) < 2 or np.ptp(z) < FLAT:
+        return [poly]
+    cells = shapely.box(xx[:-1, :-1].ravel(), yy[:-1, :-1].ravel(), xx[1:, 1:].ravel(), yy[1:, 1:].ravel())
+    cells = cells[shapely.intersects(cells, poly)]
+    out = []
+    for g in shapely.intersection(cells, poly):
+        out.extend(q for q in polygons(g) if q.area > 0.01)
+    return out
+
+
+def nudge(xy: np.ndarray, target) -> np.ndarray:
+    """Each point moved to the nearest point of `target` (points inside it stay put)."""
+    if target is None or target.is_empty:
+        return xy
+    lines = shapely.shortest_line(shapely.points(xy), target)
+    return shapely.get_coordinates(lines)[1::2]
+
+
+def add_ground(mb: MeshBuilder, items, water, tb, terrain: Terrain, simplify: float):
+    lod0 = not simplify
+    cell = CELL if lod0 else CELL * 3
+    min_area = 0.0 if lod0 else 12.0
     covered = []
-    for cls, y, h, g in items:
+    raised = []
+    for cls, h, g in items:
         if simplify:
             g = g.simplify(simplify, preserve_topology=True)
+        fn = terrain.height_fn(cls, h)
         for p in polygons(g):
             if p.area < min_area:
                 continue
             if h == 0:
                 covered.append(p)
-            v, t = triangulate_2d(p, y)
+            else:
+                raised.append(p)
+            own = fn
+            if lod0 and h == 0 and cls != "bridge":
+                # sample heights a metre inside the polygon: at a step in the ground (a wharf below a
+                # street) each side keeps its own level, and a wall fills the step (add_steps)
+                inner = p.buffer(-INSET, quad_segs=2)
+                own = (lambda xy, inner=inner, fn=fn: fn(nudge(xy, inner))) if not inner.is_empty else fn
+            for piece in subdivide(p, own, cell):
+                v, t = triangulate_2d(piece, own)
+                if v is not None:
+                    mb.add(v, t, CLS[cls])
+            if not lod0:
+                continue
+            if cls == "bridge" and h == 0:
+                # deck thickness edge so bridges read over the water
+                add_walls(mb, p, fn, lambda xy, fn=fn: fn(xy) - 0.9, CLS["bridge"], skip_box=tb)
+            elif h == 0:
+                add_steps(mb, p, own, terrain, tb)
+    if lod0 and raised:
+        # deck edges of viaducts
+        for p in polygons(unary_union(raised)):
+            add_walls(mb, p, terrain.deck_at, lambda xy: terrain.deck_at(xy) - 1.0, CLS["bridge"], skip_box=tb)
+    # water at its level, with quay walls up to the banks
+    water_polys = []
+    for g, level in water:
+        for p in polygons(g.simplify(simplify) if simplify else g):
+            v, t = triangulate_2d(p, level)
             if v is not None:
-                mb.add(v, t, CLS[cls])
-            if cls == "bridge" and h == 0 and not simplify:
-                # small deck thickness edge so bridges read over sunk water
-                add_walls(mb, p, y, y - 0.9, CLS["bridge"], skip_box=tb)
-    # water: sunk surface + quay walls along its boundary
-    for p in polygons(water_u.simplify(simplify) if simplify else water_u):
-        v, t = triangulate_2d(p, WATER_Y)
-        if v is not None:
-            mb.add(v, t, CLS["water"])
-        add_walls(mb, p, 0.0, WATER_Y, CLS["quay"], skip_box=tb)
+                mb.add(v, t, CLS["water"])
+            water_polys.append(p)
+    water_u = unary_union(water_polys) if water_polys else Polygon()
+    if lod0:
+        for p in polygons(water_u):
+            bank = p.buffer(INSET, quad_segs=2).boundary
+            add_walls(mb, p, lambda xy, bank=bank: terrain.surface_at(nudge(xy, bank)),
+                      lambda xy: terrain.level_at(xy) - 0.3, CLS["quay"], skip_box=tb)
     # earth: anything in the tile not covered by BGT
     rest = tb.difference(unary_union(covered + [water_u]))
     for p in polygons(rest):
         if p.area < 4:
             continue
-        v, t = triangulate_2d(p, -0.02)
-        if v is not None:
-            mb.add(v, t, CLS["earth"])
+        for piece in subdivide(p, terrain.ground_at, cell):
+            v, t = triangulate_2d(piece, terrain.ground_at)
+            if v is not None:
+                mb.add(v, t, CLS["earth"])
+
+
+def add_steps(mb, poly: Polygon, own, terrain: Terrain, tb):
+    """Walls down from a surface's edge where the ground just outside it is clearly lower."""
+    bx = tb.bounds
+    out = poly.buffer(INSET, quad_segs=2).boundary  # just outside the outline (holes included)
+    for ring in [poly.exterior, *poly.interiors]:
+        c = np.asarray(segmentize(ring, CELL).coords)[:, :2]
+        if len(c) < 2:
+            continue
+        top = own(c)
+        below = terrain.surface_at(nudge(c, out))
+        step = (top - below) > STEP
+        keep = [k for k in range(len(c) - 1)
+                if (step[k] or step[k + 1]) and not on_border(*c[k], *c[k + 1], bx)]
+        if not keep:
+            continue
+        k = np.asarray(keep)
+        a, b = c[k], c[k + 1]
+        ta, tb_ = top[k], top[k + 1]
+        ba, bb = np.minimum(below[k], ta) - 0.2, np.minimum(below[k + 1], tb_) - 0.2
+        add_quads(mb, a, b, ta, tb_, bb, ba, CLS["quay"])
 
 
 def add_walls(mb, poly: Polygon, y_top, y_bot, cls, skip_box=None):
-    """Vertical double-sided walls along polygon rings (skips edges on the tile border)."""
+    """Vertical double-sided walls along polygon rings (skips edges on the tile border).
+    y_top / y_bot are heights, or functions from (n, 2) RD coordinates to heights."""
     bx = skip_box.bounds if skip_box is not None else None
+    varying = callable(y_top) or callable(y_bot)
     quads = []
     for ring in [poly.exterior, *poly.interiors]:
-        c = np.asarray(ring.coords)
+        c = np.asarray(segmentize(ring, CELL).coords if varying else ring.coords)
         for (x0, y0), (x1, y1) in zip(c[:-1, :2], c[1:, :2]):
             if bx and on_border(x0, y0, x1, y1, bx):
                 continue
@@ -297,12 +398,22 @@ def add_walls(mb, poly: Polygon, y_top, y_bot, cls, skip_box=None):
     if not quads:
         return
     q = np.asarray(quads)
-    n = len(q)
+    a, b = q[:, :2], q[:, 2:]
+
+    def ys(f, xy):
+        return f(xy) if callable(f) else np.full(len(xy), f)
+
+    add_quads(mb, a, b, ys(y_top, a), ys(y_top, b), ys(y_bot, b), ys(y_bot, a), cls)
+
+
+def add_quads(mb, a, b, top_a, top_b, bot_b, bot_a, cls):
+    """Double-sided vertical quads from RD points a to b with the given heights."""
+    n = len(a)
     verts = np.empty((n * 4, 3))
-    verts[0::4] = np.column_stack([q[:, 0] - OX, np.full(n, y_top), -(q[:, 1] - OY)])
-    verts[1::4] = np.column_stack([q[:, 2] - OX, np.full(n, y_top), -(q[:, 3] - OY)])
-    verts[2::4] = np.column_stack([q[:, 2] - OX, np.full(n, y_bot), -(q[:, 3] - OY)])
-    verts[3::4] = np.column_stack([q[:, 0] - OX, np.full(n, y_bot), -(q[:, 1] - OY)])
+    verts[0::4] = np.column_stack([a[:, 0] - OX, top_a, -(a[:, 1] - OY)])
+    verts[1::4] = np.column_stack([b[:, 0] - OX, top_b, -(b[:, 1] - OY)])
+    verts[2::4] = np.column_stack([b[:, 0] - OX, bot_b, -(b[:, 1] - OY)])
+    verts[3::4] = np.column_stack([a[:, 0] - OX, bot_a, -(a[:, 1] - OY)])
     base = np.arange(n)[:, None] * 4
     tris = np.concatenate([
         base + [0, 1, 2], base + [0, 2, 3],   # one side
@@ -323,14 +434,16 @@ def main():
     OUT_TILES.mkdir(parents=True, exist_ok=True)
     buildings = load_buildings()
     print(f"{sum(len(v) for v in buildings.values())} buildings in {len(buildings)} tiles")
+    terrain = Terrain(read_features(classify), [f for v in buildings.values() for b in v for f in b["foot"]])
+    terrain.write_grid()
     index = []
     for i in range(NX):
         for j in range(NY):
-            items, water_u, tb = load_ground(i, j)
+            items, water, tb = load_ground(i, j, terrain)
             bl = buildings.get((i, j), [])
             for lod, simp in (("lod0", 0.0), ("lod1", 0.8)):
                 mb = MeshBuilder()
-                add_ground(mb, items, water_u, tb, simp)
+                add_ground(mb, items, water, tb, terrain, simp)
                 for k, b in enumerate(bl):
                     add_building(mb, b, lod, k + 1)
                 if not mb.empty:

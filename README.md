@@ -23,13 +23,13 @@ Controls: drag to pan, right-drag to rotate, scroll to zoom, click for info, *Do
 
 | Part | What it does |
 | --- | --- |
-| **City** | [3DBAG](https://3dbag.nl) buildings (LoD2.2 near, LoD1.2 far) and [PDOK BGT](https://www.pdok.nl) ground (roads, water, green, cycle paths), baked offline into 100 static 500 m tiles (`.glb`, meshopt-compressed). |
+| **City** | [3DBAG](https://3dbag.nl) buildings (LoD2.2 near, LoD1.2 far) and [PDOK BGT](https://www.pdok.nl) ground (roads, water, green, cycle paths), baked offline into 100 static 500 m tiles (`.glb`, meshopt-compressed). Heights come from [AHN](https://www.ahn.nl): the ground follows the real terrain (sunken wharves, embankments), bridges and viaducts lie at their measured height, and each canal has its own water level. |
 | **Live positions** | A Cloudflare Worker cron fetches OVapi GTFS-realtime (buses) and the NS Virtual Train API (trains) every 20 s (three times per once-a-minute cron run, `REFRESHES_PER_MINUTE`), filters them to the scene and writes `vehicles.json` to R2. Visitors poll that file every 10 s and never call OVapi or NS directly. `src.ov.lag` in the file is how old the newest bus fix was when it was fetched. |
 | **Timetable** | A nightly GitHub Action bakes today's and tomorrow's timetable for the scene (`day-YYYYMMDD.json`) and uploads it to R2. Buses, trams and trains drive along their trip by the timetable, shifted by the delay their realtime position shows, so they move smoothly between fixes. Trains are matched to their trip by train number; a train without a matching trip keeps moving at its reported speed. |
 | **Client** | Svelte 5 + [Threlte](https://threlte.xyz) (three.js). Tiles stream in by distance. A palette shader handles season and time of day, [suncalc](https://github.com/mourner/suncalc) places the sun, and the optional pixel look (`?pixel=`) comes from a low device-pixel ratio + `image-rendering: pixelated`. |
 
 ```text
-pipeline/   Python + Node bake: fetch_3dbag.py, fetch_bgt.py, build_tiles.py, compress.mjs,
+pipeline/   Python + Node bake: fetch_3dbag.py, fetch_bgt.py, fetch_ahn.py, terrain.py, build_tiles.py, compress.mjs,
             build_transit.py, build_day.py (daily timetable); settings in config.py
 web/        Svelte/Threlte app (static build -> web/dist)
 worker/     Cloudflare Worker: serves web/dist, cron -> R2 vehicles.json, /api/* fallback
@@ -44,14 +44,15 @@ Requirements: Python 3.10+, Node 22.12+, and about 1 GB of disk space for the ra
 ### 1. Build the data
 
 The tiles and transit data are not in the repo (`data/`, `web/public/tiles/` and `web/public/data/`
-are git-ignored), so build them once. That takes about 5 minutes plus roughly 900 MB of downloads.
+are git-ignored), so build them once. That takes about 10 minutes plus roughly 1 GB of downloads.
 
 ```sh
-python3 -m venv .venv && .venv/bin/pip install pyproj shapely numpy mapbox_earcut requests flatgeobuf
+python3 -m venv .venv && .venv/bin/pip install pyproj shapely numpy scipy mapbox_earcut requests flatgeobuf tifffile imagecodecs
 npm install                            # gltf-transform, for compression
 cd pipeline
 ../.venv/bin/python fetch_3dbag.py
 ../.venv/bin/python fetch_bgt.py
+../.venv/bin/python fetch_ahn.py       # elevation, 135 MB
 ../.venv/bin/python build_tiles.py
 node compress.mjs                      # -> web/public/tiles
 ../.venv/bin/python build_transit.py   # -> web/public/data/transit.json (prints the Worker BBOX)

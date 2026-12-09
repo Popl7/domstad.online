@@ -5,7 +5,7 @@ import {
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { stats, type Mode } from '../state.svelte';
 import { amsClock } from './clock';
-import { fromDay, fromStatic, Polyline, type Network, type RouteInfo, type Trip } from './transit';
+import { HeightGrid, fromDay, fromStatic, Polyline, type Network, type RouteInfo, type Trip } from './transit';
 
 const POLL_MS = 10_000;        // the Worker rewrites vehicles.json about every 20 s
 const REFRESH_S = 20;          // s: usual gap between two snapshots of vehicles.json
@@ -48,7 +48,7 @@ export interface LiveVehicle {
   corr: number; corrT: number;  // dead reckoning: extra m/s for corrT more seconds
   fx: number; fz: number; vx: number; vz: number;
   // pose
-  x: number; z: number; h: number;
+  x: number; y: number; z: number; h: number;
   visible: boolean;
   seen: number;
   fixTs: number;
@@ -146,6 +146,15 @@ export class VehicleManager {
 
   get timetable() { return !!this.net?.trips.size; }
 
+  private heights?: Promise<HeightGrid | undefined>;
+  private grid?: HeightGrid;
+
+  /** Terrain and bridge heights (pipeline/terrain.py); without them vehicles drive at y = 0. */
+  private loadHeights() {
+    this.heights ??= HeightGrid.load('/data/heights.bin.gz').catch(() => undefined);
+    return this.heights;
+  }
+
   /** Today's timetable bundle; falls back to the static route file (no timetable). */
   private async loadNetwork() {
     const { ymd } = amsClock();
@@ -157,6 +166,8 @@ export class VehicleManager {
       this.netDate = ymd; // don't retry every poll; next try is after midnight
       stats.error = 'geen dienstregeling voor vandaag – alleen live posities';
     }
+    this.grid = await this.loadHeights();
+    if (this.grid) for (const l of this.net.lines) l.setHeights(this.grid);
     // vehicles tied to the old day's trips are rebuilt from the new bundle
     for (const [id, v] of this.vehicles) if (v.trip) this.vehicles.delete(id);
   }
@@ -189,7 +200,7 @@ export class VehicleManager {
     if (!v) {
       v = {
         id: a.id, mode, live: true, delay: 0, delayTarget: 0, dir: 1, s: 0, sTarget: 0, rate: 0,
-        fixS: 0, corr: 0, corrT: 0, fx: p.x, fz: p.z, vx: 0, vz: 0, x: p.x, z: p.z, h: 0, visible: true, seen: now, fixTs: 0,
+        fixS: 0, corr: 0, corrT: 0, fx: p.x, fz: p.z, vx: 0, vz: 0, x: p.x, y: 0, z: p.z, h: 0, visible: true, seen: now, fixTs: 0,
       };
       this.vehicles.set(a.id, v);
     }
@@ -327,7 +338,7 @@ export class VehicleManager {
       if (!this.vehicles.has(id)) {
         this.vehicles.set(id, {
           id, mode: modeOf(t.route), live: false, trip: t, delay: 0, delayTarget: 0, dir: 1,
-          s: 0, sTarget: 0, rate: 0, fixS: 0, corr: 0, corrT: 0, fx: 0, fz: 0, vx: 0, vz: 0, x: 0, z: 0, h: 0, visible: true,
+          s: 0, sTarget: 0, rate: 0, fixS: 0, corr: 0, corrT: 0, fx: 0, fz: 0, vx: 0, vz: 0, x: 0, y: 0, z: 0, h: 0, visible: true,
           seen: performance.now(), fixTs: 0, route: t.route, headsign: t.headsign,
           operator: operatorName(t.route.a), label: t.number,
         });
@@ -336,10 +347,12 @@ export class VehicleManager {
     for (const [id, v] of this.vehicles) if (!v.live && !running.has(v.trip!.id)) this.vehicles.delete(id);
   }
 
-  private tmp = { x: 0, z: 0, h: 0 };
+  private tmp = { x: 0, z: 0, h: 0, y: 0, slope: 0 };
   private m4 = new Matrix4();
   private q = new Quaternion();
   private up = new Vector3(0, 1, 0);
+  private side = new Vector3(1, 0, 0);
+  private qPitch = new Quaternion();
   private pos = new Vector3();
   private one = new Vector3(1, 1, 1);
 
@@ -393,18 +406,21 @@ export class VehicleManager {
       const color = v.live ? this.colors[v.mode].live : this.colors[v.mode].sched;
       for (let c = 0; c < sp.cars; c++) {
         if (counts[v.mode] >= MAX_INSTANCES[v.mode]) break;
-        let x: number, z: number, h: number;
+        let x: number, z: number, h: number, y = 0, slope = 0;
         if (line) {
           const p = line.at(s - v.dir * (c * (sp.len + 0.8) + sp.len / 2), this.tmp);
-          x = p.x; z = p.z; h = p.h;
-          if (c === 0) { v.x = x; v.z = z; v.h = h; }
+          x = p.x; z = p.z; h = p.h; y = p.y ?? 0; slope = p.slope ?? 0;
+          if (c === 0) { v.x = x; v.y = y; v.z = z; v.h = h; }
         } else {
           x = v.x - Math.sin(v.h) * c * (sp.len + 0.8);
           z = v.z - Math.cos(v.h) * c * (sp.len + 0.8);
           h = v.h;
+          y = this.grid?.ground(x, z) ?? 0;
+          if (c === 0) v.y = y;
         }
-        this.q.setFromAxisAngle(this.up, h);
-        this.m4.compose(this.pos.set(x, 0.05, z), this.q, this.one);
+        // heading, then pitch the nose (+z along the line) up or down the slope
+        this.q.setFromAxisAngle(this.up, h).multiply(this.qPitch.setFromAxisAngle(this.side, -Math.atan(slope)));
+        this.m4.compose(this.pos.set(x, y + 0.05, z), this.q, this.one);
         mesh.setMatrixAt(counts[v.mode], this.m4);
         mesh.setColorAt(counts[v.mode], color);
         owners[v.mode].push(v.id);
