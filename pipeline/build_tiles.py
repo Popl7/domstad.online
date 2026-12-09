@@ -10,6 +10,8 @@ Output (before compression, see compress.mjs):
   web/public/tiles/{i}_{j}.json       building info, indexed by building id - 1
   web/public/tiles/index.json         tile grid metadata
   web/public/data/heights.bin.gz      ground and deck heights for the client (terrain.py)
+
+Roof colours come from the aerial photo per tile (fetch_ortho.py), one colour per building.
 """
 import gzip
 import json
@@ -17,6 +19,7 @@ import zlib
 from collections import defaultdict
 from pathlib import Path
 
+import imagecodecs
 import mapbox_earcut as earcut
 import numpy as np
 import shapely
@@ -34,6 +37,9 @@ FLAT = 0.5        # m: a surface whose height varies less than this stays one fl
 INSET = 1.0       # m: surfaces sample the terrain this far inside their outline (crisp steps)
 STEP = 0.5        # m: a drop at a surface's edge larger than this gets a wall
 WALL_SINK = 1.5   # m: building walls reach this far below their ground level
+ROOF_INSET = 0.6  # m: sample the photo this far inside the footprint (roof edges, facade lean)
+ROOF_KEEP = (30, 85)  # luminance percentiles kept: drops shadows / solar panels and glare / installations
+ROOF_OWN = 100.0  # m²: a flat roof surface at least this large gets its own colour, not the building's
 
 
 # ---------------------------------------------------------------- geometry utils
@@ -187,7 +193,44 @@ def iter_surfaces(geoms, V):
                 yield kind, [V[np.asarray(r)] for r in surf if len(r) >= 3]
 
 
-def add_building(mb: MeshBuilder, b, lod: str, fid: int):
+# ---------------------------------------------------------------- roof colour
+def load_ortho(i, j):
+    """The tile's aerial photo as (rgb uint8 HxWx3, bbox), or None when it was not fetched."""
+    fp = RAW / "ortho" / f"{i}_{j}.jpg"
+    if not fp.exists():
+        return None
+    return imagecodecs.jpeg_decode(fp.read_bytes())[..., :3], tile_bbox(i, j)
+
+
+def roof_colour(foot, ortho):
+    """Typical colour of the roof inside these footprint polygons in the photo (sRGB), or None."""
+    if ortho is None or not foot:
+        return None
+    img, (x0, y0, x1, y1) = ortho
+    h, w = img.shape[:2]
+    res = (x1 - x0) / w
+    px = []
+    for p in foot:
+        p = make_valid(p).buffer(-ROOF_INSET)
+        if p.is_empty:
+            continue
+        bx0, by0, bx1, by1 = p.bounds
+        c0, c1 = max(0, int((bx0 - x0) / res)), min(w, int((bx1 - x0) / res) + 1)
+        r0, r1 = max(0, int((y1 - by1) / res)), min(h, int((y1 - by0) / res) + 1)
+        if c0 >= c1 or r0 >= r1:
+            continue
+        gx, gy = np.meshgrid(x0 + (np.arange(c0, c1) + 0.5) * res, y1 - (np.arange(r0, r1) + 0.5) * res)
+        px.append(img[r0:r1, c0:c1][shapely.contains_xy(p, gx, gy)])
+    px = np.concatenate(px) if px else np.empty((0, 3))
+    if len(px) < 8:
+        return None
+    lum = px @ np.array([0.299, 0.587, 0.114])
+    lo, hi = np.percentile(lum, ROOF_KEEP)
+    keep = px[(lum >= lo) & (lum <= hi)]
+    return tuple(int(v) for v in np.median(keep if len(keep) else px, axis=0))
+
+
+def add_building(mb: MeshBuilder, b, lod: str, fid: int, ortho=None):
     shade = shade_of(b["id"])
     for kind, rings in b[lod]:
         if not rings:
@@ -200,11 +243,20 @@ def add_building(mb: MeshBuilder, b, lod: str, fid: int):
             cls = CLS["roof_flat"] if flat else CLS["roof"]
         else:
             cls = CLS["wall"]
+        roof = None
+        if cls != CLS["wall"]:
+            roof = b.get("roof_rgb")
+            # large flat roofs (complexes with parts of different make) get their own colour; pitched
+            # ones keep the building's, as one slope often lies in shadow in the spring photo
+            if lod == "lod0" and cls == CLS["roof_flat"]:
+                foot = Polygon(rings[0][:, :2], [r[:, :2] for r in rings[1:]])
+                if foot.area >= ROOF_OWN:
+                    roof = roof_colour([foot], ortho) or roof
         v = to_scene(verts, -GROUND_BASE)
         if cls == CLS["wall"]:
             # reach a little into the ground, so sloping terrain shows no gap under the walls
             v[verts[:, 2] <= b["ground"] + 0.05, 1] -= WALL_SINK
-        mb.add(v, tris, cls, shade, fid)
+        mb.add(v, tris, cls, shade, fid, roof)
 
 
 # ---------------------------------------------------------------- ground
@@ -441,11 +493,14 @@ def main():
         for j in range(NY):
             items, water, tb = load_ground(i, j, terrain)
             bl = buildings.get((i, j), [])
+            ortho = load_ortho(i, j)
+            for b in bl:
+                b["roof_rgb"] = roof_colour(b["foot"], ortho)
             for lod, simp in (("lod0", 0.0), ("lod1", 0.8)):
                 mb = MeshBuilder()
                 add_ground(mb, items, water, tb, terrain, simp)
                 for k, b in enumerate(bl):
-                    add_building(mb, b, lod, k + 1)
+                    add_building(mb, b, lod, k + 1, ortho)
                 if not mb.empty:
                     mb.write(TILES_OUT / f"{i}_{j}_{lod}.glb")
             info = [[b["id"], b["year"], b["height"], b["roof"]] for b in bl]

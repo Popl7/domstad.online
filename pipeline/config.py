@@ -58,6 +58,9 @@ BGT_COLLECTIONS = [
     "overbruggingsdeel",
 ]
 DAG_INDEX = "https://data.3dbag.nl/v20250903/tile_index.fgb"
+# Aerial photo for roof colours (fetch_ortho.py): PDOK 8 cm spring flight, resampled per tile
+ORTHO_LAYER = "2025_orthoHR"
+ORTHO_PX = 2000  # pixels per 500 m tile side: 25 cm, plenty for one colour per roof
 GTFS_STATIC = "https://gtfs.ovapi.nl/nl/gtfs-nl.zip"
 
 

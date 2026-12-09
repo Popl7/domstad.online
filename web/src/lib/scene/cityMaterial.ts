@@ -11,6 +11,7 @@ export function createCityMaterial() {
   const uniforms = {
     uPalette: { value: CLASSES.map(() => new Color()) },
     uNight: { value: 0 },
+    uPhotoRoof: { value: 0 }, // 1: roofs take their colour from the aerial photo (_roof), as is
   };
   const mat = new MeshLambertMaterial({ flatShading: true });
   mat.onBeforeCompile = (shader) => {
@@ -20,6 +21,8 @@ export function createCityMaterial() {
         '#include <common>',
         `#include <common>
 attribute vec4 _attr;
+attribute vec4 _roof;
+varying vec4 vRoof;
 varying float vCls;
 varying float vShade;
 varying vec3 vWorld;`,
@@ -32,6 +35,7 @@ varying vec3 vWorld;`,
         `#include <begin_vertex>
 vCls = _attr.x;
 vShade = _attr.y / 255.0;
+vRoof = _roof / 255.0;
 vWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;`,
       );
     shader.fragmentShader = shader.fragmentShader
@@ -40,6 +44,8 @@ vWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;`,
         `#include <common>
 uniform vec3 uPalette[${CLASSES.length}];
 uniform float uNight;
+uniform float uPhotoRoof;
+varying vec4 vRoof;
 varying float vCls;
 varying float vShade;
 varying vec3 vWorld;
@@ -52,6 +58,7 @@ vec3 base = uPalette[cls];
 if (cls == 9 && fract(vShade * 37.0) > 0.55) { cls = 15; base = uPalette[15]; }
 if (cls == 8 && fract(vShade * 53.0) > 0.6) base = mix(base, vec3(0.22, 0.23, 0.25), 0.7);
 base *= 0.88 + (vShade - 0.5) * 0.9;
+if (uPhotoRoof > 0.5 && (cls == 8 || cls == 14) && vRoof.a > 0.5) base = pow(vRoof.rgb, vec3(2.2)); // sRGB -> linear
 vec4 diffuseColor = vec4(base, opacity);`,
       )
       .replace(
@@ -78,6 +85,6 @@ if (cls == 4) totalEmissiveRadiance += vec3(0.02, 0.05, 0.09) * (1.0 - uNight);`
       );
     }
   };
-  mat.customProgramCacheKey = () => 'utrecht-city-v1';
+  mat.customProgramCacheKey = () => 'utrecht-city-v2';
   return { material: mat, uniforms };
 }
