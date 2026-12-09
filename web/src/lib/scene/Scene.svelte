@@ -1,7 +1,7 @@
 <script lang="ts">
   import { T, useTask, useThrelte } from '@threlte/core';
   import {
-    BufferAttribute, BufferGeometry, InstancedMesh, Mesh, MeshBasicMaterial, PerspectiveCamera,
+    BufferAttribute, BufferGeometry, Color, InstancedMesh, Mesh, MeshBasicMaterial, PerspectiveCamera,
     Raycaster, Vector2, Vector3,
   } from 'three';
   import { MapControls } from 'three/examples/jsm/controls/MapControls.js';
@@ -16,7 +16,8 @@
   import { RouteOverlay } from './route';
   import { StopLayer } from './stops';
   import { Festive } from './festive';
-  import { decemberLights } from '../calendar';
+  import { Fireworks } from './fireworks';
+  import { decemberLights, fireworks, smoke } from '../calendar';
   import {
     currentSeason, initialCam, initialPick, initialStop, initialVehicle, photoRoofs, pickKey, sceneDate, ui, type Mode,
   } from '../state.svelte';
@@ -69,8 +70,13 @@
   scene.add(festive.group);
   const drawSize = new Vector2();
   let festiveTime = 0;
+  // New Year's Eve: fireworks from the streets, smoke hanging over the city after midnight
+  const fw = new Fireworks();
+  scene.add(fw.group);
+  const SMOKE = new Color('#3a3637');
   vehicles.onNetwork = () => {
     stopLayer.setGroups(vehicles.network?.stopGroups ?? [], (x, z) => vehicles.ground(x, z));
+    fw.setLines(vehicles.network?.lines ?? []);
     resolveStop();
   };
 
@@ -374,18 +380,26 @@
     envTimer -= dt;
     if (envTimer <= 0) {
       envTimer = 0.5;
-      env.update(sceneDate(), currentSeason(), controls.target, camera.position.distanceTo(controls.target));
+      const date = sceneDate();
+      env.update(date, currentSeason(), controls.target, camera.position.distanceTo(controls.target));
+      const haze = smoke(date);
+      env.fog.near = 3500 - 2900 * haze;
+      env.fog.far = 14000 - 10000 * haze;
+      if (haze > 0) { env.fog.color.lerp(SMOKE, 0.55 * haze); env.sky.lerp(SMOKE, 0.55 * haze); }
+      fw.setState(fireworks(date), controls.target, vehicles.viewDist);
       uniforms.uNight.value = env.night;
       vehicles.setNight(env.night);
       facadeText.update(env.night, camera.position);
-      const december = decemberLights();
+      const december = decemberLights(date);
       festive.setState(december, env.night);
       uniforms.uLit.value = december ? 0.45 : 0.58;
       uniforms.uWinColor.value.setRGB(1.0, december ? 0.68 : 0.78, december ? 0.34 : 0.45);
     }
     festiveTime += rawDt;
     renderer.getDrawingBufferSize(drawSize);
-    festive.update(festiveTime, drawSize.y / (2 * Math.tan((camera.fov * Math.PI) / 360)));
+    const pxPerMetre = drawSize.y / (2 * Math.tan((camera.fov * Math.PI) / 360));
+    festive.update(festiveTime, pxPerMetre);
+    fw.update(rawDt, pxPerMetre);
 
     urlTimer -= dt;
     if (urlTimer <= 0) { urlTimer = 1; world.syncUrl?.(); }

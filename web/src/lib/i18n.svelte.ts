@@ -105,6 +105,8 @@ const nl = {
   unreachable: (why: string) => `live data niet bereikbaar (${why})`,
   wikipedia: 'nl.wikipedia.org',
   dutchName: '',
+  happyNewYear: 'Gelukkig nieuwjaar!',
+  countdown: (s: number) => `nog ${s} s…`,
 };
 
 const en: typeof nl = {
@@ -171,6 +173,8 @@ const en: typeof nl = {
   unreachable: (why) => `live data unreachable (${why})`,
   wikipedia: 'en.wikipedia.org',
   dutchName: 'Dutch',
+  happyNewYear: 'Happy New Year!',
+  countdown: (s) => `${s} s to go…`,
 };
 
 export type Strings = typeof nl;

@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { photoRoofs, stats, ui } from '../state.svelte';
+  import { photoRoofs, sceneDate, stats, ui } from '../state.svelte';
+  import { countdown, happyNewYear } from '../calendar';
   import { world } from '../world';
   import { shareView } from '../url';
   import { liveryOf, liveryStyle } from '../live/livery';
@@ -20,6 +21,14 @@
     if (ui.timeMode === 'live') return new Date(now).toLocaleTimeString(T.locale, { hour: '2-digit', minute: '2-digit' });
     const h = Math.floor(ui.hour), m = Math.round((ui.hour % 1) * 60);
     return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+  });
+
+  // New Year: the last minute counted down, then wishes for half an hour
+  const nye = $derived.by(() => {
+    now;
+    const d = sceneDate();
+    const c = countdown(d);
+    return c !== null ? T.countdown(c) : happyNewYear(d) ? T.happyNewYear : '';
   });
 
   // vehicle details are read from the (non-reactive) manager on every tick
@@ -97,6 +106,7 @@
 
 <header class="panel title">
   <h1>Domstad <span class="live" class:off={!!stats.error}>● live</span></h1>
+  {#if nye}<div class="nye">{nye}</div>{/if}
   <div class="row">
     <span class="chip bus">{T.bus(stats.vehicles.bus)}</span>
     <span class="chip tram">{T.tram(stats.vehicles.tram)}</span>

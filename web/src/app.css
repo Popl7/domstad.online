@@ -102,3 +102,10 @@ button.share svg path { vector-effect: non-scaling-stroke; }
 .deps .late { color: #ff8a1f; font-weight: 600; }
 .deps .cancel { color: #e8574a; }
 .deps button.cancelled .time, .deps button.cancelled .name { text-decoration: line-through; }
+.nye {
+  margin: 0 0 6px; font-size: 16px; font-weight: 700; letter-spacing: 0.02em;
+  background: linear-gradient(90deg, #ffd45c, #ff7a59, #ff5cc8, #7ab8ff, #ffd45c);
+  background-size: 200% 100%; -webkit-background-clip: text; background-clip: text; color: transparent;
+  animation: nye-shine 4s linear infinite;
+}
+@keyframes nye-shine { to { background-position: 200% 0; } }
