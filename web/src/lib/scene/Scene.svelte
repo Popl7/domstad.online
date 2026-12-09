@@ -12,6 +12,7 @@
   import { Environment } from './environment';
   import { createFacadeText } from './facadeText';
   import { SPEC, VehicleManager } from '../live/vehicles';
+  import { liveryStyle } from '../live/livery';
   import { RouteOverlay } from './route';
   import {
     currentSeason, initialCam, initialPick, initialVehicle, photoRoofs, pickKey, sceneDate, ui, type Mode,
@@ -304,7 +305,7 @@
     // route of the selected vehicle
     const sel = ui.selection?.kind === 'vehicle' ? vehicles.find(ui.selection.vid) : undefined;
     const rt = sel?.visible ? vehicles.routeOf(sel) : undefined;
-    route.show(rt?.line, rt?.stops ?? [], sel ? SPEC[sel.mode].color : '#ffffff');
+    route.show(rt?.line, rt?.stops ?? [], sel ? liveryStyle(sel.livery).route : '#ffffff');
     if (rt && sel) route.update(sel.s, sel.trip ? 1 : sel.dir, camera.position.distanceTo(controls.target));
 
     tileTimer -= dt;

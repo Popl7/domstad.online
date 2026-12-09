@@ -1,10 +1,11 @@
 import {
-  BoxGeometry, BufferGeometry, Color, DynamicDrawUsage, Float32BufferAttribute, Group,
-  InstancedMesh, Matrix4, MeshLambertMaterial, Quaternion, Vector3,
+  BoxGeometry, BufferGeometry, DynamicDrawUsage, Float32BufferAttribute, Group,
+  InstancedBufferAttribute, InstancedMesh, Matrix4, MeshLambertMaterial, Quaternion, Vector3,
 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { stats, ui, type Mode } from '../state.svelte';
 import { amsClock } from './clock';
+import { LIVERIES, PARTS, liveryColors, liveryIndex, liveryOf, type Livery } from './livery';
 import { HeightGrid, fromDay, fromStatic, Polyline, type Network, type RouteInfo, type Stop, type Trip } from './transit';
 
 const POLL_MS = 5_000;         // the relay rewrites vehicles.json every 5 s (the Worker cron every 30 s)
@@ -62,6 +63,7 @@ export interface LiveVehicle {
   trainType?: string;
   speed?: number;
   operator?: string;
+  livery: Livery;
 }
 
 /** A stop still ahead of a vehicle (or the one it stands at), with the time it is expected there. */
@@ -73,27 +75,53 @@ export interface NextStop {
   here: boolean;
 }
 
-export const SPEC: Record<Mode, { cars: number; len: number; w: number; h: number; color: string }> = {
-  bus: { cars: 1, len: 12, w: 2.55, h: 3.1, color: '#f0b429' },
-  tram: { cars: 2, len: 15.5, w: 2.65, h: 3.5, color: '#e0503d' },
-  train: { cars: 4, len: 26, w: 2.9, h: 4.1, color: '#2f6fd6' },
+export const SPEC: Record<Mode, { cars: number; len: number; w: number; h: number }> = {
+  bus: { cars: 1, len: 12, w: 2.55, h: 3.1 },
+  tram: { cars: 2, len: 15.5, w: 2.65, h: 3.5 },
+  train: { cars: 4, len: 26, w: 2.9, h: 4.1 },
 };
+/** how far a timetable-only vehicle is faded towards white */
+const SCHED_FADE = 0.5;
 const MAX_INSTANCES = { bus: 400, tram: 120, train: 240 };
 const modeOf = (r?: RouteInfo): Mode => (r?.t === 0 ? 'tram' : r?.t === 2 ? 'train' : 'bus');
 
+/** One car, built from the parts a livery colours (livery.ts PARTS); +z is the nose. */
 function carGeometry(len: number, w: number, h: number): BufferGeometry {
-  const body = new BoxGeometry(w, h - 0.45, len).translate(0, (h - 0.45) / 2 + 0.45, 0);
-  const band = new BoxGeometry(w + 0.06, h * 0.3, len - 1.2).translate(0, h * 0.62, 0);
-  const roof = new BoxGeometry(w * 0.7, 0.3, len * 0.6).translate(0, h + 0.15, 0);
-  const paint = (g: BoxGeometry, c: string) => {
-    const col = new Color(c);
+  const floor = 0.45, skirtTop = floor + (h - floor) * 0.18, glassLo = h * 0.47, glassHi = h * 0.77;
+  const box = (bw: number, y0: number, y1: number, bl: number, z = 0) =>
+    new BoxGeometry(bw, y1 - y0, bl).translate(0, (y0 + y1) / 2, z);
+  const part = (g: BoxGeometry, p: (typeof PARTS)[number]) => {
     const n = g.getAttribute('position').count;
-    const arr = new Float32Array(n * 3);
-    for (let k = 0; k < n; k++) col.toArray(arr, k * 3);
-    g.setAttribute('color', new Float32BufferAttribute(arr, 3));
+    g.setAttribute('part', new Float32BufferAttribute(new Float32Array(n).fill(PARTS.indexOf(p)), 1));
     return g;
   };
-  return mergeGeometries([paint(body, '#ffffff'), paint(band, '#26303b'), paint(roof, '#d0d4d8')])!;
+  return mergeGeometries([
+    part(box(w, floor, skirtTop, len), 'skirt'),
+    part(box(w, skirtTop, glassHi, len), 'body'),
+    part(box(w + 0.06, glassLo, glassHi, len - 1.2), 'glass'),
+    part(box(w, glassHi, h, len), 'upper'),
+    part(box(w * 0.7, h, h + 0.3, len * 0.6), 'roof'),
+    part(box(w + 0.02, floor, glassHi, 0.08, len / 2), 'ends'),
+    part(box(w + 0.02, floor, glassHi, 0.08, -len / 2), 'ends'),
+  ])!;
+}
+
+/** Lambert, with each vertex coloured by its part in the instance's livery, faded for timetable-only ones. */
+function liveryMaterial() {
+  const m = new MeshLambertMaterial({ vertexColors: true, flatShading: true });
+  const n = LIVERIES.length * PARTS.length;
+  m.onBeforeCompile = (s) => {
+    s.uniforms.uLivery = { value: liveryColors() };
+    s.vertexShader = s.vertexShader
+      .replace('#include <common>', `#include <common>
+attribute float part;
+attribute vec2 livery; // livery index, fade towards white
+uniform vec3 uLivery[${n}];`)
+      .replace('#include <color_vertex>', `vColor = vec4(mix(
+  uLivery[int(livery.x + 0.5) * ${PARTS.length} + int(part + 0.5)], vec3(1.0), livery.y), 1.0);`);
+  };
+  m.customProgramCacheKey = () => 'vehicle-livery';
+  return m;
 }
 
 // Index into DATA_BASES of the base that last answered; tried first next time.
@@ -127,12 +155,11 @@ export class VehicleManager {
   private cancelled = new Set<string>(); // trip ids the operator cancelled (KV17, via the relay)
   private timer?: ReturnType<typeof setInterval>;
   private schedTimer = 0;
-  readonly material = new MeshLambertMaterial({ vertexColors: true, flatShading: true });
-  private colors: Record<Mode, { live: Color; sched: Color }>;
+  readonly material = liveryMaterial();
+  private liveryAttr = {} as Record<Mode, InstancedBufferAttribute>;
 
   constructor() {
     this.group.name = 'vehicles';
-    this.colors = {} as typeof this.colors;
     for (const mode of ['bus', 'tram', 'train'] as Mode[]) {
       const sp = SPEC[mode];
       const m = new InstancedMesh(carGeometry(sp.len, sp.w, sp.h), this.material, MAX_INSTANCES[mode]);
@@ -141,9 +168,10 @@ export class VehicleManager {
       m.castShadow = true;
       m.frustumCulled = false;
       m.userData.mode = mode;
-      const live = new Color(sp.color);
-      this.colors[mode] = { live, sched: live.clone().lerp(new Color('#ffffff'), 0.5) };
-      for (let k = 0; k < MAX_INSTANCES[mode]; k++) m.setColorAt(k, live);
+      const attr = new InstancedBufferAttribute(new Float32Array(MAX_INSTANCES[mode] * 2), 2);
+      attr.setUsage(DynamicDrawUsage);
+      m.geometry.setAttribute('livery', attr);
+      this.liveryAttr[mode] = attr;
       this.meshes[mode] = m;
       this.group.add(m);
     }
@@ -263,6 +291,7 @@ export class VehicleManager {
       v = {
         id: a.id, mode, live: true, delay: 0, delayTarget: 0, dir: 1, s: 0, sTarget: 0, rate: 0,
         fixS: 0, corr: 0, corrT: 0, fx: p.x, fz: p.z, vx: 0, vz: 0, x: p.x, y: 0, z: p.z, h: 0, visible: true, seen: now, fixTs: 0,
+        livery: 'generic',
       };
       this.vehicles.set(a.id, v);
     }
@@ -274,7 +303,9 @@ export class VehicleManager {
     v.label = a.l;
     v.trainType = a.tt;
     v.speed = a.sp;
-    v.operator = a.src === 'ns' ? 'NS' : operatorName(a.id.split(':')[1]);
+    const opCode = a.src === 'ns' ? 'NS' : a.id.split(':')[1];
+    v.operator = operatorName(opCode);
+    v.livery = liveryOf(v.mode, v.route, opCode, a.tt);
     if (sameFix) return;
 
     if (trip) {
@@ -406,7 +437,7 @@ export class VehicleManager {
           id, mode: modeOf(t.route), live: false, trip: t, delay: 0, delayTarget: 0, dir: 1,
           s: 0, sTarget: 0, rate: 0, fixS: 0, corr: 0, corrT: 0, fx: 0, fz: 0, vx: 0, vz: 0, x: 0, y: 0, z: 0, h: 0, visible: true,
           seen: performance.now(), fixTs: 0, route: t.route, headsign: t.headsign,
-          operator: operatorName(t.route.a), label: t.number,
+          operator: operatorName(t.route.a), label: t.number, livery: liveryOf(modeOf(t.route), t.route),
         });
       }
     }
@@ -469,7 +500,8 @@ export class VehicleManager {
 
       const sp = SPEC[v.mode];
       const mesh = this.meshes[v.mode];
-      const color = v.live ? this.colors[v.mode].live : this.colors[v.mode].sched;
+      const lv = this.liveryAttr[v.mode];
+      const li = liveryIndex(v.livery), fade = v.live ? 0 : SCHED_FADE;
       for (let c = 0; c < sp.cars; c++) {
         if (counts[v.mode] >= MAX_INSTANCES[v.mode]) break;
         let x: number, z: number, h: number, y = 0, slope = 0;
@@ -488,7 +520,7 @@ export class VehicleManager {
         this.q.setFromAxisAngle(this.up, h).multiply(this.qPitch.setFromAxisAngle(this.side, -Math.atan(slope)));
         this.m4.compose(this.pos.set(x, y + 0.05, z), this.q, this.one);
         mesh.setMatrixAt(counts[v.mode], this.m4);
-        mesh.setColorAt(counts[v.mode], color);
+        lv.setXY(counts[v.mode], li, fade);
         owners[v.mode].push(v.id);
         counts[v.mode]++;
       }
@@ -497,7 +529,7 @@ export class VehicleManager {
       const m = this.meshes[mode];
       m.count = counts[mode];
       m.instanceMatrix.needsUpdate = true;
-      if (m.instanceColor) m.instanceColor.needsUpdate = true;
+      this.liveryAttr[mode].needsUpdate = true;
     }
     this.instanceOwner = owners;
     if (shown.bus !== stats.vehicles.bus || shown.tram !== stats.vehicles.tram || shown.train !== stats.vehicles.train) {

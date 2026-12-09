@@ -2,9 +2,11 @@
   --bg: rgba(18, 22, 30, 0.78);
   --fg: #eef1f5;
   --muted: #a7b0bd;
-  --bus: #f0b429;
-  --tram: #e0503d;
-  --train: #2f6fd6;
+  /* U-OV yellow (buses and trams), NS yellow and blue: see lib/live/livery.ts */
+  --bus: #fcd900;
+  --tram: #fcd900;
+  --train: #ffc917;
+  --ns-blue: #003082;
   font: 13px/1.4 ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
   color: var(--fg);
 }
@@ -43,8 +45,8 @@ html, body, #app { margin: 0; height: 100%; overflow: hidden; background: #0b132
 .muted { color: var(--muted); font-size: 12px; margin-top: 4px; }
 .chip { border-radius: 999px; padding: 1px 8px; font-size: 12px; font-weight: 600; color: #111; }
 .chip.bus { background: var(--bus); }
-.chip.tram { background: var(--tram); color: #fff; }
-.chip.train { background: var(--train); color: #fff; }
+.chip.tram { background: var(--tram); }
+.chip.train { background: var(--train); color: var(--ns-blue); }
 a { color: #9cc7ff; }
 select, button, input[type='range'] { font: inherit; }
 select, button { background: #2a3140; color: var(--fg); border: 1px solid #3a4354; border-radius: 6px; padding: 3px 6px; }
@@ -69,7 +71,7 @@ button.share svg path { vector-effect: non-scaling-stroke; }
   .inspect { bottom: auto; top: 120px; }
   .attribution { text-align: left; }
 }
-.sched-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #f7dc9a; margin-right: 6px; vertical-align: middle; }
+.sched-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #fdec9a; margin-right: 6px; vertical-align: middle; }
 .inspect h3 { margin: 8px 0 3px; font-size: 12px; font-weight: 600; color: var(--muted); }
 .stops { list-style: none; margin: 0 0 6px; padding: 0; }
 .stops li { display: grid; grid-template-columns: 3em 1fr auto; gap: 8px; align-items: baseline; }

@@ -3,6 +3,7 @@
   import { photoRoofs, stats, ui } from '../state.svelte';
   import { world } from '../world';
   import { shareView } from '../url';
+  import { liveryStyle } from '../live/livery';
 
   let now = $state(Date.now());
   onMount(() => {
@@ -160,7 +161,7 @@
       {@render sharePick()}
     {:else if vehicle}
       <h2>
-        <span class="chip {vehicle.mode}">{MODE_NL[vehicle.mode]} {vehicle.route?.n ?? vehicle.trainType ?? ''}</span>
+        <span class="chip" style:background={liveryStyle(vehicle.livery).chip} style:color={liveryStyle(vehicle.livery).chipText}>{MODE_NL[vehicle.mode]} {vehicle.route?.n ?? vehicle.trainType ?? ''}</span>
       </h2>
       <dl>
         {#if vehicle.headsign}<dt>Richting</dt><dd>{vehicle.headsign}</dd>{/if}
