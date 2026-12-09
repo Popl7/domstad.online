@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { photoRoofs, sceneDate, stats, ui } from '../state.svelte';
+  import { photoRoofs, sceneDate, setEco, stats, ui } from '../state.svelte';
   import { countdown, happyNewYear } from '../calendar';
   import { world } from '../world';
   import { shareView } from '../url';
@@ -155,9 +155,16 @@
   </button>
   <button class="share" onclick={() => share('view')} title={T.shareViewTitle}>{@render shareIcon()}{T.share}</button>
   </div>
-  <div class="row lang" role="group" aria-label={T.language}>
-    <button class:on={i18n.lang === 'nl'} aria-pressed={i18n.lang === 'nl'} onclick={() => setLang('nl')}>NL</button>
-    <button class:on={i18n.lang === 'en'} aria-pressed={i18n.lang === 'en'} onclick={() => setLang('en')}>EN</button>
+  <div class="row settings">
+    <button class="eco" class:on={ui.eco} aria-pressed={ui.eco} title={T.ecoTitle} onclick={() => setEco(!ui.eco)}>
+      <!-- leaf -->
+      <svg viewBox="0 0 14 14" aria-hidden="true"><path d="M2.5 12.5C2.5 6 6 2.5 12 2c.5 6-3 9.5-9.5 10.5Zm0 0L8 7" /></svg>
+      Eco
+    </button>
+    <div class="row lang" role="group" aria-label={T.language}>
+      <button class:on={i18n.lang === 'nl'} aria-pressed={i18n.lang === 'nl'} onclick={() => setLang('nl')}>NL</button>
+      <button class:on={i18n.lang === 'en'} aria-pressed={i18n.lang === 'en'} onclick={() => setLang('en')}>EN</button>
+    </div>
   </div>
   {#if shared === 'view'}<div class="muted">{sharedMsg}</div>{/if}
 </section>
@@ -270,5 +277,5 @@
   {#if photoRoofs}{T.roofPhoto} © <a href="https://www.beeldmateriaal.nl" target="_blank" rel="noopener">Beeldmateriaal Nederland</a> (CC BY 4.0) ·{/if}
   {T.transit} <a href="https://ovapi.nl" target="_blank" rel="noopener">OVapi</a>/NDOV ·
   {T.trains} © NS ·
-  {T.help}
+  {T.help}<span class="keys" title={T.keysTitle}> · {T.keys}: WASD QE RF +− Esc</span>
 </footer>

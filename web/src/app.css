@@ -80,7 +80,13 @@ button.share svg path { vector-effect: non-scaling-stroke; }
 .stops li.here .name, .stops li.here .time { color: var(--fg); font-weight: 600; }
 .stops .muted { margin-top: 0; }
 .stops ~ .muted { margin: -4px 0 6px; }
-.controls .lang { justify-content: flex-end; gap: 0; }
+.controls .settings { justify-content: space-between; }
+.controls .lang { gap: 0; }
+button.eco { display: inline-flex; align-items: center; gap: 4px; padding: 1px 7px; font-size: 11px; color: var(--muted); }
+button.eco svg { width: 11px; height: 11px; fill: none; stroke: currentColor; stroke-width: 1.25px; stroke-linecap: round; stroke-linejoin: round; }
+button.eco.on { background: #2f5a3c; border-color: #3f7a50; color: #c9f5d5; }
+.attribution .keys { cursor: help; }
+@media (pointer: coarse) { .attribution .keys { display: none; } }
 .lang button { padding: 1px 7px; font-size: 11px; color: var(--muted); }
 .lang button:first-child { border-radius: 6px 0 0 6px; }
 .lang button:last-child { border-radius: 0 6px 6px 0; border-left: 0; }

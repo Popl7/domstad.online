@@ -18,6 +18,7 @@
   import { Festive } from './festive';
   import { Fireworks } from './fireworks';
   import { DomLights } from './domLights';
+  import { KeyControls } from './keys';
   import { decemberLights, fireworks, smoke } from '../calendar';
   import {
     currentSeason, initialCam, initialPick, initialStop, initialVehicle, photoRoofs, pickKey, sceneDate, ui, type Mode,
@@ -25,7 +26,7 @@
   import { writeView } from '../url';
   import { world } from '../world';
 
-  const { scene, renderer } = useThrelte();
+  const { scene, renderer, advance } = useThrelte();
 
   // HOME is the Dom view (the Dom button); ?cam= only sets where the camera starts
   const HOME = { pos: new Vector3(-620, 560, 820), target: new Vector3(-150, 0, 60) };
@@ -48,13 +49,13 @@
   controls.maxPolarAngle = (78 * Math.PI) / 180;
   controls.zoomToCursor = true;
   controls.addEventListener('start', () => (ui.follow = false));
+  const keys = new KeyControls(camera, controls);
 
   const { material: cityMat, uniforms } = createCityMaterial();
   const tiles = new TileManager(cityMat);
   const vehicles = new VehicleManager();
   const env = new Environment(scene);
   const DEBUG = new URLSearchParams(location.search).get('debug');
-  if (DEBUG === 'noshadow') env.sun.castShadow = false;
   if (DEBUG) Object.assign(window, { __u: { scene, camera, controls, env, tiles, vehicles, renderer, ui } });
   const facadeText = createFacadeText();
   const route = new RouteOverlay();
@@ -83,6 +84,13 @@
     fw.setLines(vehicles.network?.lines ?? []);
     resolveStop();
   };
+
+  // eco mode: no sun shadows (three.js switches the shaders when the light stops casting), slower polling;
+  // the frame cap is in the frame loop, the lower resolution in App.svelte
+  $effect(() => {
+    env.sun.castShadow = !ui.eco && DEBUG !== 'noshadow';
+    vehicles.setEco(ui.eco);
+  });
 
   // palette follows the season selection
   $effect(() => {
@@ -278,7 +286,7 @@
       el.removeEventListener('pointerup', onUp);
     };
   });
-  onDestroy(() => { vehicles.stop(); controls.dispose(); });
+  onDestroy(() => { vehicles.stop(); controls.dispose(); keys.dispose(); });
 
   // ---------------------------------------------------------------- shared links
   // A ?v= link names a vehicle that only exists once the live data (or the timetable) is in:
@@ -352,13 +360,26 @@
   // ---------------------------------------------------------------- frame loop
   let tileTimer = 0, envTimer = 1, urlTimer = 1;
   const followTarget = new Vector3();
-  useTask((rawDt) => {
+  // eco mode renders at most 30 frames a second (the canvas is in manual render mode then): skip
+  // animation frames until 1/30 s has gathered (a little less, so a 60 Hz screen doesn't drop to 20)
+  const ECO_FRAME = 1 / 30 - 0.004;
+  let ecoGathered = 0;
+  useTask((frameDt) => {
+    let rawDt = frameDt;
+    if (ui.eco) {
+      ecoGathered += frameDt;
+      if (ecoGathered < ECO_FRAME) return;
+      rawDt = ecoGathered;
+      ecoGathered = 0;
+      advance();
+    }
     vehicles.viewDist = camera.position.distanceTo(controls.target);
     vehicles.camQuat.copy(camera.quaternion);
     vehicles.update(Math.min(rawDt, 1)); // real time, so vehicles keep pace on slow devices
     const dt = Math.min(rawDt, 0.1);
     resolvePending();
 
+    keys.update(dt);
     if (ui.follow && ui.selection?.kind === 'vehicle') {
       const v = vehicles.vehicles.get(ui.selection.vid);
       if (v) {

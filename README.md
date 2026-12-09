@@ -16,6 +16,9 @@ with public transport moving through it in (near) real time. Inspired by
   windows light up at night, and the palette follows the current season (snow via `?season=snow`).
 
 Controls: drag to pan, right-drag to rotate, scroll to zoom, click for info, *Dom* to reset the view.
+Keyboard: WASD or arrows to move, Q/E to turn, R/F to tilt, +/− to zoom (Shift for faster), Esc to close
+the panel, Home for the Dom view. *Eco* (remembered in the browser) saves battery on phones: 30 fps,
+1x resolution, no shadows, new positions every 15 s.
 
 <img src="docs/screenshot-day.png" width="49%" alt="Daytime view"> <img src="docs/screenshot-night.png" width="49%" alt="Night view with lit windows">
 

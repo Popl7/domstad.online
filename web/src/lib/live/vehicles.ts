@@ -13,6 +13,7 @@ import {
 } from './transit';
 
 const POLL_MS = 5_000;         // the relay rewrites vehicles.json every 5 s (the Worker cron every 30 s)
+const ECO_POLL_MS = 15_000;    // in eco mode: about one fix per vehicle per poll (KV6 sends one ~every 15 s)
 const REFRESH_S = 15;          // s: usual gap between two fixes of one vehicle (KV6: ~15 s)
 const VANISH_MS = 75_000;      // drop a live vehicle that has been missing from the feed this long
 const RECKON_AHEAD = 40;       // s: a train without timetable keeps going at its speed this long past its fix
@@ -201,6 +202,7 @@ export class VehicleManager {
   private everLive = new Set<string>(); // trip ids that had realtime this session
   private cancelled = new Set<string>(); // trip ids the operator cancelled (KV17, via the relay)
   private timer?: ReturnType<typeof setInterval>;
+  private pollMs = POLL_MS;
   private schedTimer = 0;
   readonly material = liveryMaterial();
   private liveryAttr = {} as Record<Mode, InstancedBufferAttribute>;
@@ -278,14 +280,25 @@ export class VehicleManager {
     this.timer = undefined;
   }
 
+  /** Eco mode polls less often. */
+  setEco(on: boolean) {
+    const ms = on ? ECO_POLL_MS : POLL_MS;
+    if (ms === this.pollMs) return;
+    this.pollMs = ms;
+    if (!this.timer) return; // not started, or the tab is hidden: onVisibility picks it up
+    clearInterval(this.timer);
+    this.timer = undefined;
+    this.onVisibility();
+  }
+
   /** Poll only while the tab is visible; catch up at once when it comes back. */
   private onVisibility = () => {
     if (document.hidden) {
       clearInterval(this.timer);
       this.timer = undefined;
     } else if (!this.timer) {
-      if (stats.updated && Date.now() - stats.updated > POLL_MS) this.poll();
-      this.timer = setInterval(() => this.poll(), POLL_MS);
+      if (stats.updated && Date.now() - stats.updated > this.pollMs) this.poll();
+      this.timer = setInterval(() => this.poll(), this.pollMs);
     }
   };
 

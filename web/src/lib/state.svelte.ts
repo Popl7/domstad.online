@@ -31,11 +31,22 @@ export interface StopSel {
 }
 export type Selection = BuildingSel | VehicleSel | TreeSel | StopSel;
 
+/** Eco mode is remembered in the browser (it is about the device, so it is not in shared links). */
+const ECO_KEY = 'eco';
+function loadEco() {
+  try { return localStorage.getItem(ECO_KEY) === '1'; } catch { return false; }
+}
+export function setEco(on: boolean) {
+  ui.eco = on;
+  try { localStorage.setItem(ECO_KEY, on ? '1' : '0'); } catch { /* storage blocked */ }
+}
+
 export const ui = $state({
   timeMode: 'live' as 'live' | 'manual',
   hour: 12,
   season: 'auto' as Season | 'auto',
   pixel: 1, // render-pixel size in CSS px (1 = off: native resolution, max 2x)
+  eco: loadEco(), // low power: 30 fps, 1x resolution, no shadows, slower polling
   follow: false,
   selection: null as Selection | null,
 });
