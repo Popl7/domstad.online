@@ -14,8 +14,9 @@
   import { SPEC, VehicleManager } from '../live/vehicles';
   import { liveryStyle } from '../live/livery';
   import { RouteOverlay } from './route';
+  import { StopLayer } from './stops';
   import {
-    currentSeason, initialCam, initialPick, initialVehicle, photoRoofs, pickKey, sceneDate, ui, type Mode,
+    currentSeason, initialCam, initialPick, initialStop, initialVehicle, photoRoofs, pickKey, sceneDate, ui, type Mode,
   } from '../state.svelte';
   import { writeView } from '../url';
   import { world } from '../world';
@@ -55,6 +56,15 @@
   const route = new RouteOverlay();
   scene.add(tiles.group, vehicles.group, facadeText.mesh, route.group);
   world.vehicles = vehicles;
+
+  // stop and station signs; their departure boards open in the HUD
+  const stopLayer = new StopLayer();
+  scene.add(stopLayer.group);
+  world.stop = (key) => stopLayer.byKey(key);
+  vehicles.onNetwork = () => {
+    stopLayer.setGroups(vehicles.network?.stopGroups ?? [], (x, z) => vehicles.ground(x, z));
+    resolveStop();
+  };
 
   // palette follows the season selection
   $effect(() => {
@@ -147,6 +157,7 @@
     down = null;
     pendingVid = null; // a click of your own wins over the shared link
     pendingPick = null;
+    pendingStop = null;
     flyToPick = false;
     const rect = renderer.domElement.getBoundingClientRect();
     ndc.set(((e.clientX - rect.left) / rect.width) * 2 - 1, -((e.clientY - rect.top) / rect.height) * 2 + 1);
@@ -163,6 +174,14 @@
         ? vehicles.markerOwner(hit.instanceId)
         : vehicles.ownerOf(hit.object.userData.mode as Mode, hit.instanceId);
       if (vid) { ui.selection = { kind: 'vehicle', vid }; ui.follow = true; }
+      return;
+    }
+    // a stop sign (the click on or right next to it) opens its departure board
+    const px = e.clientX - rect.left, py = e.clientY - rect.top;
+    const sign = stopLayer.pick(px, py, rect, camera, 4);
+    if (sign && (!hit || sign.dist < hit.distance + 15)) {
+      ui.selection = { kind: 'stop', key: sign.group.key };
+      ui.follow = false;
       return;
     }
     // vehicles are tiny at city scale: also accept a click within ~16 px of one, unless a building is
@@ -280,6 +299,20 @@
     select(tile, found.mid, found.row);
   }
 
+  // A ?s= link names a stop or station: open its board once the timetable (and so the stops) is in.
+  let pendingStop = initialStop;
+  function resolveStop() {
+    const g = pendingStop ? stopLayer.byKey(pendingStop) : undefined;
+    pendingStop = null;
+    if (!g) return;
+    if (!camFromUrl) {
+      const y = vehicles.ground(g.x, g.z);
+      controls.target.set(g.x, y, g.z);
+      camera.position.set(g.x - 150, y + 260, g.z + 200);
+    }
+    ui.selection = { kind: 'stop', key: g.key };
+  }
+
   const r = Math.round;
   const HOME_CAM = [HOME.pos.x, HOME.pos.y, HOME.pos.z, HOME.target.x, HOME.target.z].map(r).join(',');
   world.syncUrl = () => {
@@ -287,13 +320,14 @@
     const cam = [c.x, c.y, c.z, t.x, t.z].map(r).join(',');
     const sel = ui.selection;
     const pick = pendingPick ? { kind: pendingPick.kind, key: `${pendingPick.tile}:${pendingPick.key}` }
-      : sel && sel.kind !== 'vehicle' ? { kind: sel.kind, key: pickKey(sel) } : null;
+      : sel && (sel.kind === 'building' || sel.kind === 'tree') ? { kind: sel.kind, key: pickKey(sel) } : null;
     writeView({
       cam: cam === HOME_CAM ? null : cam,
       v: pendingVid ?? (sel?.kind === 'vehicle' ? sel.vid : null),
       hour: ui.timeMode === 'manual' ? String(ui.hour) : null,
       b: pick?.kind === 'building' ? pick.key : null,
       t: pick?.kind === 'tree' ? pick.key : null,
+      s: pendingStop ?? (sel?.kind === 'stop' ? sel.key : null),
     });
   };
 
@@ -324,6 +358,7 @@
     const rt = sel?.visible ? vehicles.routeOf(sel) : undefined;
     route.show(rt?.line, rt?.stops ?? [], sel ? liveryStyle(sel.livery).route : '#ffffff');
     if (rt && sel) route.update(sel.s, sel.trip ? 1 : sel.dir, camera.position.distanceTo(controls.target));
+    stopLayer.update(camera.quaternion, vehicles.viewDist, ui.selection?.kind === 'stop' ? ui.selection.key : undefined);
 
     tileTimer -= dt;
     if (tileTimer <= 0) { tileTimer = 0.25; tiles.update(camera.position); }

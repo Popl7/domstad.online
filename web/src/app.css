@@ -85,3 +85,20 @@ button.share svg path { vector-effect: non-scaling-stroke; }
 .lang button:first-child { border-radius: 6px 0 0 6px; }
 .lang button:last-child { border-radius: 0 6px 6px 0; border-left: 0; }
 .lang button.on { background: #3a4354; color: var(--fg); }
+.inspect.wide { width: 310px; }
+.inspect h2 .kind { font-size: 11px; font-weight: 400; color: var(--muted); margin-left: 4px; }
+.deps { list-style: none; margin: 0 0 4px; padding: 0; max-height: 46vh; overflow-y: auto; overflow-x: hidden; }
+.deps button {
+  display: grid; grid-template-columns: 2.9em auto 1fr auto; gap: 7px; align-items: center; width: 100%;
+  background: none; border: 0; border-radius: 4px; padding: 2px 3px; color: var(--muted); text-align: left; cursor: default;
+}
+.deps button:not(:disabled) { cursor: pointer; }
+.deps button:not(:disabled):hover { background: #2a3140; }
+.deps button.rt { color: var(--fg); } /* realtime for this trip; timetable-only stays muted */
+.deps .time { font-variant-numeric: tabular-nums; }
+.deps .chip { padding: 0 6px; font-size: 11px; white-space: nowrap; }
+.deps .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.deps .extra { font-size: 11px; color: var(--muted); }
+.deps .late { color: #ff8a1f; font-weight: 600; }
+.deps .cancel { color: #e8574a; }
+.deps button.cancelled .time, .deps button.cancelled .name { text-decoration: line-through; }

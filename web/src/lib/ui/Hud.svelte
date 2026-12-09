@@ -3,7 +3,8 @@
   import { photoRoofs, stats, ui } from '../state.svelte';
   import { world } from '../world';
   import { shareView } from '../url';
-  import { liveryStyle } from '../live/livery';
+  import { liveryOf, liveryStyle } from '../live/livery';
+  import type { RouteInfo } from '../live/transit';
   import { i18n, setLang, tr } from '../i18n.svelte';
 
   const T = $derived(tr());
@@ -27,6 +28,15 @@
     const s = ui.selection;
     return s?.kind === 'vehicle' ? world.vehicles?.find(s.vid) : undefined;
   });
+
+  // departure board of the selected stop or station (re-read every tick, like the vehicle)
+  const stopGroup = $derived(ui.selection?.kind === 'stop' ? world.stop?.(ui.selection.key) : undefined);
+  const departures = $derived.by(() => {
+    now;
+    return stopGroup && world.vehicles ? world.vehicles.departures(stopGroup) : [];
+  });
+  const routeMode = (r: RouteInfo) => (r.t === 0 ? 'tram' : r.t === 2 ? 'train' : 'bus');
+  const lineStyle = (r: RouteInfo) => liveryStyle(liveryOf(routeMode(r), r));
 
   const NEXT_SHOWN = 5;
   const nextStops = $derived(vehicle && world.vehicles ? world.vehicles.nextStops(vehicle) : []);
@@ -53,6 +63,7 @@
       ? `${T.vehicleTitle(`${T.modes[v.mode]} ${v.route?.n ?? v.trainType ?? ''}`, v.headsign)} · Domstad Live`
       : s?.kind === 'building' ? `${T.buildingTitle(s.year)} · Domstad Live`
       : s?.kind === 'tree' ? `${treeName(s) ?? T.tree} · Domstad Live`
+      : s?.kind === 'stop' ? `${stopName(stopGroup?.name ?? s.key)} · Domstad Live`
       : 'Domstad Live · low-poly Utrecht';
     const r = await shareView(title);
     if (r === 'shared') return;
@@ -135,7 +146,7 @@
 </section>
 
 {#if ui.selection}
-  <section class="panel inspect">
+  <section class="panel inspect" class:wide={ui.selection.kind === 'stop'}>
     <button class="close" onclick={() => (ui.selection = null)} aria-label={T.close}>×</button>
     {#if ui.selection.kind === 'building'}
       <h2>{T.building}</h2>
@@ -164,6 +175,35 @@
         <p class="muted">{T.notInRegister}</p>
       {/if}
       {@render sharePick()}
+    {:else if ui.selection.kind === 'stop'}
+      {#if stopGroup}
+        <h2>{stopName(stopGroup.name)} <span class="kind">{T.stopKind(stopGroup.rail)}</span></h2>
+        <h3>{T.departures}</h3>
+        {#if departures.length}
+          <ol class="deps">
+            {#each departures as d (d.trip.id)}
+              {@const ls = lineStyle(d.trip.route)}
+              <li>
+                <button class:cancelled={d.cancelled} class:rt={d.delay != null} disabled={!d.vid}
+                  onclick={() => d.vid && world.focusVehicle?.(d.vid)}>
+                  <span class="time">{hhmm(d.time)}</span>
+                  <span class="chip" style:background={ls.chip} style:color={ls.chipText}>{d.trip.route.n}</span>
+                  <span class="name">{d.trip.headsign}</span>
+                  <span class="extra">
+                    {#if d.cancelled}<span class="cancel">{T.cancelled}</span>
+                    {:else if d.delay != null && d.delay >= 60}<span class="late">+{Math.round(d.delay / 60)}</span>
+                    {:else}{d.stop.platform ?? ''}{/if}
+                  </span>
+                </button>
+              </li>
+            {/each}
+          </ol>
+          <div class="muted">{T.departureHint}</div>
+        {:else}
+          <p class="muted">{T.noDepartures}</p>
+        {/if}
+        {@render sharePick()}
+      {/if}
     {:else if vehicle}
       <h2>
         <span class="chip" style:background={liveryStyle(vehicle.livery).chip} style:color={liveryStyle(vehicle.livery).chipText}>{T.modes[vehicle.mode]} {vehicle.route?.n ?? vehicle.trainType ?? ''}</span>

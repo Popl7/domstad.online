@@ -1,7 +1,8 @@
 /**
  * The address bar follows the view, so a reload or a shared link opens the same scene:
  * ?cam=x,y,z,targetX,targetZ (scene metres), ?v=<vehicle id> (followed vehicle), ?hour=21.5 (fixed time),
- * ?b=<tile>:<BAG id> (selected building), ?t=<tile>:<tree number> or <tile>:~<feature id> (selected tree).
+ * ?b=<tile>:<BAG id> (selected building), ?t=<tile>:<tree number> or <tile>:~<feature id> (selected tree),
+ * ?s=<stop name> (departure board of a stop or station).
  * Other parameters (season, pixel, debug, ...) are left as they are.
  */
 export interface ViewState {
@@ -10,6 +11,7 @@ export interface ViewState {
   hour: string | null;
   b: string | null;
   t: string | null;
+  s: string | null;
 }
 
 // URLSearchParams.toString() escapes ':' and ',', which makes ids and camera values unreadable

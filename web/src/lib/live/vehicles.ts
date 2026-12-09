@@ -8,7 +8,9 @@ import { stats, ui, type Mode } from '../state.svelte';
 import { tr } from '../i18n.svelte';
 import { amsClock } from './clock';
 import { LIVERIES, PARTS, liveryColors, liveryIndex, liveryOf, liveryStyle, type Livery } from './livery';
-import { HeightGrid, fromDay, fromStatic, Polyline, type Network, type RouteInfo, type Stop, type Trip } from './transit';
+import {
+  HeightGrid, fromDay, fromStatic, Polyline, type Network, type RouteInfo, type Stop, type StopGroup, type Trip,
+} from './transit';
 
 const POLL_MS = 5_000;         // the relay rewrites vehicles.json every 5 s (the Worker cron every 30 s)
 const REFRESH_S = 15;          // s: usual gap between two fixes of one vehicle (KV6: ~15 s)
@@ -77,6 +79,19 @@ export interface NextStop {
   time: number;
   /** standing at it now */
   here: boolean;
+}
+
+/** A departure from a stop or station: timetable time, and the delay when a live vehicle runs the trip. */
+export interface Departure {
+  trip: Trip;
+  stop: Stop;
+  /** expected departure, seconds after midnight of the service day */
+  time: number;
+  /** s; null without realtime for this trip */
+  delay: number | null;
+  cancelled: boolean;
+  /** the vehicle running it, when it is in view */
+  vid?: string;
 }
 
 export const SPEC: Record<Mode, { cars: number; len: number; w: number; h: number }> = {
@@ -331,6 +346,40 @@ export class VehicleManager {
     if (this.grid) for (const l of this.net.lines) l.setHeights(this.grid);
     // vehicles tied to the old day's trips are rebuilt from the new bundle
     for (const [id, v] of this.vehicles) if (v.trip) this.vehicles.delete(id);
+    this.onNetwork?.();
+  }
+
+  /** Called whenever a (new day's) timetable is in. */
+  onNetwork?: () => void;
+  get network() { return this.net; }
+  /** Ground height (0 until the height grid is in). */
+  ground(x: number, z: number) { return this.grid?.ground(x, z) ?? 0; }
+
+  /** The next departures from a stop or station within `window` seconds, soonest first. A trip's last
+   *  stop is an arrival, not a departure. Live trips count with their delay. */
+  departures(group: StopGroup, window = 3600, max = 12): Departure[] {
+    const net = this.net;
+    if (!net) return [];
+    const sec = this.serviceSec();
+    const running = new Map<string, LiveVehicle>();
+    for (const v of this.vehicles.values()) {
+      if (v.trip && (v.live || !running.has(v.trip.id))) running.set(v.trip.id, v);
+    }
+    const out: Departure[] = [], seen = new Set<string>();
+    for (const stop of group.stops) {
+      for (const [trip, i] of net.visits.get(stop) ?? []) {
+        if (i === trip.s.length - 1) continue;
+        const v = running.get(trip.id);
+        const delay = v?.live ? Math.round(v.delay) : null;
+        const time = trip.dep[i] + (delay ?? 0);
+        if (time < sec - 30 || time > sec + window) continue;
+        const key = `${trip.id}`;
+        if (seen.has(key)) continue; // a loop line calling twice: the first call only
+        seen.add(key);
+        out.push({ trip, stop, time, delay, cancelled: this.cancelled.has(trip.id), vid: v?.visible ? v.id : undefined });
+      }
+    }
+    return out.sort((a, b) => a.time - b.time).slice(0, max);
   }
 
   private async poll() {

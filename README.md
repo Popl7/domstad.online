@@ -117,6 +117,7 @@ The address bar follows the view (`cam`, `v`, and `hour` when *live* is off), so
 | `?pixel=1` … `6` | pixel size (`1` = off, the default) |
 | `?cam=x,y,z,targetX,targetZ` | starting camera position, in scene metres with the Dom as origin |
 | `?v=<vehicle id>` | find and follow that vehicle once the live data is in |
+| `?s=<stop name>` | open the departure board of a stop or station, e.g. `?s=Utrecht Centraal` |
 | `?debug=1\|albedo\|noshadow` | debug views; exposes `window.__u` |
 
 ## Deploy

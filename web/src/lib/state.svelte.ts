@@ -24,7 +24,12 @@ export interface TreeSel {
   species: string | null; // Dutch name
   sci: string | null;     // scientific name, with cultivar
 }
-export type Selection = BuildingSel | VehicleSel | TreeSel;
+/** A stop or station (all its platforms and bays), showing its departure board. */
+export interface StopSel {
+  kind: 'stop';
+  key: string; // StopGroup.key
+}
+export type Selection = BuildingSel | VehicleSel | TreeSel | StopSel;
 
 export const ui = $state({
   timeMode: 'live' as 'live' | 'manual',
@@ -35,8 +40,8 @@ export const ui = $state({
   selection: null as Selection | null,
 });
 
-// shareable view settings: ?hour=21.5&season=snow&pixel=1&cam=x,y,z,tx,tz&v=<vehicle id>&b=..&t=..
-// (cam, v, b, t and hour are kept up to date by url.ts)
+// shareable view settings: ?hour=21.5&season=snow&pixel=1&cam=x,y,z,tx,tz&v=<vehicle id>&b=..&t=..&s=..
+// (cam, v, b, t, s and hour are kept up to date by url.ts)
 const q = new URLSearchParams(location.search);
 if (q.has('hour')) { ui.timeMode = 'manual'; ui.hour = Number(q.get('hour')); }
 if (q.has('season')) ui.season = q.get('season') as Season;
@@ -58,6 +63,8 @@ export const initialPick: Pick | null = (() => {
 export function pickKey(s: BuildingSel | TreeSel) {
   return `${s.tile}:${s.kind === 'building' ? s.id : s.nr ?? `~${s.mid}`}`;
 }
+/** Stop or station whose departure board to open once the timetable is in (a shared link): ?s=<stop name>. */
+export const initialStop = q.get('s');
 /** Roofs in their real colour from the PDOK aerial photo; ?roofs=palette for the stylised colours. */
 export const photoRoofs = q.get('roofs') !== 'palette';
 

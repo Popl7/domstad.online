@@ -82,6 +82,20 @@ export interface Stop {
   platform?: string;
 }
 
+/** m: the scene is a square this far around the Dom on each side (pipeline/config.py HALF) */
+export const SCENE_HALF = 2500;
+
+/** The stops (platforms, bus bays) of one stop or station, by name: "Utrecht, CS Centrumzijde (A1)"
+ *  and "(A4)" are one group. Only stops inside the scene. */
+export interface StopGroup {
+  key: string;   // the shared name, also the ?s= link key
+  name: string;
+  x: number; z: number; // middle of its stops
+  stops: Stop[];
+  /** trains stop here */
+  rail: boolean;
+}
+
 export class Polyline {
   readonly pts: Float64Array;   // x0, z0, x1, z1, ...
   readonly cum: Float64Array;   // cumulative length at each point
@@ -286,6 +300,10 @@ export interface Network {
   tripsByStart: Trip[];
   /** train number -> its trips today (a number can run twice: last night past midnight, and tonight) */
   trains: Map<string, Trip[]>;
+  /** stops and stations inside the scene (empty without stops in the bundle) */
+  stopGroups: StopGroup[];
+  /** every (trip, index into its stops) that calls at a stop */
+  visits: Map<Stop, [Trip, number][]>;
   toScene: (lat: number, lon: number) => { x: number; z: number };
 }
 
@@ -306,6 +324,33 @@ function addLine(m: Map<string, Map<number, Polyline[]>>, rid: string, dir: numb
   const list = byDir.get(dir) ?? [];
   if (!list.includes(l)) list.push(l);
   byDir.set(dir, list);
+}
+
+/** "Utrecht, CS Centrumzijde (A1)" -> "Utrecht, CS Centrumzijde" */
+export const stopGroupKey = (name: string) => name.replace(/\s*\([^)]*\)\s*$/, '');
+
+function groupStops(trips: Map<string, Trip>) {
+  const visits = new Map<Stop, [Trip, number][]>();
+  for (const t of trips.values()) {
+    t.stops?.forEach((st, i) => {
+      const list = visits.get(st);
+      if (list) list.push([t, i]); else visits.set(st, [[t, i]]);
+    });
+  }
+  const groups = new Map<string, StopGroup>();
+  for (const [st, list] of visits) {
+    if (Math.abs(st.x) > SCENE_HALF || Math.abs(st.z) > SCENE_HALF) continue;
+    const key = stopGroupKey(st.name);
+    let g = groups.get(key);
+    if (!g) groups.set(key, (g = { key, name: key, x: 0, z: 0, stops: [], rail: false }));
+    g.stops.push(st);
+    if (list.some(([t]) => t.route.t === 2)) g.rail = true;
+  }
+  for (const g of groups.values()) {
+    g.x = g.stops.reduce((a, st) => a + st.x, 0) / g.stops.length;
+    g.z = g.stops.reduce((a, st) => a + st.z, 0) / g.stops.length;
+  }
+  return { stopGroups: [...groups.values()], visits };
 }
 
 export function fromDay(d: DayBundle): Network {
@@ -329,9 +374,11 @@ export function fromDay(d: DayBundle): Network {
     for (const t of list) t.number = nr;
     if (list.length) trains.set(nr, list);
   }
+  const { stopGroups, visits } = groupStops(trips);
   return {
     date: d.date, routes: d.routes, lines, routeLines, heads, rail: dedupeRail(lines, d.rail), trips,
     tripsByStart: [...trips.values()].sort((a, b) => a.start - b.start), trains, toScene: makeGeo(d.geo),
+    stopGroups, visits,
   };
 }
 
@@ -348,5 +395,6 @@ export function fromStatic(t: StaticTransit): Network {
   return {
     routes: t.routes, lines, routeLines, heads, rail: dedupeRail(lines, t.rail),
     trips: new Map(), tripsByStart: [], trains: new Map(), toScene: makeGeo(t.geo),
+    stopGroups: [], visits: new Map(),
   };
 }
