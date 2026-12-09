@@ -71,6 +71,7 @@ button.share svg path { vector-effect: non-scaling-stroke; }
   .inspect { bottom: auto; top: 120px; }
   .attribution { text-align: left; }
 }
+.late-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #ff8a1f; box-shadow: 0 0 5px #ff8a1f; margin-right: 6px; vertical-align: middle; }
 .sched-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #fdec9a; margin-right: 6px; vertical-align: middle; }
 .inspect h3 { margin: 8px 0 3px; font-size: 12px; font-weight: 600; color: var(--muted); }
 .stops { list-style: none; margin: 0 0 6px; padding: 0; }

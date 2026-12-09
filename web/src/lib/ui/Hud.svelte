@@ -97,6 +97,9 @@
   {#if stats.scheduled > 0}
     <div class="muted"><span class="sched-dot"></span>{T.scheduled(stats.scheduled)}</div>
   {/if}
+  {#if stats.late > 0}
+    <div class="muted"><span class="late-dot"></span>{T.late(stats.late)}</div>
+  {/if}
   {#if stats.tilesLoading > 0}
     <div class="muted">{T.loadingCity} {stats.tilesLoaded}/100</div>
   {/if}

@@ -151,21 +151,24 @@
     const rect = renderer.domElement.getBoundingClientRect();
     ndc.set(((e.clientX - rect.left) / rect.width) * 2 - 1, -((e.clientY - rect.top) / rect.height) * 2 + 1);
     ray.setFromCamera(ndc, camera);
-    const vehicleMeshes = Object.values(vehicles.meshes).filter((m) => m.count > 0);
+    // late markers float above their vehicle and are the easiest thing to hit: they count as the vehicle
+    const vehicleMeshes = [...Object.values(vehicles.meshes), vehicles.marker].filter((m) => m.count > 0);
     // three.js caches an InstancedMesh's bounding sphere from the first raycast and tests the ray
     // against it before any instance: vehicles that have since driven out of it couldn't be hit
     for (const m of vehicleMeshes) m.computeBoundingSphere();
     const targets = [...vehicleMeshes, ...tiles.visibleMeshes()];
     const hit = ray.intersectObjects(targets, false)[0];
     if (hit && (hit.object as InstancedMesh).isInstancedMesh && hit.instanceId != null) {
-      const vid = vehicles.ownerOf(hit.object.userData.mode as Mode, hit.instanceId);
+      const vid = hit.object === vehicles.marker
+        ? vehicles.markerOwner(hit.instanceId)
+        : vehicles.ownerOf(hit.object.userData.mode as Mode, hit.instanceId);
       if (vid) { ui.selection = { kind: 'vehicle', vid }; ui.follow = true; }
       return;
     }
-    // vehicles are tiny at city scale: also accept a click within ~16 px of one,
-    // unless a building is clearly in front of it
+    // vehicles are tiny at city scale: also accept a click within ~16 px of one, unless a building is
+    // clearly in front of it; a vehicle under a roof (a station hall, a canopy, a tree) counts anyway
     const near = nearestVehicleOnScreen(e.clientX - rect.left, e.clientY - rect.top, rect, 16);
-    if (near && (!hit || near.dist < hit.distance + 25)) {
+    if (near && (!hit || near.dist < hit.distance + 25 || underRoof(near.id))) {
       ui.selection = { kind: 'vehicle', vid: near.id };
       ui.follow = true;
       return;
@@ -181,6 +184,18 @@
     highlightBuilding(mesh, id);
     const info = await tiles.info(tile, id);
     if (info) select(tile, id, info);
+  }
+
+  /** Is there a roof (or a tree crown) right above this vehicle? Cast down from above: the tiles are
+   *  single-sided, so a ray from below would pass through the underside of a roof. */
+  const ROOF_PROBE = 60;
+  const downRay = new Raycaster(new Vector3(), new Vector3(0, -1, 0), 0, ROOF_PROBE);
+  function underRoof(id: string) {
+    const v = vehicles.vehicles.get(id);
+    if (!v) return false;
+    downRay.ray.origin.set(v.x, v.y + ROOF_PROBE, v.z);
+    const first = downRay.intersectObjects(tiles.visibleMeshes(), false)[0];
+    return !!first && first.point.y > v.y + 4.6; // above the tallest vehicle
   }
 
   const front = new Vector3(), back = new Vector3();
@@ -286,6 +301,8 @@
   let tileTimer = 0, envTimer = 1, urlTimer = 1;
   const followTarget = new Vector3();
   useTask((rawDt) => {
+    vehicles.viewDist = camera.position.distanceTo(controls.target);
+    vehicles.camQuat.copy(camera.quaternion);
     vehicles.update(Math.min(rawDt, 1)); // real time, so vehicles keep pace on slow devices
     const dt = Math.min(rawDt, 0.1);
     resolvePending();

@@ -66,6 +66,7 @@ export const stats = $state({
   tilesLoading: 0,
   vehicles: { bus: 0, tram: 0, train: 0 } as Record<Mode, number>,
   scheduled: 0, // vehicles shown from the timetable only (no realtime for that trip)
+  late: 0, // live vehicles running 3+ min behind (they get a halo)
   dataAge: 0, // s: age of the vehicles.json snapshot at the last poll
   updated: 0, // ms epoch of last successful poll
   error: '',
