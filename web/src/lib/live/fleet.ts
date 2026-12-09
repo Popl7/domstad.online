@@ -135,3 +135,13 @@ export function busConsist(len: number): number[] {
 
 /** "Solaris Urbino 18 Electric · 18 m" */
 export const busText = (b: BusType) => `${b.model} · ${+b.len.toFixed(1)} m`;
+
+/** Utrecht trams (lines 20, 21, 22) have no realtime, so every tram is drawn as the usual set: a
+ *  5-section CAF Urbos 100 (6001–6027, 32.97 m) coupled to a 7-section one (6051–6077, 41.19 m), 75 m
+ *  with the coupler (nl.wikipedia Utrechtse Urbos; Uithoflijn final report, Dec 2020). Sections are drawn
+ *  equally long; the 1 m coupler is added to the last section of the first tram. */
+export const TRAM_CONSIST: number[] = [
+  ...Array<number>(4).fill(32.97 / 5), 32.97 / 5 + 1,
+  ...Array<number>(7).fill(41.19 / 7),
+];
+export const TRAM_MODEL = 'CAF Urbos 100 (5 + 7) · 75 m';

@@ -7,7 +7,9 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { stats, ui, type Mode } from '../state.svelte';
 import { tr } from '../i18n.svelte';
 import { amsClock } from './clock';
-import { MAX_CARS, busConsist, busText, busType, consistLength, consistOf } from './fleet';
+import {
+  MAX_CARS, TRAM_CONSIST, TRAM_MODEL, busConsist, busText, busType, consistLength, consistOf,
+} from './fleet';
 import { LIVERIES, PARTS, liveryColors, liveryIndex, liveryOf, liveryStyle, type Livery } from './livery';
 import {
   HeightGrid, fromDay, fromStatic, Polyline, type Network, type RouteInfo, type Stop, type StopGroup, type Trip,
@@ -27,8 +29,8 @@ const DELAY_SNAP = 150;       // s: larger corrections jump instead of easing
 const LATE = 180;             // s: a live vehicle this late gets a floating "!" marker
 const MAX_MARKERS = 500;
 const CAR_GAP = 0.8;          // m between two cars
-const BUS_GAP = 0.3;          // m between the sections of an articulated bus (the bellows)
-const gapOf = (mode: Mode) => (mode === 'bus' ? BUS_GAP : CAR_GAP);
+const SECTION_GAP = 0.3;      // m between the sections of an articulated bus or tram (the bellows)
+const gapOf = (mode: Mode) => (mode === 'train' ? CAR_GAP : SECTION_GAP);
 // Two train numbers on one physical train, matched on position (when they share no unit): both moving
 // at least COUPLE_SPEED km/h, speeds within 5 km/h, headings within 15°, on the same track (lateral
 // offset at most 3 m), for two polls in a row. Once matched they stay one train while within reach.
@@ -126,15 +128,19 @@ export const SPEC: Record<Mode, { cars: number; len: number; w: number; h: numbe
 };
 /** m from the middle of a vehicle's first car to its nose (ahead) and to its tail (behind) */
 export function vehicleSpan(v: LiveVehicle): { ahead: number; behind: number } {
-  const sp = SPEC[v.mode];
   const gap = gapOf(v.mode);
-  const pitches = v.consist ?? Array<number>(sp.cars).fill(sp.len + gap);
+  const pitches = pitchesOf(v);
   const ahead = (pitches[0] - gap) / 2;
   return { ahead, behind: pitches.reduce((a, b) => a + b, 0) - gap - ahead };
 }
+/** without a known consist: every tram as the usual coupled set, other modes as in SPEC */
+const DEFAULT_PITCHES = Object.fromEntries((['bus', 'tram', 'train'] as Mode[]).map((m) =>
+  [m, m === 'tram' ? TRAM_CONSIST : Array<number>(SPEC[m].cars).fill(SPEC[m].len + gapOf(m))])) as Record<Mode, number[]>;
+/** car (or section) pitches of a vehicle, front first */
+const pitchesOf = (v: LiveVehicle) => v.consist ?? DEFAULT_PITCHES[v.mode];
 /** how far a timetable-only vehicle is faded towards white */
 const SCHED_FADE = 0.5;
-const MAX_INSTANCES = { bus: 600, tram: 120, train: 800 };
+const MAX_INSTANCES = { bus: 600, tram: 600, train: 800 };
 const modeOf = (r?: RouteInfo): Mode => (r?.t === 0 ? 'tram' : r?.t === 2 ? 'train' : 'bus');
 
 /** One car, built from the parts a livery colours (livery.ts PARTS); +z is the nose. */
@@ -270,7 +276,7 @@ export class VehicleManager {
       this.liveryAttr[mode] = attr;
       this.meshes[mode] = m;
       this.group.add(m);
-      const x = new InstancedMesh(m.geometry, this.xrayMat, mode === 'train' ? MAX_CARS : mode === 'bus' ? 3 : sp.cars);
+      const x = new InstancedMesh(m.geometry, this.xrayMat, { bus: 3, tram: TRAM_CONSIST.length, train: MAX_CARS }[mode]);
       x.instanceMatrix.setUsage(DynamicDrawUsage);
       x.count = 0;
       x.frustumCulled = false;
@@ -483,7 +489,7 @@ export class VehicleManager {
       const b = busType(opCode, a.l);
       v.consist = b && busConsist(b.len);
       v.model = b && busText(b);
-    }
+    } else if (mode === 'tram') v.model = TRAM_MODEL;
     v.operator = operatorName(opCode);
     v.livery = liveryOf(v.mode, v.route, opCode, a.tt);
     if (sameFix) return;
@@ -701,6 +707,7 @@ export class VehicleManager {
           s: 0, sTarget: 0, rate: 0, fixS: 0, corr: 0, corrT: 0, fx: 0, fz: 0, vx: 0, vz: 0, x: 0, y: 0, z: 0, h: 0, visible: true,
           seen: performance.now(), fixTs: 0, route: t.route, headsign: t.headsign,
           operator: operatorName(t.route.a), label: t.number, livery: liveryOf(modeOf(t.route), t.route),
+          model: modeOf(t.route) === 'tram' ? TRAM_MODEL : undefined,
         });
       }
     }
@@ -713,9 +720,6 @@ export class VehicleManager {
   private up = new Vector3(0, 1, 0);
   private pos = new Vector3();
   private carScale = new Vector3();
-  private defaultPitches = Object.fromEntries(
-    (['bus', 'tram', 'train'] as Mode[]).map((m) => [m, Array<number>(SPEC[m].cars).fill(SPEC[m].len + gapOf(m))]),
-  ) as Record<Mode, number[]>;
   private markerScale = new Vector3();
 
   /** Advance every vehicle by dt seconds and write instance matrices. */
@@ -772,7 +776,7 @@ export class VehicleManager {
       const mesh = this.meshes[v.mode];
       const lv = this.liveryAttr[v.mode];
       const li = liveryIndex(v.livery), fade = v.live ? 0 : SCHED_FADE;
-      const pitches = v.consist ?? this.defaultPitches[v.mode];
+      const pitches = pitchesOf(v);
       const gap = gapOf(v.mode);
       let front = 0, mid0 = 0; // m from the nose to this car's front; to the first car's middle
       for (let c = 0; c < pitches.length; c++) {
