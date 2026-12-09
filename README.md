@@ -30,7 +30,7 @@ Controls: drag to pan, right-drag to rotate, scroll to zoom, click for info, *Do
 
 ```text
 pipeline/   Python + Node bake: fetch_3dbag.py, fetch_bgt.py, fetch_ahn.py, fetch_ortho.py, terrain.py, build_tiles.py, compress.mjs,
-            build_transit.py, build_day.py (daily timetable); settings in config.py
+            build_transit.py, build_day.py (daily timetable), build_lights.py (December canal lights); settings in config.py
 web/        Svelte/Threlte app (static build -> web/dist)
 worker/     Cloudflare Worker: serves web/dist, cron -> R2 vehicles.json, /api/* fallback
 .github/    workflows/daily-timetable.yml: build_day.py -> R2, every night
@@ -58,6 +58,7 @@ cd pipeline
 ../.venv/bin/python fetch_trees.py     # the municipal tree register, 8 MB
 ../.venv/bin/python fetch_ortho.py     # aerial photo for roof colours, 72 MB
 ../.venv/bin/python build_tiles.py
+../.venv/bin/python build_lights.py    # -> web/public/data/lights.json: December lights on the Oudegracht and Nieuwegracht
 node compress.mjs                      # -> web/public/tiles
 ../.venv/bin/python build_transit.py   # -> web/public/data/transit.json (prints the Worker BBOX)
 ../.venv/bin/python build_day.py       # -> data/out/ + web/public/data/day-YYYYMMDD.json, today + tomorrow
@@ -113,6 +114,7 @@ The address bar follows the view (`cam`, `v`, and `hour` when *live* is off), so
 | --- | --- |
 | `?hour=21.5` | fixed time of day instead of the real time |
 | `?season=spring\|summer\|autumn\|winter\|snow` | fixed season |
+| `?event=december\|nye` | show a calendar event whatever the date: December lights, or New Year's Eve (use with `?hour=`) |
 | `?lang=nl\|en` | interface language (otherwise the browser's preference; the NL/EN toggle is remembered) |
 | `?pixel=1` … `6` | pixel size (`1` = off, the default) |
 | `?cam=x,y,z,targetX,targetZ` | starting camera position, in scene metres with the Dom as origin |

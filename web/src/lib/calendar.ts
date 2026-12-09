@@ -1,0 +1,43 @@
+/**
+ * Calendar events, by the scene's date (the time slider sets the hour). ?event=december|nye forces one
+ * whatever the date: December lights, or New Year's Eve with the hour of the scene's clock.
+ */
+import { sceneDate } from './state.svelte';
+
+export type CityEvent = 'december' | 'nye';
+const q = new URLSearchParams(location.search).get('event');
+export const forcedEvent: CityEvent | null = q === 'december' || q === 'nye' ? q : null;
+
+/** December lights: Dec 1 – Jan 6 (Epiphany), and on New Year's Eve. */
+export function decemberLights(d = sceneDate()): boolean {
+  if (forcedEvent) return true;
+  const m = d.getMonth();
+  return m === 11 || (m === 0 && d.getDate() <= 6);
+}
+
+/** Minutes from New Year's midnight (−720..+720) when the date is Dec 31 or Jan 1, else null. */
+function nyeMinutes(d: Date): number | null {
+  const min = d.getHours() * 60 + d.getMinutes();
+  if (forcedEvent === 'nye') return min >= 720 ? min - 1440 : min;
+  if (d.getMonth() === 11 && d.getDate() === 31) return min - 1440;
+  if (d.getMonth() === 0 && d.getDate() === 1) return min;
+  return null;
+}
+
+/** How busy the fireworks are, 0..1: a build-up from 18:00 on Dec 31, all-out 00:00–00:30, gone by 02:00. */
+export function fireworks(d = sceneDate()): number {
+  const m = nyeMinutes(d);
+  if (m === null || m < -360 || m >= 120) return 0;
+  const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
+  if (m < -60) return lerp(0.03, 0.25, (m + 360) / 300);
+  if (m < 0) return lerp(0.25, 0.5, (m + 60) / 60);
+  if (m < 30) return 1;
+  if (m < 60) return lerp(1, 0.25, (m - 30) / 30);
+  return lerp(0.25, 0, (m - 60) / 60);
+}
+
+/** The first half hour of the new year: time to say so. */
+export function happyNewYear(d = sceneDate()): boolean {
+  const m = nyeMinutes(d);
+  return m !== null && m >= 0 && m < 30;
+}

@@ -15,6 +15,8 @@
   import { liveryStyle } from '../live/livery';
   import { RouteOverlay } from './route';
   import { StopLayer } from './stops';
+  import { Festive } from './festive';
+  import { decemberLights } from '../calendar';
   import {
     currentSeason, initialCam, initialPick, initialStop, initialVehicle, photoRoofs, pickKey, sceneDate, ui, type Mode,
   } from '../state.svelte';
@@ -61,6 +63,12 @@
   const stopLayer = new StopLayer();
   scene.add(stopLayer.group);
   world.stop = (key) => stopLayer.byKey(key);
+
+  // December: canal lights, the Neude Christmas tree, more windows lit
+  const festive = new Festive((x, z) => vehicles.ground(x, z), () => vehicles.groundReady());
+  scene.add(festive.group);
+  const drawSize = new Vector2();
+  let festiveTime = 0;
   vehicles.onNetwork = () => {
     stopLayer.setGroups(vehicles.network?.stopGroups ?? [], (x, z) => vehicles.ground(x, z));
     resolveStop();
@@ -370,7 +378,14 @@
       uniforms.uNight.value = env.night;
       vehicles.setNight(env.night);
       facadeText.update(env.night, camera.position);
+      const december = decemberLights();
+      festive.setState(december, env.night);
+      uniforms.uLit.value = december ? 0.45 : 0.58;
+      uniforms.uWinColor.value.setRGB(1.0, december ? 0.68 : 0.78, december ? 0.34 : 0.45);
     }
+    festiveTime += rawDt;
+    renderer.getDrawingBufferSize(drawSize);
+    festive.update(festiveTime, drawSize.y / (2 * Math.tan((camera.fov * Math.PI) / 360)));
 
     urlTimer -= dt;
     if (urlTimer <= 0) { urlTimer = 1; world.syncUrl?.(); }

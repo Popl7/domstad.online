@@ -354,6 +354,8 @@ export class VehicleManager {
   get network() { return this.net; }
   /** Ground height (0 until the height grid is in). */
   ground(x: number, z: number) { return this.grid?.ground(x, z) ?? 0; }
+  /** Resolves once ground() knows the heights (or they failed to load: then it stays 0). */
+  async groundReady() { this.grid ??= await this.loadHeights(); }
 
   /** The next departures from a stop or station within `window` seconds, soonest first. A trip's last
    *  stop is an arrival, not a departure. Live trips count with their delay. */

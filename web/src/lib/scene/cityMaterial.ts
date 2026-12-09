@@ -11,6 +11,8 @@ export function createCityMaterial() {
   const uniforms = {
     uPalette: { value: CLASSES.map(() => new Color()) },
     uNight: { value: 0 },
+    uLit: { value: 0.58 },                               // windows lit at night: hash above this (December: more)
+    uWinColor: { value: new Color(1.0, 0.78, 0.45) },    // their light (December: warmer)
     uPhotoRoof: { value: 0 }, // 1: roofs take their colour from the aerial photo (_roof), as is
   };
   const mat = new MeshLambertMaterial({ flatShading: true });
@@ -44,6 +46,8 @@ vWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;`,
         `#include <common>
 uniform vec3 uPalette[${CLASSES.length}];
 uniform float uNight;
+uniform float uLit;
+uniform vec3 uWinColor;
 uniform float uPhotoRoof;
 varying vec4 vRoof;
 varying float vCls;
@@ -72,8 +76,8 @@ if ((cls == 9 || cls == 15) && uNight > 0.0 && vWorld.y > 1.2) {
     float fy = fract(vWorld.y / 3.0);
     float fx = fract(along);
     float win = step(0.35, fy) * step(fy, 0.78) * step(0.28, fx) * step(fx, 0.72);
-    float lit = step(0.58, h13(vec3(floor(along), floor(vWorld.y / 3.0), floor(vShade * 255.0))));
-    totalEmissiveRadiance += vec3(1.0, 0.78, 0.45) * win * lit * uNight * 1.1;
+    float lit = step(uLit, h13(vec3(floor(along), floor(vWorld.y / 3.0), floor(vShade * 255.0))));
+    totalEmissiveRadiance += uWinColor * win * lit * uNight * 1.1;
   }
 }
 if (cls == 4) totalEmissiveRadiance += vec3(0.02, 0.05, 0.09) * (1.0 - uNight);`,
