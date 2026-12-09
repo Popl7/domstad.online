@@ -10,6 +10,7 @@
   import { palette } from './palette';
   import { TileManager } from './tiles';
   import { Environment } from './environment';
+  import { createFacadeText } from './facadeText';
   import { VehicleManager } from '../live/vehicles';
   import { currentSeason, initialCam, sceneDate, ui, type Mode } from '../state.svelte';
   import { world } from '../world';
@@ -43,7 +44,8 @@
   const DEBUG = new URLSearchParams(location.search).get('debug');
   if (DEBUG === 'noshadow') env.sun.castShadow = false;
   if (DEBUG) Object.assign(window, { __u: { scene, camera, controls, env, tiles, vehicles, renderer, ui } });
-  scene.add(tiles.group, vehicles.group);
+  const facadeText = createFacadeText();
+  scene.add(tiles.group, vehicles.group, facadeText.mesh);
   world.vehicles = vehicles;
 
   // palette follows the season selection
@@ -181,6 +183,7 @@
       env.update(sceneDate(), currentSeason(), controls.target, camera.position.distanceTo(controls.target));
       uniforms.uNight.value = env.night;
       vehicles.setNight(env.night);
+      facadeText.update(env.night, camera.position);
     }
   });
 </script>
