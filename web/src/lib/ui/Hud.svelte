@@ -8,6 +8,8 @@
   import { stockText } from '../live/fleet';
   import type { RouteInfo } from '../live/transit';
   import { i18n, setLang, tr } from '../i18n.svelte';
+  import { search, type Hit } from '../search';
+  import type { Mode } from '../state.svelte';
 
   const T = $derived(tr());
   let now = $state(Date.now());
@@ -17,6 +19,39 @@
   });
 
   const total = $derived(stats.vehicles.bus + stats.vehicles.tram + stats.vehicles.train);
+
+  // the mode chips toggle a mode; the search box finds a line (then only that line is drawn) or a stop
+  const MODES: Mode[] = ['bus', 'tram', 'train'];
+  let query = $state('');
+  let hitIndex = $state(0);
+  const hits = $derived(search(query, world.vehicles));
+  $effect(() => { query; hitIndex = 0; });
+  function lineMode(name: string): Mode {
+    const r = Object.values(world.vehicles?.network?.routes ?? {}).find((x) => x.n === name);
+    return r?.t === 0 ? 'tram' : r?.t === 2 ? 'train' : 'bus';
+  }
+  function choose(h: Hit) {
+    if (h.kind === 'line') {
+      ui.line = h.name;
+      ui.show[h.mode] = true;
+    } else {
+      world.focusStop?.(h.key);
+    }
+    query = '';
+  }
+  function onSearchKey(e: KeyboardEvent) {
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      const n = hits.length;
+      if (n) hitIndex = (hitIndex + (e.key === 'ArrowDown' ? 1 : n - 1)) % n;
+    } else if (e.key === 'Enter') {
+      const h = hits[hitIndex];
+      if (h) { choose(h); (e.currentTarget as HTMLInputElement).blur(); }
+    } else if (e.key === 'Escape') {
+      query = '';
+      (e.currentTarget as HTMLInputElement).blur();
+    }
+  }
   const ago = $derived(stats.updated ? Math.round((now - stats.updated) / 1000) : null);
   const clock = $derived.by(() => {
     if (ui.timeMode === 'live') return new Date(now).toLocaleTimeString(T.locale, { hour: '2-digit', minute: '2-digit' });
@@ -118,9 +153,37 @@
   <h1 class:oranje={kd !== null}>Domstad <span class="live" class:off={!!stats.error} class:paused={stats.idle && !stats.error}>● live</span></h1>
   {#if nye}<div class="nye" class:oranje={kd !== null}>{nye}</div>{/if}
   <div class="row">
-    <span class="chip bus">{T.bus(stats.vehicles.bus)}</span>
-    <span class="chip tram">{T.tram(stats.vehicles.tram)}</span>
-    <span class="chip train">{T.train(stats.vehicles.train)}</span>
+    {#each MODES as m (m)}
+      <button class="chip {m}" class:off={!ui.show[m]} aria-pressed={ui.show[m]} title={T.toggleMode}
+        onclick={() => (ui.show[m] = !ui.show[m])}>{T[m](stats.vehicles[m])}</button>
+    {/each}
+  </div>
+  {#if ui.line}
+    <button class="line-filter" title={T.onlyLine} onclick={() => (ui.line = null)}>
+      {T.lineName(lineMode(ui.line), ui.line)} <span aria-hidden="true">×</span>
+    </button>
+  {/if}
+  <div class="search">
+    <input type="search" placeholder={T.search} aria-label={T.search} bind:value={query} onkeydown={onSearchKey} />
+    {#if query.trim()}
+      <ul class="hits">
+        {#each hits as h, k (h.kind + (h.kind === 'line' ? h.name : h.key))}
+          <li>
+            <button class:active={k === hitIndex} onclick={() => choose(h)}>
+              {#if h.kind === 'line'}
+                <span class="chip {h.mode}">{T.lineName(h.mode, h.name)}</span>
+                <span class="sub">{T.running(h.running)}</span>
+              {:else}
+                <span class="stop-name">{stopName(h.name)}</span>
+                <span class="sub">{T.stopKind(h.rail)}</span>
+              {/if}
+            </button>
+          </li>
+        {:else}
+          <li class="sub none">{T.noHits}</li>
+        {/each}
+      </ul>
+    {/if}
   </div>
   <div class="muted">
     {#if stats.error}{stats.error}{:else if stats.idle}{T.paused(total)}{:else if ago != null}{T.status(total, stats.dataAge + ago)}{:else}{T.connecting}{/if}

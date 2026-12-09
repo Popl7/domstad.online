@@ -293,7 +293,7 @@
     let best: { id: string; dist: number } | null = null, bestPx = maxPx;
     const toScreen = (p: Vector3) => [((p.x + 1) / 2) * rect.width, ((1 - p.y) / 2) * rect.height];
     for (const v of vehicles.vehicles.values()) {
-      if (!v.visible) continue;
+      if (!v.visible || v.filtered) continue;
       // (x, z) is the middle of the first car; the cars trail behind it along the heading
       const dir = v.trip || v.line ? v.dir : 1;
       const ux = Math.sin(v.h) * dir, uz = Math.cos(v.h) * dir;
@@ -311,6 +311,18 @@
   }
 
   world.focusVehicle = (id) => { ui.selection = { kind: 'vehicle', vid: id }; ui.follow = true; };
+  world.focusStop = (key) => {
+    const g = stopLayer.byKey(key);
+    if (!g) return;
+    ui.follow = false;
+    const y = vehicles.ground(g.x, g.z);
+    // keep the direction the camera looks in; come down to a distance where the sign shows
+    const dx = camera.position.x - controls.target.x, dz = camera.position.z - controls.target.z;
+    const flat = Math.hypot(dx, dz) || 1;
+    controls.target.set(g.x, y, g.z);
+    camera.position.set(g.x + (dx / flat) * 250, y + 260, g.z + (dz / flat) * 250);
+    ui.selection = { kind: 'stop', key: g.key };
+  };
   world.resetView = () => {
     ui.follow = false;
     camera.position.copy(HOME.pos);
@@ -400,6 +412,9 @@
       b: pick?.kind === 'building' ? pick.key : null,
       t: pick?.kind === 'tree' ? pick.key : null,
       s: pendingStop ?? (sel?.kind === 'stop' ? sel.key : null),
+      modes: ui.show.bus && ui.show.tram && ui.show.train ? null
+        : (['bus', 'tram', 'train'] as Mode[]).filter((m) => ui.show[m]).join(',') || 'none',
+      line: ui.line,
     });
   };
 

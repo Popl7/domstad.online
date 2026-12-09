@@ -5,6 +5,8 @@ import type { StopGroup } from './live/transit';
 export const world: {
   vehicles?: VehicleManager;
   focusVehicle?: (id: string) => void;
+  /** Select a stop or station and bring the camera to it. */
+  focusStop?: (key: string) => void;
   resetView?: () => void;
   /** A stop or station by its key (StopGroup.key). */
   stop?: (key: string) => StopGroup | undefined;

@@ -49,6 +49,25 @@ html, body, #app { margin: 0; height: 100%; overflow: hidden; background: #0b132
 .chip.bus { background: var(--bus); }
 .chip.tram { background: var(--tram); }
 .chip.train { background: var(--train); color: var(--ns-blue); }
+button.chip { border: 0; cursor: pointer; }
+button.chip.off { opacity: 0.35; text-decoration: line-through; }
+/* the line filter and the search box in the title panel */
+.line-filter { margin-top: 6px; font-size: 12px; font-weight: 600; padding: 1px 8px; border-radius: 999px; }
+.search { margin-top: 6px; }
+.search input {
+  width: 100%; box-sizing: border-box; font: inherit; font-size: 12px; color: var(--fg);
+  background: #2a3140; border: 1px solid #3a4354; border-radius: 6px; padding: 3px 7px;
+}
+.search input::placeholder { color: var(--muted); }
+.hits { list-style: none; margin: 4px 0 0; padding: 0; display: grid; gap: 2px; max-width: 260px; }
+.hits button {
+  display: flex; align-items: center; gap: 6px; width: 100%; text-align: left; font-size: 12px;
+  background: none; border: 1px solid transparent; padding: 2px 4px;
+}
+.hits button:hover, .hits button.active { background: #2a3140; border-color: #3a4354; }
+.hits .stop-name { font-weight: 600; }
+.hits .sub { color: var(--muted); font-size: 11px; }
+.hits .none { padding: 2px 4px; }
 a { color: #9cc7ff; }
 select, button, input[type='range'] { font: inherit; }
 select, button { background: #2a3140; color: var(--fg); border: 1px solid #3a4354; border-radius: 6px; padding: 3px 6px; }

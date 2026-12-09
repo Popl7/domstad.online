@@ -62,6 +62,10 @@ export const ui = $state({
   eco: loadEco(), // low power: 30 fps, 1x resolution, no shadows, slower polling
   follow: false,
   selection: null as Selection | null,
+  /** which modes are drawn (the bus/tram/train chips) */
+  show: { bus: true, tram: true, train: true } as Record<Mode, boolean>,
+  /** only this line is drawn (a route's short name: "12", "22", "Intercity"); null: all lines */
+  line: null as string | null,
 });
 
 // shareable view settings: ?hour=21.5&season=snow&pixel=1&cam=x,y,z,tx,tz&v=<vehicle id>&b=..&t=..&s=..
@@ -70,6 +74,16 @@ const q = new URLSearchParams(location.search);
 if (q.has('hour')) { ui.timeMode = 'manual'; ui.hour = Number(q.get('hour')); }
 if (q.has('season')) ui.season = q.get('season') as Season;
 if (q.has('pixel')) ui.pixel = Number(q.get('pixel'));
+// ?modes=bus,tram: only those modes drawn; ?line=12: only that line
+if (q.has('modes')) {
+  const on = new Set(q.get('modes')!.split(','));
+  for (const m of ['bus', 'tram', 'train'] as Mode[]) ui.show[m] = on.has(m);
+}
+if (q.get('line')) ui.line = q.get('line');
+/** Does a vehicle pass the mode and line filters? `show` and `line` are read from ui once per frame. */
+export function passesFilter(mode: Mode, routeName: string | undefined, show: Record<Mode, boolean>, line: string | null) {
+  return show[mode] && (!line || routeName?.toLowerCase() === line.toLowerCase());
+}
 /** ?kiosk: a wall display nobody touches; never goes idle (idle.ts) */
 export const kiosk = q.has('kiosk');
 export const initialCam = q.get('cam')?.split(',').map(Number);

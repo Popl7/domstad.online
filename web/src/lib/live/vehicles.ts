@@ -4,7 +4,7 @@ import {
   SRGBColorSpace, Vector3,
 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { stats, ui, type Mode } from '../state.svelte';
+import { passesFilter, stats, ui, type Mode } from '../state.svelte';
 import { tr } from '../i18n.svelte';
 import { amsClock } from './clock';
 import {
@@ -73,6 +73,8 @@ export interface LiveVehicle {
   // pose
   x: number; y: number; z: number; h: number;
   visible: boolean;
+  /** in the scene, but hidden by the mode or line filter (not drawn, not clickable) */
+  filtered: boolean;
   seen: number;
   fixTs: number;
   // display
@@ -481,7 +483,7 @@ export class VehicleManager {
     if (!v) {
       v = {
         id: a.id, mode, live: true, delay: 0, delayTarget: 0, dir: 1, s: 0, sTarget: 0, rate: 0,
-        fixS: 0, corr: 0, corrT: 0, fx: p.x, fz: p.z, vx: 0, vz: 0, x: p.x, y: 0, z: p.z, h: 0, visible: true, seen: now, fixTs: 0,
+        fixS: 0, corr: 0, corrT: 0, fx: p.x, fz: p.z, vx: 0, vz: 0, x: p.x, y: 0, z: p.z, h: 0, visible: true, filtered: false, seen: now, fixTs: 0,
         livery: 'generic',
       };
       this.vehicles.set(a.id, v);
@@ -718,7 +720,7 @@ export class VehicleManager {
       if (!this.vehicles.has(id)) {
         this.vehicles.set(id, {
           id, mode: modeOf(t.route), live: false, trip: t, delay: 0, delayTarget: 0, dir: 1,
-          s: 0, sTarget: 0, rate: 0, fixS: 0, corr: 0, corrT: 0, fx: 0, fz: 0, vx: 0, vz: 0, x: 0, y: 0, z: 0, h: 0, visible: true,
+          s: 0, sTarget: 0, rate: 0, fixS: 0, corr: 0, corrT: 0, fx: 0, fz: 0, vx: 0, vz: 0, x: 0, y: 0, z: 0, h: 0, visible: true, filtered: false,
           seen: performance.now(), fixTs: 0, route: t.route, headsign: t.headsign,
           operator: operatorName(t.route.a), label: t.number, livery: liveryOf(modeOf(t.route), t.route),
           model: modeOf(t.route) === 'tram' ? TRAM_MODEL : undefined,
@@ -753,6 +755,7 @@ export class VehicleManager {
     const owners2: string[] = [];
     const bobT = performance.now() / 1000;
     this.lights.begin();
+    const show = { ...ui.show }, onlyLine = ui.line; // the filters, read once (ui is a reactive proxy)
     for (const v of this.vehicles.values()) {
       if (v.partOf) { v.visible = false; continue; } // drawn as part of the train it is coupled to
       let s = 0, line: Polyline | undefined;
@@ -788,6 +791,9 @@ export class VehicleManager {
       if (!v.visible) continue;
       shown[v.mode]++;
       if (!v.live) shown.sched++;
+      // the chips count every vehicle; the filters only decide what is drawn (the selected one always is)
+      v.filtered = v.id !== sel && !passesFilter(v.mode, v.route?.n, show, onlyLine);
+      if (v.filtered) continue;
 
       const sp = SPEC[v.mode];
       const mesh = this.meshes[v.mode];
