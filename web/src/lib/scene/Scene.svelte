@@ -18,10 +18,11 @@
   import { Festive } from './festive';
   import { Fireworks } from './fireworks';
   import { DomLights } from './domLights';
+  import { KingsDay } from './kingsDay';
   import { KeyControls } from './keys';
   import { Pigeons } from './pigeons';
   import { SkyLink, type Cam } from '../live/sky';
-  import { decemberLights, fireworks, smoke } from '../calendar';
+  import { decemberLights, fireworks, kingsDay, smoke } from '../calendar';
   import {
     autoEco, currentSeason, ecoChosen, initialCam, initialPick, initialStop, initialVehicle, photoRoofs, pickKey, sceneDate,
     stats, ui, type Mode,
@@ -83,6 +84,9 @@
   // the Dom tower lit at night
   const domLights = new DomLights(uniforms.uDomFlood.value);
   scene.add(domLights.group);
+  // King's Day: bunting across the canals, the flag on the Dom
+  const kings = new KingsDay((x, z) => vehicles.ground(x, z), () => vehicles.groundReady());
+  scene.add(kings.group);
   // other visitors, as pigeons circling the Dom (not in eco mode, nor while the tab is hidden or idle)
   const sky = new SkyLink();
   const pigeons = new Pigeons();
@@ -461,7 +465,9 @@
       facadeText.update(env.night, camera.position);
       const december = decemberLights(date);
       festive.setState(december, env.night);
-      domLights.setState(env.night, december);
+      const kd = kingsDay(date);
+      kings.setState(kd !== null, env.night);
+      domLights.setState(env.night, december ? 'december' : kd ? 'kingsday' : 'normal');
       uniforms.uLit.value = december ? 0.45 : 0.58;
       uniforms.uWinColor.value.setRGB(1.0, december ? 0.68 : 0.78, december ? 0.34 : 0.45);
     }
@@ -470,6 +476,7 @@
     const pxPerMetre = drawSize.y / (2 * Math.tan((camera.fov * Math.PI) / 360));
     festive.update(festiveTime, pxPerMetre);
     domLights.update(festiveTime, pxPerMetre);
+    kings.update(festiveTime);
     vehicles.lights.setScale(pxPerMetre);
     fw.update(rawDt, pxPerMetre);
 

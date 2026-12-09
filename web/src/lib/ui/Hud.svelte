@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { photoRoofs, sceneDate, setEco, stats, ui } from '../state.svelte';
-  import { countdown, happyNewYear } from '../calendar';
+  import { countdown, happyNewYear, kingsDay } from '../calendar';
   import { world } from '../world';
   import { shareView } from '../url';
   import { liveryOf, liveryStyle } from '../live/livery';
@@ -24,12 +24,14 @@
     return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
   });
 
-  // New Year: the last minute counted down, then wishes for half an hour
+  // New Year: the last minute counted down, then wishes for half an hour; King's Day (and the night before)
+  const kd = $derived.by(() => { now; return kingsDay(sceneDate()); });
   const nye = $derived.by(() => {
     now;
     const d = sceneDate();
     const c = countdown(d);
-    return c !== null ? T.countdown(c) : happyNewYear(d) ? T.happyNewYear : '';
+    return c !== null ? T.countdown(c) : happyNewYear(d) ? T.happyNewYear
+      : kd === 'day' ? T.kingsDay : kd === 'night' ? T.kingsNight : '';
   });
 
   // vehicle details are read from the (non-reactive) manager on every tick
@@ -113,8 +115,8 @@
 {/snippet}
 
 <header class="panel title">
-  <h1>Domstad <span class="live" class:off={!!stats.error} class:paused={stats.idle && !stats.error}>● live</span></h1>
-  {#if nye}<div class="nye">{nye}</div>{/if}
+  <h1 class:oranje={kd !== null}>Domstad <span class="live" class:off={!!stats.error} class:paused={stats.idle && !stats.error}>● live</span></h1>
+  {#if nye}<div class="nye" class:oranje={kd !== null}>{nye}</div>{/if}
   <div class="row">
     <span class="chip bus">{T.bus(stats.vehicles.bus)}</span>
     <span class="chip tram">{T.tram(stats.vehicles.tram)}</span>

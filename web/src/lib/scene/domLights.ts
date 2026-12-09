@@ -2,11 +2,14 @@ import {
   AdditiveBlending, BufferGeometry, Color, Float32BufferAttribute, Group, Mesh, Points, ShaderMaterial,
 } from 'three';
 
-/** Light colours (linear) and strengths: every night pale warm light, in December brighter, orange, twinkling. */
+/** Light colours (linear) and strengths: every night pale warm light, in December brighter, orange, twinkling;
+ *  on King's Day a deep, steady orange. */
 const LOOK = {
   normal: { glow: new Color(1.0, 0.8, 0.52), strength: 1.0, flood: new Color(0.5, 0.38, 0.25), twinkle: 0 },
   december: { glow: new Color(1.0, 0.34, 0.05), strength: 1.35, flood: new Color(0.85, 0.38, 0.12), twinkle: 1 },
+  kingsday: { glow: new Color(1.0, 0.25, 0.0), strength: 1.5, flood: new Color(1.0, 0.3, 0.02), twinkle: 0 },
 };
+export type DomLook = keyof typeof LOOK;
 
 const glowVertex = /* glsl */ `
   attribute float aPhase;
@@ -60,7 +63,8 @@ const lampFragment = /* glsl */ `
 /**
  * The Dom tower lit at night: its window niches and the inside of its open lantern glow
  * (pipeline/build_dom.py finds those faces in the tower model), a lamp hangs in the lantern, and the
- * stone is floodlit (city shader, uDomFlood). Pale warm light; in December brighter, orange, twinkling.
+ * stone is floodlit (city shader, uDomFlood). Pale warm light; in December brighter, orange, twinkling;
+ * on King's Day deep orange.
  */
 export class DomLights {
   readonly group = new Group();
@@ -74,9 +78,9 @@ export class DomLights {
     this.group.visible = false;
   }
 
-  /** Every half second or so: how dark it is (0..1) and whether it is December. */
-  setState(night: number, december: boolean) {
-    const look = december ? LOOK.december : LOOK.normal;
+  /** Every half second or so: how dark it is (0..1) and which look (the calendar). */
+  setState(night: number, which: DomLook) {
+    const look = LOOK[which];
     this.on = night > 0.01;
     this.group.visible = this.on;
     if (this.on) this.loading ??= this.load();

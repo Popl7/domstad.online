@@ -115,6 +115,8 @@ const nl = {
   wikipedia: 'nl.wikipedia.org',
   dutchName: '',
   happyNewYear: 'Gelukkig nieuwjaar!',
+  kingsDay: 'Fijne Koningsdag!',
+  kingsNight: 'Koningsnacht!',
   pageTitle: 'Domstad.online · Utrecht in 3D met live bussen, trams en treinen',
   countdown: (s: number) => `nog ${s} s…`,
 };
@@ -193,6 +195,8 @@ const en: typeof nl = {
   wikipedia: 'en.wikipedia.org',
   dutchName: 'Dutch',
   happyNewYear: 'Happy New Year!',
+  kingsDay: 'Happy King\'s Day!',
+  kingsNight: 'Koningsnacht: King\'s Night!',
   pageTitle: 'Domstad.online · Utrecht in 3D with live buses, trams and trains',
   countdown: (s) => `${s} s to go…`,
 };

@@ -119,3 +119,6 @@ button.eco.on { background: #2f5a3c; border-color: #3f7a50; color: #c9f5d5; }
   animation: nye-shine 4s linear infinite;
 }
 @keyframes nye-shine { to { background-position: 200% 0; } }
+/* King's Day: orange title and greeting */
+.title h1.oranje { color: #ff8a1f; }
+.nye.oranje { background-image: linear-gradient(90deg, #ffb347, #ff7a00, #ff5a1f, #ff7a00, #ffb347); }

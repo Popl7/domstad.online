@@ -3,11 +3,11 @@ import {
   MeshBasicMaterial, MeshLambertMaterial, OctahedronGeometry, Points, ShaderMaterial,
 } from 'three';
 
-type Ground = (x: number, z: number) => number;
+export type Ground = (x: number, z: number) => number;
 
 const BULB_LIFT = 1.0;        // m above the street: on the railing at the top of the quay wall
-const GARLAND_LIFT = 4.5;     // m above the street at either end
-const GARLAND_SAG = 1.5;      // m lower in the middle
+export const GARLAND_LIFT = 4.5; // m above the street at either end
+export const GARLAND_SAG = 1.5;  // m lower in the middle
 const GARLAND_STEP = 1.2;     // m between bulbs on a garland
 const NEUDE = { x: -186, z: -283 }; // middle of the square
 
@@ -88,6 +88,26 @@ function streetEdge(x: number, z: number, nx: number, nz: number, ground: Ground
   return { x: x + nx * t, z: z + nz * t, y: top };
 }
 
+/** The garlands across the canals (lights.json: x1, z1, x2, z2 per garland at the water's edge): each
+ *  end where its quay meets the street, both at the higher quay's level (a few have a low wharf on one
+ *  side). Hang a garland from them with GARLAND_LIFT and GARLAND_SAG. */
+export function garlandEnds(garlands: number[], ground: Ground) {
+  const out: { a: { x: number; y: number; z: number }; b: { x: number; y: number; z: number } }[] = [];
+  for (let k = 0; k < garlands.length; k += 4) {
+    const [x1, z1, x2, z2] = garlands.slice(k, k + 4);
+    const dx = x2 - x1, dz = z2 - z1, len = Math.hypot(dx, dz) || 1;
+    // each end hangs where its quay meets the street, away from the other end
+    const a = streetEdge(x1, z1, -dx / len, -dz / len, ground);
+    const b = streetEdge(x2, z2, dx / len, dz / len, ground);
+    a.y = b.y = Math.max(a.y, b.y);
+    out.push({ a, b });
+  }
+  return out;
+}
+
+/** Height of a garland at t (0..1) along it, above its ends' street level. */
+export const garlandY = (t: number) => GARLAND_LIFT - GARLAND_SAG * 4 * t * (1 - t);
+
 /**
  * December: twinkling lights along the Oudegracht and the Nieuwegracht (bulbs on both quays, garlands
  * across, pipeline/build_lights.py), only after dark; and a 45 m Christmas tree in the middle of Neude
@@ -149,18 +169,12 @@ export class Festive {
       add(e.x, e.y + BULB_LIFT, e.z, 1.8, WARM);
     }
     const tint = new Color();
-    for (let k = 0; k < garlands.length; k += 4) {
-      const [x1, z1, x2, z2] = garlands.slice(k, k + 4);
-      const dx = x2 - x1, dz = z2 - z1, len = Math.hypot(dx, dz) || 1;
-      // each end hangs where its quay meets the street, away from the other end
-      const a = streetEdge(x1, z1, -dx / len, -dz / len, this.ground);
-      const b = streetEdge(x2, z2, dx / len, dz / len, this.ground);
-      a.y = b.y = Math.max(a.y, b.y); // level, from the higher quay (a few have a low wharf on one side)
+    for (const { a, b } of garlandEnds(garlands, this.ground)) {
       const span = Math.hypot(b.x - a.x, b.z - a.z);
       const n = Math.max(2, Math.round(span / GARLAND_STEP));
       for (let i = 0; i <= n; i++) {
         const t = i / n;
-        const y = a.y + GARLAND_LIFT - GARLAND_SAG * 4 * t * (1 - t);
+        const y = a.y + garlandY(t);
         // mostly warm white, now and then a cool one, like real strings
         tint.copy(i % 7 === 3 ? ICE : WARM);
         add(a.x + (b.x - a.x) * t, y, a.z + (b.z - a.z) * t, 1.4, tint);

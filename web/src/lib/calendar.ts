@@ -1,17 +1,18 @@
 /**
- * Calendar events, by the scene's date (the time slider sets the hour). ?event=december|nye forces one
- * whatever the date: December lights, or New Year's Eve with the hour of the scene's clock;
- * ?event=none switches them all off (an ordinary night in December).
+ * Calendar events, by the scene's date (the time slider sets the hour). ?event=december|nye|kingsday
+ * forces one whatever the date: December lights, New Year's Eve with the hour of the scene's clock, or
+ * King's Day; ?event=none switches them all off (an ordinary night in December).
  */
 import { sceneDate } from './state.svelte';
 
-export type CityEvent = 'december' | 'nye' | 'none';
+export type CityEvent = 'december' | 'nye' | 'kingsday' | 'none';
+const EVENTS: CityEvent[] = ['december', 'nye', 'kingsday', 'none'];
 const q = new URLSearchParams(location.search).get('event');
-export const forcedEvent: CityEvent | null = q === 'december' || q === 'nye' || q === 'none' ? q : null;
+export const forcedEvent = EVENTS.includes(q as CityEvent) ? (q as CityEvent) : null;
 
 /** December lights: Dec 1 – Jan 6 (Epiphany), and on New Year's Eve. */
 export function decemberLights(d = sceneDate()): boolean {
-  if (forcedEvent) return forcedEvent !== 'none';
+  if (forcedEvent) return forcedEvent === 'december' || forcedEvent === 'nye';
   const m = d.getMonth();
   return m === 11 || (m === 0 && d.getDate() <= 6);
 }
@@ -19,7 +20,7 @@ export function decemberLights(d = sceneDate()): boolean {
 /** Minutes from New Year's midnight (−720..+720) when the date is Dec 31 or Jan 1, else null. */
 function nyeMinutes(d: Date): number | null {
   const min = d.getHours() * 60 + d.getMinutes() + d.getSeconds() / 60;
-  if (forcedEvent === 'none') return null;
+  if (forcedEvent && forcedEvent !== 'nye') return null;
   if (forcedEvent === 'nye') return min >= 720 ? min - 1440 : min;
   if (d.getMonth() === 11 && d.getDate() === 31) return min - 1440;
   if (d.getMonth() === 0 && d.getDate() === 1) return min;
@@ -59,4 +60,22 @@ export function smoke(d = sceneDate()): number {
 export function countdown(d = sceneDate()): number | null {
   const m = nyeMinutes(d);
   return m !== null && m >= -1 && m < 0 ? Math.ceil(-m * 60) : null;
+}
+
+/** King's Day in a year: April 27, or the 26th when the 27th is a Sunday. */
+function kingsDayOf(year: number): Date {
+  const d = new Date(year, 3, 27);
+  if (d.getDay() === 0) d.setDate(26);
+  return d;
+}
+
+/** King's Day ('day'), or Koningsnacht ('night': from 18:00 the evening before, Utrecht's big night out);
+ *  else null. */
+export function kingsDay(d = sceneDate()): 'day' | 'night' | null {
+  if (forcedEvent) return forcedEvent === 'kingsday' ? 'day' : null;
+  const k = kingsDayOf(d.getFullYear());
+  if (d.getMonth() === k.getMonth() && d.getDate() === k.getDate()) return 'day';
+  const eve = new Date(k);
+  eve.setDate(k.getDate() - 1);
+  return d.getMonth() === eve.getMonth() && d.getDate() === eve.getDate() && d.getHours() >= 18 ? 'night' : null;
 }
