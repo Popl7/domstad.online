@@ -1,0 +1,166 @@
+/**
+ * Interface language: Dutch or English. The first of the browser's preferred languages that is Dutch or
+ * English decides (none of either: English); the NL/EN toggle overrides that and is remembered.
+ * ?lang=nl|en works like the toggle and is then removed from the address, so a shared link never
+ * forces a language on whoever opens it. Data (stop names, destinations, operators) stays as it is.
+ */
+export type Lang = 'nl' | 'en';
+const KEY = 'lang';
+const isLang = (v: unknown): v is Lang => v === 'nl' || v === 'en';
+
+function initial(): Lang {
+  const url = new URL(location.href);
+  const q = url.searchParams.get('lang');
+  if (isLang(q)) {
+    remember(q);
+    url.searchParams.delete('lang');
+    history.replaceState(history.state, '', url);
+    return q;
+  }
+  try {
+    const saved = localStorage.getItem(KEY);
+    if (isLang(saved)) return saved;
+  } catch { /* storage blocked */ }
+  for (const l of navigator.languages ?? [navigator.language]) {
+    const base = l.toLowerCase().split('-')[0];
+    if (isLang(base)) return base;
+  }
+  return 'en';
+}
+
+function remember(l: Lang) {
+  try { localStorage.setItem(KEY, l); } catch { /* storage blocked */ }
+}
+
+export const i18n = $state({ lang: initial() });
+document.documentElement.lang = i18n.lang;
+
+export function setLang(l: Lang) {
+  i18n.lang = l;
+  document.documentElement.lang = l;
+  remember(l);
+}
+
+const nl = {
+  locale: 'nl-NL',
+  bus: (n: number) => `${n} bus`,
+  tram: (n: number) => `${n} tram`,
+  train: (n: number) => `${n} trein`,
+  status: (n: number, age: number) => `${n} voertuigen · data ${age}s oud`,
+  connecting: 'verbinden…',
+  scheduled: (n: number) => `${n} volgens dienstregeling (geen live positie)`,
+  loadingCity: 'stad laden…',
+  share: 'Deel',
+  shareViewTitle: 'link naar deze weergave',
+  shareLink: 'Deel link',
+  copied: 'link gekopieerd',
+  copyFailed: 'kopiëren mislukt',
+  close: 'sluiten',
+  language: 'taal',
+  building: 'Pand',
+  built: 'Bouwjaar',
+  height: 'Hoogte',
+  roof: 'Dak',
+  bagId: 'BAG-id',
+  roofs: { slanted: 'schuin', multiple_horizontal: 'plat, meerdere niveaus', single_horizontal: 'plat', horizontal: 'plat' } as Record<string, string>,
+  tree: 'Boom',
+  planted: 'Geplant',
+  treeNr: 'Boomnummer',
+  notInRegister: 'Niet in de bomenkaart van de gemeente: gevonden in de hoogtedata (AHN), soort onbekend.',
+  age: (a: number) => (a <= 0 ? 'dit jaar' : a === 1 ? '1 jaar geleden' : `${a} jaar geleden`),
+  modes: { bus: 'Bus', tram: 'Tram', train: 'Trein' },
+  direction: 'Richting',
+  trainNr: 'Treinnr.',
+  speed: 'Snelheid',
+  kmh: 'km/u',
+  vehicle: 'Voertuig',
+  operator: 'Vervoerder',
+  position: 'Positie',
+  byTimetable: 'volgens dienstregeling',
+  noLiveTrip: 'geen live data voor deze rit',
+  delay: 'Vertraging',
+  delayText: (m: number) => (m === 0 ? 'op tijd' : m > 0 ? `+${m} min` : `${m} min (vroeg)`),
+  lastFix: 'Laatste fix',
+  secondsOld: (s: number) => `${s}s oud`,
+  nextStops: 'Volgende haltes',
+  here: 'hier',
+  moreStops: (n: number) => `en nog ${n} haltes`,
+  platform: (train: boolean, p: string) => (train ? `spoor ${p}` : `perron ${p}`),
+  follow: 'volgen',
+  gone: 'Voertuig niet meer in beeld.',
+  vehicleTitle: (what: string, head?: string) => `${what}${head ? ` naar ${head}` : ''}`,
+  buildingTitle: (year: number | null) => `Pand${year ? ` uit ${year}` : ''}`,
+  buildings: 'Gebouwen',
+  roofPhoto: 'Daken: luchtfoto',
+  transit: 'OV',
+  trains: 'Treinen',
+  help: 'slepen: schuiven · rechts-slepen: draaien · scrollen: zoomen · klik: info',
+  noTimetable: 'geen dienstregeling voor vandaag – alleen live posities',
+  unreachable: (why: string) => `live data niet bereikbaar (${why})`,
+  wikipedia: 'nl.wikipedia.org',
+  dutchName: '',
+};
+
+const en: typeof nl = {
+  locale: 'en-GB',
+  bus: (n) => `${n} ${n === 1 ? 'bus' : 'buses'}`,
+  tram: (n) => `${n} ${n === 1 ? 'tram' : 'trams'}`,
+  train: (n) => `${n} ${n === 1 ? 'train' : 'trains'}`,
+  status: (n, age) => `${n} vehicles · data ${age}s old`,
+  connecting: 'connecting…',
+  scheduled: (n) => `${n} from the timetable (no live position)`,
+  loadingCity: 'loading city…',
+  share: 'Share',
+  shareViewTitle: 'link to this view',
+  shareLink: 'Share link',
+  copied: 'link copied',
+  copyFailed: 'copy failed',
+  close: 'close',
+  language: 'language',
+  building: 'Building',
+  built: 'Built',
+  height: 'Height',
+  roof: 'Roof',
+  bagId: 'BAG id',
+  roofs: { slanted: 'pitched', multiple_horizontal: 'flat, several levels', single_horizontal: 'flat', horizontal: 'flat' },
+  tree: 'Tree',
+  planted: 'Planted',
+  treeNr: 'Tree number',
+  notInRegister: 'Not in the municipal tree register: found in the elevation data (AHN), species unknown.',
+  age: (a) => (a <= 0 ? 'this year' : a === 1 ? '1 year ago' : `${a} years ago`),
+  modes: { bus: 'Bus', tram: 'Tram', train: 'Train' },
+  direction: 'To',
+  trainNr: 'Train no.',
+  speed: 'Speed',
+  kmh: 'km/h',
+  vehicle: 'Vehicle',
+  operator: 'Operator',
+  position: 'Position',
+  byTimetable: 'from the timetable',
+  noLiveTrip: 'no live data for this trip',
+  delay: 'Delay',
+  delayText: (m) => (m === 0 ? 'on time' : m > 0 ? `+${m} min` : `${m} min (early)`),
+  lastFix: 'Last fix',
+  secondsOld: (s) => `${s}s old`,
+  nextStops: 'Next stops',
+  here: 'here',
+  moreStops: (n) => `and ${n} more ${n === 1 ? 'stop' : 'stops'}`,
+  platform: (train, p) => (train ? `platform ${p}` : `stop ${p}`),
+  follow: 'follow',
+  gone: 'Vehicle no longer in view.',
+  vehicleTitle: (what, head) => `${what}${head ? ` to ${head}` : ''}`,
+  buildingTitle: (year) => `Building${year ? ` from ${year}` : ''}`,
+  buildings: 'Buildings',
+  roofPhoto: 'Roofs: aerial photo',
+  transit: 'Transit',
+  trains: 'Trains',
+  help: 'drag: pan · right-drag: rotate · scroll: zoom · click: info',
+  noTimetable: 'no timetable for today – live positions only',
+  unreachable: (why) => `live data unreachable (${why})`,
+  wikipedia: 'en.wikipedia.org',
+  dutchName: 'Dutch',
+};
+
+export type Strings = typeof nl;
+/** The strings of the current language (reactive where `i18n.lang` is read reactively). */
+export const tr = (): Strings => (i18n.lang === 'en' ? en : nl);

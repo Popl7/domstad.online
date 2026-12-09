@@ -4,7 +4,9 @@
   import { world } from '../world';
   import { shareView } from '../url';
   import { liveryStyle } from '../live/livery';
+  import { i18n, setLang, tr } from '../i18n.svelte';
 
+  const T = $derived(tr());
   let now = $state(Date.now());
   onMount(() => {
     const t = setInterval(() => (now = Date.now()), 1000);
@@ -14,7 +16,7 @@
   const total = $derived(stats.vehicles.bus + stats.vehicles.tram + stats.vehicles.train);
   const ago = $derived(stats.updated ? Math.round((now - stats.updated) / 1000) : null);
   const clock = $derived.by(() => {
-    if (ui.timeMode === 'live') return new Date(now).toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit' });
+    if (ui.timeMode === 'live') return new Date(now).toLocaleTimeString(T.locale, { hour: '2-digit', minute: '2-digit' });
     const h = Math.floor(ui.hour), m = Math.round((ui.hour % 1) * 60);
     return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
   });
@@ -33,7 +35,7 @@
   function stopName(name: string) { return name.replace(/^Utrecht, /, ''); }
   function platformText(mode: string, name: string, p?: string) {
     if (!p || name.includes(`(${p})`)) return '';
-    return mode === 'train' ? `spoor ${p}` : `perron ${p}`;
+    return T.platform(mode === 'train', p);
   }
   function hhmm(sec: number) {
     const m = Math.round(sec / 60) % 1440;
@@ -48,33 +50,27 @@
     const v = what === 'vehicle' ? vehicle : undefined;
     const s = what === 'pick' ? ui.selection : null;
     const title = v
-      ? `${MODE_NL[v.mode]} ${v.route?.n ?? v.trainType ?? ''}${v.headsign ? ` naar ${v.headsign}` : ''} · Domstad Live`
-      : s?.kind === 'building' ? `Pand${s.year ? ` uit ${s.year}` : ''} · Domstad Live`
-      : s?.kind === 'tree' ? `${s.species ?? 'Boom'} · Domstad Live`
+      ? `${T.vehicleTitle(`${T.modes[v.mode]} ${v.route?.n ?? v.trainType ?? ''}`, v.headsign)} · Domstad Live`
+      : s?.kind === 'building' ? `${T.buildingTitle(s.year)} · Domstad Live`
+      : s?.kind === 'tree' ? `${treeName(s) ?? T.tree} · Domstad Live`
       : 'Domstad Live · low-poly Utrecht';
     const r = await shareView(title);
     if (r === 'shared') return;
-    sharedMsg = r === 'copied' ? 'link gekopieerd' : 'kopiëren mislukt';
+    sharedMsg = r === 'copied' ? T.copied : T.copyFailed;
     shared = what;
     setTimeout(() => (shared = ''), 2000);
   }
 
-  function delayText(d: number) {
-    const m = Math.round(d / 60);
-    return m === 0 ? 'op tijd' : m > 0 ? `+${m} min` : `${m} min (vroeg)`;
-  }
-
-  function ageText(year: number) {
-    const a = new Date(now).getFullYear() - year;
-    return a <= 0 ? 'dit jaar' : a === 1 ? '1 jaar geleden' : `${a} jaar geleden`;
-  }
+  const delayText = (d: number) => T.delayText(Math.round(d / 60));
+  const ageText = (year: number) => T.age(new Date(now).getFullYear() - year);
+  /** In English the scientific name leads (the register only has Dutch and scientific names). */
+  const treeName = (t: { species: string | null; sci?: string | null }) =>
+    (i18n.lang === 'en' ? t.sci ?? t.species : t.species ?? t.sci) ?? null;
   // the species without its cultivar ("Acer campestre 'Elsrijk'" -> "Acer campestre"); Wikipedia's
   // search jumps straight to the article (or the Dutch-named one it redirects to)
   const wikiUrl = (sci: string) =>
-    `https://nl.wikipedia.org/wiki/Special:Search?search=${encodeURIComponent(sci.split(/\s*\(?'/)[0])}`;
+    `https://${T.wikipedia}/wiki/Special:Search?search=${encodeURIComponent(sci.split(/\s*\(?'/)[0])}`;
 
-  const MODE_NL = { bus: 'Bus', tram: 'Tram', train: 'Trein' };
-  const ROOF = { slanted: 'schuin', multiple_horizontal: 'plat, meerdere niveaus', single_horizontal: 'plat', horizontal: 'plat' } as Record<string, string>;
 </script>
 
 {#snippet shareIcon()}
@@ -84,25 +80,25 @@
 
 {#snippet sharePick()}
   <div class="row end">
-    <button class="share" onclick={() => share('pick')}>{@render shareIcon()}{shared === 'pick' ? sharedMsg : 'Deel link'}</button>
+    <button class="share" onclick={() => share('pick')}>{@render shareIcon()}{shared === 'pick' ? sharedMsg : T.shareLink}</button>
   </div>
 {/snippet}
 
 <header class="panel title">
   <h1>Domstad <span class="live" class:off={!!stats.error}>● live</span></h1>
   <div class="row">
-    <span class="chip bus">{stats.vehicles.bus} bus</span>
-    <span class="chip tram">{stats.vehicles.tram} tram</span>
-    <span class="chip train">{stats.vehicles.train} trein</span>
+    <span class="chip bus">{T.bus(stats.vehicles.bus)}</span>
+    <span class="chip tram">{T.tram(stats.vehicles.tram)}</span>
+    <span class="chip train">{T.train(stats.vehicles.train)}</span>
   </div>
   <div class="muted">
-    {#if stats.error}{stats.error}{:else if ago != null}{total} voertuigen · data {stats.dataAge + ago}s oud{:else}verbinden…{/if}
+    {#if stats.error}{stats.error}{:else if ago != null}{T.status(total, stats.dataAge + ago)}{:else}{T.connecting}{/if}
   </div>
   {#if stats.scheduled > 0}
-    <div class="muted"><span class="sched-dot"></span>{stats.scheduled} volgens dienstregeling (geen live positie)</div>
+    <div class="muted"><span class="sched-dot"></span>{T.scheduled(stats.scheduled)}</div>
   {/if}
   {#if stats.tilesLoading > 0}
-    <div class="muted">stad laden… {stats.tilesLoaded}/100</div>
+    <div class="muted">{T.loadingCity} {stats.tilesLoaded}/100</div>
   {/if}
 </header>
 
@@ -126,87 +122,93 @@
     </svg>
     Dom
   </button>
-  <button class="share" onclick={() => share('view')} title="link naar deze weergave">{@render shareIcon()}Deel</button>
+  <button class="share" onclick={() => share('view')} title={T.shareViewTitle}>{@render shareIcon()}{T.share}</button>
+  </div>
+  <div class="row lang" role="group" aria-label={T.language}>
+    <button class:on={i18n.lang === 'nl'} aria-pressed={i18n.lang === 'nl'} onclick={() => setLang('nl')}>NL</button>
+    <button class:on={i18n.lang === 'en'} aria-pressed={i18n.lang === 'en'} onclick={() => setLang('en')}>EN</button>
   </div>
   {#if shared === 'view'}<div class="muted">{sharedMsg}</div>{/if}
 </section>
 
 {#if ui.selection}
   <section class="panel inspect">
-    <button class="close" onclick={() => (ui.selection = null)} aria-label="sluiten">×</button>
+    <button class="close" onclick={() => (ui.selection = null)} aria-label={T.close}>×</button>
     {#if ui.selection.kind === 'building'}
-      <h2>Pand</h2>
+      <h2>{T.building}</h2>
       <dl>
-        <dt>Bouwjaar</dt><dd>{ui.selection.year ?? '–'}</dd>
-        <dt>Hoogte</dt><dd>{ui.selection.height} m</dd>
-        <dt>Dak</dt><dd>{ROOF[ui.selection.roof ?? ''] ?? ui.selection.roof ?? '–'}</dd>
-        <dt>BAG-id</dt>
+        <dt>{T.built}</dt><dd>{ui.selection.year ?? '–'}</dd>
+        <dt>{T.height}</dt><dd>{ui.selection.height} m</dd>
+        <dt>{T.roof}</dt><dd>{T.roofs[ui.selection.roof ?? ''] ?? ui.selection.roof ?? '–'}</dd>
+        <dt>{T.bagId}</dt>
         <dd><a href={`https://bagviewer.kadaster.nl/lvbag/bag-viewer/?objectId=${ui.selection.id}`} target="_blank" rel="noopener">{ui.selection.id}</a></dd>
       </dl>
       {@render sharePick()}
     {:else if ui.selection.kind === 'tree'}
       {@const t = ui.selection}
-      <h2>{t.species ?? 'Boom'}</h2>
-      {#if t.sci}
+      <h2>{treeName(t) ?? T.tree}</h2>
+      {#if t.sci && i18n.lang === 'en'}
+        <div class="sci">{#if t.species}{T.dutchName}: {t.species}{' · '}{/if}<a href={wikiUrl(t.sci)} target="_blank" rel="noopener">Wikipedia</a></div>
+      {:else if t.sci}
         <div class="sci"><a href={wikiUrl(t.sci)} target="_blank" rel="noopener">{t.sci}</a></div>
       {/if}
       <dl>
-        {#if t.year}<dt>Geplant</dt><dd>{t.year} <span class="age">· {ageText(t.year)}</span></dd>{/if}
-        <dt>Hoogte</dt><dd>{t.height} m</dd>
-        {#if t.nr != null}<dt>Boomnummer</dt><dd>{t.nr}</dd>{/if}
+        {#if t.year}<dt>{T.planted}</dt><dd>{t.year} <span class="age">· {ageText(t.year)}</span></dd>{/if}
+        <dt>{T.height}</dt><dd>{t.height} m</dd>
+        {#if t.nr != null}<dt>{T.treeNr}</dt><dd>{t.nr}</dd>{/if}
       </dl>
       {#if t.nr == null}
-        <p class="muted">Niet in de bomenkaart van de gemeente: gevonden in de hoogtedata (AHN), soort onbekend.</p>
+        <p class="muted">{T.notInRegister}</p>
       {/if}
       {@render sharePick()}
     {:else if vehicle}
       <h2>
-        <span class="chip" style:background={liveryStyle(vehicle.livery).chip} style:color={liveryStyle(vehicle.livery).chipText}>{MODE_NL[vehicle.mode]} {vehicle.route?.n ?? vehicle.trainType ?? ''}</span>
+        <span class="chip" style:background={liveryStyle(vehicle.livery).chip} style:color={liveryStyle(vehicle.livery).chipText}>{T.modes[vehicle.mode]} {vehicle.route?.n ?? vehicle.trainType ?? ''}</span>
       </h2>
       <dl>
-        {#if vehicle.headsign}<dt>Richting</dt><dd>{vehicle.headsign}</dd>{/if}
+        {#if vehicle.headsign}<dt>{T.direction}</dt><dd>{vehicle.headsign}</dd>{/if}
         {#if vehicle.mode === 'train'}
-          <dt>Treinnr.</dt><dd>{vehicle.label}</dd>
-          {#if vehicle.speed != null}<dt>Snelheid</dt><dd>{vehicle.speed} km/u</dd>{/if}
+          <dt>{T.trainNr}</dt><dd>{vehicle.label}</dd>
+          {#if vehicle.speed != null}<dt>{T.speed}</dt><dd>{vehicle.speed} {T.kmh}</dd>{/if}
         {:else}
-          {#if vehicle.live}<dt>Voertuig</dt><dd>{vehicle.label ?? '–'}</dd>{/if}
+          {#if vehicle.live}<dt>{T.vehicle}</dt><dd>{vehicle.label ?? '–'}</dd>{/if}
         {/if}
-        <dt>Vervoerder</dt><dd>{vehicle.operator}</dd>
+        <dt>{T.operator}</dt><dd>{vehicle.operator}</dd>
         {#if !vehicle.live}
-          <dt>Positie</dt><dd>volgens dienstregeling<br /><span class="muted">geen live data voor deze rit</span></dd>
+          <dt>{T.position}</dt><dd>{T.byTimetable}<br /><span class="muted">{T.noLiveTrip}</span></dd>
         {:else}
-          {#if vehicle.trip}<dt>Vertraging</dt><dd>{delayText(vehicle.delay)}</dd>{/if}
-          <dt>Laatste fix</dt><dd>{Math.max(0, Math.round(now / 1000 - vehicle.fixTs))}s oud</dd>
+          {#if vehicle.trip}<dt>{T.delay}</dt><dd>{delayText(vehicle.delay)}</dd>{/if}
+          <dt>{T.lastFix}</dt><dd>{T.secondsOld(Math.max(0, Math.round(now / 1000 - vehicle.fixTs)))}</dd>
         {/if}
       </dl>
       {#if nextStops.length}
-        <h3>Volgende haltes</h3>
+        <h3>{T.nextStops}</h3>
         <ol class="stops">
           {#each nextStops.slice(0, NEXT_SHOWN) as ns}
             <li class:here={ns.here}>
               <span class="time">{hhmm(ns.time)}</span>
-              <span class="name">{stopName(ns.stop.name)}{#if ns.here}<span class="muted">&nbsp;· hier</span>{/if}</span>
+              <span class="name">{stopName(ns.stop.name)}{#if ns.here}<span class="muted">&nbsp;· {T.here}</span>{/if}</span>
               {#if platformText(vehicle.mode, ns.stop.name, ns.stop.platform)}<span class="muted">{platformText(vehicle.mode, ns.stop.name, ns.stop.platform)}</span>{/if}
             </li>
           {/each}
         </ol>
-        {#if nextStops.length > NEXT_SHOWN}<div class="muted">en nog {nextStops.length - NEXT_SHOWN} haltes</div>{/if}
+        {#if nextStops.length > NEXT_SHOWN}<div class="muted">{T.moreStops(nextStops.length - NEXT_SHOWN)}</div>{/if}
       {/if}
       <div class="row between">
-        <label class="row"><input type="checkbox" bind:checked={ui.follow} /> volgen</label>
-        <button class="share" onclick={() => share('vehicle')}>{@render shareIcon()}{shared === 'vehicle' ? sharedMsg : 'Deel link'}</button>
+        <label class="row"><input type="checkbox" bind:checked={ui.follow} /> {T.follow}</label>
+        <button class="share" onclick={() => share('vehicle')}>{@render shareIcon()}{shared === 'vehicle' ? sharedMsg : T.shareLink}</button>
       </div>
     {:else}
-      <p class="muted">Voertuig niet meer in beeld.</p>
+      <p class="muted">{T.gone}</p>
     {/if}
   </section>
 {/if}
 
 <footer class="attribution">
-  Gebouwen © <a href="https://3dbag.nl" target="_blank" rel="noopener">3DBAG</a> (CC BY 4.0) ·
+  {T.buildings} © <a href="https://3dbag.nl" target="_blank" rel="noopener">3DBAG</a> (CC BY 4.0) ·
   BGT © <a href="https://www.pdok.nl" target="_blank" rel="noopener">PDOK/Kadaster</a> ·
-  {#if photoRoofs}Daken: luchtfoto © <a href="https://www.beeldmateriaal.nl" target="_blank" rel="noopener">Beeldmateriaal Nederland</a> (CC BY 4.0) ·{/if}
-  OV <a href="https://ovapi.nl" target="_blank" rel="noopener">OVapi</a>/NDOV ·
-  Treinen © NS ·
-  slepen: schuiven · rechts-slepen: draaien · scrollen: zoomen · klik: info
+  {#if photoRoofs}{T.roofPhoto} © <a href="https://www.beeldmateriaal.nl" target="_blank" rel="noopener">Beeldmateriaal Nederland</a> (CC BY 4.0) ·{/if}
+  {T.transit} <a href="https://ovapi.nl" target="_blank" rel="noopener">OVapi</a>/NDOV ·
+  {T.trains} © NS ·
+  {T.help}
 </footer>

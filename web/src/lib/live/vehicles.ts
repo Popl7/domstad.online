@@ -4,6 +4,7 @@ import {
 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { stats, ui, type Mode } from '../state.svelte';
+import { tr } from '../i18n.svelte';
 import { amsClock } from './clock';
 import { LIVERIES, PARTS, liveryColors, liveryIndex, liveryOf, type Livery } from './livery';
 import { HeightGrid, fromDay, fromStatic, Polyline, type Network, type RouteInfo, type Stop, type Trip } from './transit';
@@ -252,7 +253,7 @@ export class VehicleManager {
     } catch {
       if (!this.net) this.net = fromStatic(await (await fetch('/data/transit.json')).json());
       this.netDate = ymd; // don't retry every poll; next try is after midnight
-      stats.error = 'geen dienstregeling voor vandaag – alleen live posities';
+      stats.error = tr().noTimetable;
     }
     this.grid = await this.loadHeights();
     if (this.grid) for (const l of this.net.lines) l.setHeights(this.grid);
@@ -273,7 +274,7 @@ export class VehicleManager {
       stats.dataAge = Math.max(0, Math.round(Date.now() / 1000 - body.t));
       stats.error = body.errors?.length ? body.errors.join('; ') : '';
     } catch (e) {
-      stats.error = `live data niet bereikbaar (${(e as Error).message})`;
+      stats.error = tr().unreachable((e as Error).message);
     }
   }
 
