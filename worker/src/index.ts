@@ -41,8 +41,8 @@ export interface OutVehicle {
 }
 
 // lag: s between the newest fix and the fetch (how stale the upstream copy was)
-// fails: consecutive failures, for the exponential backoff
-interface SourceState { ok?: number; backoff?: number; err?: string; lag?: number; fails?: number }
+// fails: consecutive failures, for the exponential backoff; at: ms of the last request
+interface SourceState { ok?: number; backoff?: number; err?: string; lag?: number; fails?: number; at?: number }
 
 /** Upstream answered with an error status; carries its Retry-After (seconds) when it sent one. */
 class HttpError extends Error {
@@ -55,6 +55,11 @@ const httpError = (r: Response) => {
 };
 const BACKOFF_MIN_S = 60;
 const BACKOFF_MAX_S = 300;
+// OVapi allows about two requests per rolling minute per IP. Cron fires a few seconds late at
+// random, so refreshes "every 30 s" can land 25 s apart and make it three: space requests by
+// the time since the previous one instead.
+const MIN_GAP_MS: Record<'ov' | 'ns', number> = { ov: 31_000, ns: 0 };
+const MAX_GAP_WAIT_MS = 10_000; // wait at most this long for the gap; otherwise skip this refresh
 export interface VehiclesFile {
   t: number;
   v: OutVehicle[];
@@ -139,9 +144,14 @@ export async function refresh(env: Env): Promise<VehiclesFile> {
       }
       return '';
     };
+    const gapWait = (st.at ?? 0) + MIN_GAP_MS[name] - Date.now();
     if (st.backoff && st.backoff > now) {
       out.errors.push(`${name}: ${st.err ?? 'upstream error'}, retrying soon${reuse()}`);
+    } else if (gapWait > MAX_GAP_WAIT_MS) {
+      reuse(); // too soon after the previous request (e.g. an inline /api refresh): keep its data
     } else {
+      if (gapWait > 0) await new Promise((r) => setTimeout(r, gapWait));
+      st.at = Date.now();
       try {
         const got = await sources[name]();
         out.v.push(...got);
