@@ -32,6 +32,24 @@
 			"bucket_name": "domstad-live-data"
 		}
 	],
+	// The sky over the Dom: one Durable Object relays visitors' cameras (pigeons on the site).
+	// SQLite-backed (new_sqlite_classes): the kind the Workers free plan allows. It stores nothing.
+	"durable_objects": {
+		"bindings": [
+			{
+				"name": "SKY",
+				"class_name": "Sky"
+			}
+		]
+	},
+	"migrations": [
+		{
+			"tag": "v1",
+			"new_sqlite_classes": [
+				"Sky"
+			]
+		}
+	],
 	"vars": {
 		// lon/lat box of the scene + 400 m (printed by pipeline/build_transit.py, = transit.json geo.bbox)
 		"BBOX": "5.0789,52.0644,5.1638,52.1168",

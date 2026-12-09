@@ -7,7 +7,11 @@
 //    keeps the file fresh, the cron leaves it alone and is only the fallback.
 //  - /api/vehicles.json and /api/day-YYYYMMDD.json: same data through the Worker (local dev,
 //    and fallback when the data domain is unreachable). Refreshes inline if the cron is idle.
+//  - /api/sky: WebSocket to the Sky Durable Object (other visitors as pigeons circling the Dom).
 import { decodeVehiclePositions } from './pb';
+import type { Sky } from './sky';
+
+export { Sky } from './sky';
 
 export interface Env {
   ASSETS: Fetcher;
@@ -15,6 +19,7 @@ export interface Env {
   NS_API_KEY?: string;
   BBOX: string; // "minLon,minLat,maxLon,maxLat"
   REFRESHES_PER_MINUTE?: string;
+  SKY: DurableObjectNamespace<Sky>;
 }
 
 const OVAPI = 'https://gtfs.ovapi.nl/nl/vehiclePositions.pb';
@@ -82,6 +87,7 @@ export default {
   async fetch(req: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const { pathname } = new URL(req.url);
     if (pathname === '/api/vehicles.json' || pathname === '/api/vehicles') return serveVehicles(env, ctx);
+    if (pathname === '/api/sky') return env.SKY.get(env.SKY.idFromName('dom')).fetch(req);
     const day = pathname.match(/^\/api\/(day-\d{8}\.json)$/);
     if (day) return serveDay(req, env, day[1]);
     if (pathname.startsWith('/api/')) return new Response('not found', { status: 404 });

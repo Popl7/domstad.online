@@ -129,6 +129,11 @@
   {#if stats.late > 0}
     <div class="muted"><span class="late-dot"></span>{T.late(stats.late)}</div>
   {/if}
+  {#if stats.others > 0}
+    <div class="muted">
+      <button class="plain" title={T.othersTitle} onclick={() => world.resetView?.()}><span class="pigeon-dot"></span>{T.others(stats.others)}</button>
+    </div>
+  {/if}
   {#if stats.tilesLoading > 0}
     <div class="muted">{T.loadingCity} {stats.tilesLoaded}/100</div>
   {/if}

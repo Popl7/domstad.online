@@ -88,6 +88,7 @@ export const stats = $state({
   dataAge: 0, // s: age of the vehicles.json snapshot at the last poll
   updated: 0, // ms epoch of last successful poll
   error: '',
+  others: 0, // other visitors here now (their pigeons circle the Dom)
 });
 
 export function currentSeason(): Season {

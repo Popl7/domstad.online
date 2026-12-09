@@ -73,6 +73,8 @@ button.share svg path { vector-effect: non-scaling-stroke; }
 }
 .late-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #ff8a1f; box-shadow: 0 0 5px #ff8a1f; margin-right: 6px; vertical-align: middle; }
 .sched-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #fdec9a; margin-right: 6px; vertical-align: middle; }
+button.plain { background: none; border: 0; padding: 0; color: inherit; text-align: left; text-decoration: underline dotted; text-underline-offset: 3px; }
+.pigeon-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #8d93a0; margin-right: 6px; vertical-align: middle; }
 .inspect h3 { margin: 8px 0 3px; font-size: 12px; font-weight: 600; color: var(--muted); }
 .stops { list-style: none; margin: 0 0 6px; padding: 0; }
 .stops li { display: grid; grid-template-columns: 3em 1fr auto; gap: 8px; align-items: baseline; }

@@ -19,6 +19,8 @@
   import { Fireworks } from './fireworks';
   import { DomLights } from './domLights';
   import { KeyControls } from './keys';
+  import { Pigeons } from './pigeons';
+  import { SkyLink, type Cam } from '../live/sky';
   import { decemberLights, fireworks, smoke } from '../calendar';
   import {
     currentSeason, initialCam, initialPick, initialStop, initialVehicle, photoRoofs, pickKey, sceneDate, ui, type Mode,
@@ -79,6 +81,13 @@
   // the Dom tower lit at night
   const domLights = new DomLights(uniforms.uDomFlood.value);
   scene.add(domLights.group);
+  // other visitors, as pigeons circling the Dom (not in eco mode, nor while the tab is hidden)
+  const sky = new SkyLink();
+  const pigeons = new Pigeons();
+  scene.add(pigeons.mesh);
+  let tabVisible = !document.hidden;
+  const onVisibility = () => (tabVisible = !document.hidden);
+  const myCam: Cam = [0, 0, 0, 0, 0];
   vehicles.onNetwork = () => {
     stopLayer.setGroups(vehicles.network?.stopGroups ?? [], (x, z) => vehicles.ground(x, z));
     fw.setLines(vehicles.network?.lines ?? []);
@@ -280,12 +289,14 @@
     el.addEventListener('pointerup', onUp);
     tiles.init().then(() => { tiles.update(camera.position); resolvePick(); });
     vehicles.start();
+    document.addEventListener('visibilitychange', onVisibility);
     return () => {
       el.removeEventListener('pointerdown', onDown);
       el.removeEventListener('pointerup', onUp);
+      document.removeEventListener('visibilitychange', onVisibility);
     };
   });
-  onDestroy(() => { vehicles.stop(); controls.dispose(); keys.dispose(); });
+  onDestroy(() => { vehicles.stop(); sky.setActive(false); controls.dispose(); keys.dispose(); });
 
   // ---------------------------------------------------------------- shared links
   // A ?v= link names a vehicle that only exists once the live data (or the timetable) is in:
@@ -413,6 +424,7 @@
       fw.setState(fireworks(date), controls.target, vehicles.viewDist);
       uniforms.uNight.value = env.night;
       vehicles.setNight(env.night);
+      pigeons.setNight(env.night);
       facadeText.update(env.night, camera.position);
       const december = decemberLights(date);
       festive.setState(december, env.night);
@@ -426,6 +438,12 @@
     festive.update(festiveTime, pxPerMetre);
     domLights.update(festiveTime, pxPerMetre);
     fw.update(rawDt, pxPerMetre);
+
+    sky.setActive(tabVisible && !ui.eco);
+    myCam[0] = camera.position.x; myCam[1] = camera.position.y; myCam[2] = camera.position.z;
+    myCam[3] = controls.target.x; myCam[4] = controls.target.z;
+    sky.update(rawDt, myCam);
+    pigeons.update(Math.min(rawDt, 0.25), sky.others, camera.position, pxPerMetre / renderer.getPixelRatio());
 
     urlTimer -= dt;
     if (urlTimer <= 0) { urlTimer = 1; world.syncUrl?.(); }
