@@ -4,6 +4,12 @@ Every finished ticket, newest first. Versions: a minor step per feature, a patch
 Times are Europe/Amsterdam. Entries up to 0.30.1 were written afterwards from the git history and list
 their commits.
 
+## 0.36.0 · 2026-12-10 11:11
+
+**Neighbourhood and "mail this tree".** A register tree's panel shows its neighbourhood (buurt) and
+district (wijk) from the municipal tree map, and a "Mail deze boom" link to the city's mail-a-tree
+address for that tree.
+
 ## 0.35.0 · 2026-12-10 10:50
 
 **Addresses.** The building pane shows the building's addresses: one in full with its postcode, or a

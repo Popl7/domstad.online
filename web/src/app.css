@@ -52,6 +52,7 @@ html, body, #app { margin: 0; height: 100%; overflow: hidden; background: #0b132
 .inspect .sci { margin: -4px 0 6px; font-size: 12px; font-style: italic; }
 .inspect .sci a { color: var(--muted); }
 .inspect .age { color: var(--muted); }
+.inspect .mail-tree { margin: 0 0 6px; font-size: 12px; }
 .inspect .addresses { margin: -2px 0 8px; line-height: 1.35; }
 .inspect .addresses .searched { font-weight: 600; }
 .inspect .addresses .muted { margin-top: 1px; }

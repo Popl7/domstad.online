@@ -333,10 +333,15 @@
       <dl>
         {#if t.year}<dt>{T.planted}</dt><dd>{t.year} <span class="age">· {ageText(t.year)}</span></dd>{/if}
         <dt>{T.height}</dt><dd>{t.height} m</dd>
+        {#if t.buurt}<dt>{T.buurt}</dt><dd>{t.buurt}</dd>{/if}
+        {#if t.wijk}<dt>{T.wijk}</dt><dd>{t.wijk}</dd>{/if}
         {#if t.nr != null}<dt>{T.treeNr}</dt><dd>{t.nr}</dd>{/if}
       </dl>
       {#if t.nr == null}
         <p class="muted">{T.notInRegister}</p>
+      {:else}
+        <!-- the municipality's "mail a tree" address: every register tree has one, from its number -->
+        <p class="mail-tree"><a href={`mailto:maileenboom+${t.nr}@utrecht.nl`}>{T.mailTree}</a></p>
       {/if}
       {@render sharePick()}
     {:else if ui.selection.kind === 'stop'}

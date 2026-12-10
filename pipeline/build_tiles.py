@@ -579,6 +579,9 @@ def main():
     register = defaultdict(list)
     records = json.loads((RAW / "trees" / "bomen.json").read_text())
     clean_names(records)
+    # neighbourhoods (with their district) once in index.json; each tree row points into the list
+    areas = sorted({(t["buurt"], t["wijk"]) for t in records if t.get("buurt")})
+    area_of = {a: k for k, a in enumerate(areas)}
     for t in records:
         if (k := tile_of(t["x"], t["y"])) is not None:
             register[k].append(t)
@@ -614,7 +617,8 @@ def main():
                 if not mb.empty:
                     mb.write(TILES_OUT / f"{i}_{j}_{lod}.glb")
             info = [[b["id"], b["year"], b["height"], b["roof"]] for b in bl]
-            info += [["t", (r := t["rec"] or {}).get("nr"), r.get("year"), t["h"], r.get("nl"), r.get("sci")]
+            info += [["t", (r := t["rec"] or {}).get("nr"), r.get("year"), t["h"], r.get("nl"), r.get("sci"),
+                      area_of.get((r.get("buurt"), r.get("wijk")))]
                      for t in trees]
             (OUT_TILES / f"{i}_{j}.json").write_text(json.dumps(info, separators=(",", ":")))
             x0, y0, x1, y1 = tile_bbox(i, j)
@@ -625,7 +629,7 @@ def main():
         return
     (OUT_TILES / "index.json").write_text(json.dumps({
         "tile": TILE, "nx": NX, "ny": NY, "origin_rd": [OX, OY],
-        "bbox_rd": BBOX, "classes": CLS, "tiles": index,
+        "bbox_rd": BBOX, "classes": CLS, "areas": areas, "tiles": index,
     }, indent=1))
 
 

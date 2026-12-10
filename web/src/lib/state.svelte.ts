@@ -26,6 +26,8 @@ export interface TreeSel {
   height: number;
   species: string | null; // Dutch name
   sci: string | null;     // scientific name, with cultivar
+  buurt: string | null;   // neighbourhood and district, from the register
+  wijk: string | null;
 }
 /** A stop or station (all its platforms and bays), showing its departure board. */
 export interface StopSel {

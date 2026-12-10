@@ -5,6 +5,8 @@ import { stats } from '../state.svelte';
 
 interface TileIndex {
   tile: number;
+  /** Neighbourhoods of the register trees: [buurt, wijk]; a tree row holds an index into this list. */
+  areas?: [string, string][];
   tiles: { i: number; j: number; x: number; z: number; n: number }[];
 }
 
@@ -18,7 +20,7 @@ export interface Tile {
   loading0?: boolean;
   loading1?: boolean;
   // buildings: [BAG id, year, height, roof type]; trees: ['t', tree number, planting year, height, Dutch name,
-  // scientific name]. Row k describes feature id k + 1.
+  // scientific name, neighbourhood (index into TileManager.areas)]. Row k describes feature id k + 1.
   info?: Promise<Row[]>;
 }
 
@@ -42,6 +44,8 @@ export class TileManager {
   /** Tiles whose nearest point is farther than this (m, on the ground) are not drawn; Eco 2 puts the fog's
    *  far end here, so the edge doesn't show (the background is the fog colour). */
   far = Infinity;
+  /** Neighbourhoods [buurt, wijk] of the register trees (index.json). */
+  areas: [string, string][] = [];
 
   constructor(private material: Material) {
     this.group.name = 'city';
@@ -50,6 +54,7 @@ export class TileManager {
   async init() {
     const idx: TileIndex = await (await fetch('/tiles/index.json')).json();
     this.tileSize = idx.tile;
+    this.areas = idx.areas ?? [];
     this.tiles = idx.tiles.map((t) => ({ i: t.i, j: t.j, x: t.x, z: t.z }));
   }
 

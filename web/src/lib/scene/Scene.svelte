@@ -227,8 +227,10 @@
   function select(tile: Tile, mid: number, info: (string | number | null)[]) {
     const name = `${tile.i}_${tile.j}`;
     if (info[0] === 't') {
+      const area = typeof info[6] === 'number' ? tiles.areas[info[6]] : undefined;
       ui.selection = { kind: 'tree', tile: name, mid, nr: info[1] as number | null, year: info[2] as number | null,
-        height: info[3] as number, species: info[4] as string | null, sci: (info[5] ?? null) as string | null };
+        height: info[3] as number, species: info[4] as string | null, sci: (info[5] ?? null) as string | null,
+        buurt: area?.[0] ?? null, wijk: area?.[1] ?? null };
     } else {
       ui.selection = { kind: 'building', tile: name, mid, id: info[0] as string, year: info[1] as number | null,
         height: info[2] as number, roof: info[3] as string | null };
