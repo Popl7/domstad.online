@@ -40,6 +40,30 @@ const fragmentShader = /* glsl */ `
   }
 `;
 
+/** A flat ribbon along a line from s0 to s1, lifted onto the road or track. Attributes: aSide (the unit
+ *  sideways vector, for a width set in the vertex shader) and aS (distance along the line). */
+export function ribbonGeometry(line: Polyline, s0: number, s1: number, lift = LIFT): BufferGeometry {
+  const n = Math.max(2, Math.ceil((s1 - s0) / STEP) + 1);
+  const pos = new Float32Array(n * 6), side = new Float32Array(n * 6), along = new Float32Array(n * 2);
+  const idx: number[] = [];
+  const p = { x: 0, z: 0, h: 0, y: 0 };
+  for (let k = 0; k < n; k++) {
+    const s = Math.min(s1, s0 + k * STEP);
+    line.at(s, p);
+    const y = (p.y ?? 0) + lift, cx = Math.cos(p.h), cz = -Math.sin(p.h);
+    pos.set([p.x, y, p.z, p.x, y, p.z], k * 6);
+    side.set([cx, 0, cz, -cx, 0, -cz], k * 6);
+    along[2 * k] = along[2 * k + 1] = s;
+    if (k > 0) { const a = 2 * k - 2; idx.push(a, a + 2, a + 1, a + 1, a + 2, a + 3); }
+  }
+  const geo = new BufferGeometry();
+  geo.setAttribute('position', new Float32BufferAttribute(pos, 3));
+  geo.setAttribute('aSide', new Float32BufferAttribute(side, 3));
+  geo.setAttribute('aS', new Float32BufferAttribute(along, 1));
+  geo.setIndex(idx);
+  return geo;
+}
+
 /** The route of the selected vehicle: a dashed ribbon along its line (the part already driven faded)
  *  with a disc in the same colours at every stop. Hidden parts (behind buildings) show faintly, like an x-ray. */
 export class RouteOverlay {
@@ -80,23 +104,7 @@ export class RouteOverlay {
     this.stops = stops.slice(0, MAX_STOPS);
     if (!line) return;
 
-    const n = Math.max(2, Math.ceil(line.length / STEP) + 1);
-    const pos = new Float32Array(n * 6), side = new Float32Array(n * 6), along = new Float32Array(n * 2);
-    const idx: number[] = [];
-    for (let k = 0; k < n; k++) {
-      const s = Math.min(line.length, k * STEP);
-      const p = line.at(s, this.p);
-      const y = (p.y ?? 0) + LIFT, cx = Math.cos(p.h), cz = -Math.sin(p.h);
-      pos.set([p.x, y, p.z, p.x, y, p.z], k * 6);
-      side.set([cx, 0, cz, -cx, 0, -cz], k * 6);
-      along[2 * k] = along[2 * k + 1] = s;
-      if (k > 0) { const a = 2 * k - 2; idx.push(a, a + 2, a + 1, a + 1, a + 2, a + 3); }
-    }
-    const geo = new BufferGeometry();
-    geo.setAttribute('position', new Float32BufferAttribute(pos, 3));
-    geo.setAttribute('aSide', new Float32BufferAttribute(side, 3));
-    geo.setAttribute('aS', new Float32BufferAttribute(along, 1));
-    geo.setIndex(idx);
+    const geo = ribbonGeometry(line, 0, line.length);
     const mat = (xray: boolean) => new ShaderMaterial({
       uniforms: this.uniforms, vertexShader, fragmentShader, transparent: true, depthWrite: false,
       depthTest: !xray, side: DoubleSide, defines: xray ? { XRAY: '' } : {},

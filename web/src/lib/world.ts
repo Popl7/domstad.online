@@ -11,6 +11,8 @@ export const world: {
   /** Select a stop or station and bring the camera to it. */
   focusStop?: (key: string) => void;
   resetView?: () => void;
+  /** Fly to the track an NS disruption affects (by its id), when it lies in the scene. */
+  focusDisruption?: (id: string) => void;
   /** Turn the view to north up, keeping where it looks, its distance and tilt (compass rose, N key). */
   north?: () => void;
   /** A stop or station by its key (StopGroup.key). */

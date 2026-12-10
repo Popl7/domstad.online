@@ -8,6 +8,9 @@
 //  - /api/vehicles.json and /api/day-YYYYMMDD.json: same data through the Worker (local dev,
 //    and fallback when the data domain is unreachable). Refreshes inline if the cron is idle.
 //  - /api/sky: WebSocket to the Sky Durable Object (other visitors as pigeons circling the Dom).
+//  - cron also fetches NS disruptions (faults, works, calamities) about every 2 minutes into
+//    disruptions.json, only those touching the scene or a station next to it; /api/disruptions.json
+//    serves it (and refreshes inline when stale, for local dev).
 import { decodeVehiclePositions } from './pb';
 import type { Sky } from './sky';
 
@@ -24,6 +27,11 @@ export interface Env {
 
 const OVAPI = 'https://gtfs.ovapi.nl/nl/vehiclePositions.pb';
 const NS = 'https://gateway.apiportal.ns.nl/virtual-train-api/vehicle';
+const NS_DISRUPTIONS = 'https://gateway.apiportal.ns.nl/reisinformatie-api/api/v3/disruptions?isActive=true';
+const DISRUPTIONS_KEY = 'disruptions.json';
+const DISRUPTIONS_EVERY_S = 110; // the cron fetches them at most this often (about every 2 minutes)
+const DISRUPTIONS_STALE_S = 300; // /api refreshes inline when the stored copy is older than this
+const DISRUPTION_REACH_DEG = 0.06; // ~6 km around the scene: its stations and the ones next to it
 const UA = 'domstad-live (hobby 3D transit map)';
 const MAX_FIX_AGE_S = 300;  // drop vehicles whose last fix is older than this
 const LAST_GOOD_S = 600;    // keep a failed source's previous vehicles this long
@@ -88,6 +96,7 @@ export default {
     const { pathname } = new URL(req.url);
     if (pathname === '/api/vehicles.json' || pathname === '/api/vehicles') return serveVehicles(env, ctx);
     if (pathname === '/api/sky') return env.SKY.get(env.SKY.idFromName('dom')).fetch(req);
+    if (pathname === '/api/disruptions.json') return serveDisruptions(env);
     const day = pathname.match(/^\/api\/(day-\d{8}\.json)$/);
     if (day) return serveDay(req, env, day[1]);
     if (pathname.startsWith('/api/')) return new Response('not found', { status: 404 });
@@ -98,11 +107,13 @@ export default {
     // Cron runs once a minute at most, so refresh several times spread over the minute. Waiting
     // costs no CPU time; a scheduled handler may run for up to 15 minutes.
     const runs = Math.max(1, Math.min(6, Number(env.REFRESHES_PER_MINUTE ?? 2) || 1));
+    const disruptions = refreshDisruptions(env).catch((e) => console.error('disruptions failed', e));
     for (let k = 0; k < runs; k++) {
       const wait = ev.scheduledTime + (k * 60_000) / runs - Date.now();
       if (wait > 0) await new Promise((r) => setTimeout(r, wait));
       await refresh(env).catch((e) => console.error('refresh failed', e));
     }
+    await disruptions;
   },
 };
 
@@ -241,6 +252,85 @@ async function fetchNs(env: Env, keep: (la: number, lo: number) => boolean, now:
     });
   }
   return out;
+}
+
+// ---------------------------------------------------------------- NS disruptions
+/** A disruption as the site needs it. affected: the stations of each stretch actually affected, in
+ *  order (NS: publicationSections[].consequence.section); published: every station it is reported for. */
+export interface Disruption {
+  id: string;
+  type: 'DISRUPTION' | 'MAINTENANCE' | 'CALAMITY' | string;
+  title: string;
+  level?: string;     // e.g. LESS_TRAINS, NO_TRAINS
+  impact?: number;    // 1..5
+  situation?: string; // "Door werkzaamheden: tussen Bodegraven en Alphen a/d Rijn rijden er minder treinen."
+  cause?: string;
+  advice?: string;
+  until?: string;     // NS's own words ("Dit duurt tot ongeveer 12:15 uur."), else the end time
+  start?: string;
+  end?: string;
+  affected: string[][];
+  published: string[];
+}
+export interface DisruptionsFile { t: number; d: Disruption[]; error?: string }
+
+async function fetchDisruptions(env: Env): Promise<Disruption[]> {
+  if (!env.NS_API_KEY) return [];
+  const r = await fetch(NS_DISRUPTIONS, {
+    headers: { 'Ocp-Apim-Subscription-Key': env.NS_API_KEY, 'user-agent': UA },
+    signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+  });
+  if (!r.ok) throw httpError(r);
+  const list: any[] = await r.json();
+  const [w, s, e, n] = env.BBOX.split(',').map(Number);
+  const near = (st: any) => {
+    const la = Number(st?.coordinate?.lat), lo = Number(st?.coordinate?.lng);
+    return lo >= w - DISRUPTION_REACH_DEG && lo <= e + DISRUPTION_REACH_DEG
+      && la >= s - DISRUPTION_REACH_DEG && la <= n + DISRUPTION_REACH_DEG;
+  };
+  const out: Disruption[] = [];
+  for (const x of Array.isArray(list) ? list : []) {
+    const secs: any[] = x.publicationSections ?? [];
+    const published = secs.flatMap((p) => p?.section?.stations ?? []);
+    const affectedSt = secs.map((p) => p?.consequence?.section?.stations ?? []).filter((a) => a.length);
+    if (![...published, ...affectedSt.flat()].some(near)) continue;
+    const span = (x.timespans ?? [])[0] ?? {};
+    const level = secs.map((p) => p?.consequence?.level).find(Boolean);
+    out.push({
+      id: String(x.id), type: x.type, title: String(x.title ?? '').replace(/\.$/, ''),
+      level, impact: x.impact?.value,
+      situation: span.situation?.label, cause: span.cause?.label,
+      advice: (span.advices ?? []).filter(Boolean).join(' ') || undefined,
+      until: x.expectedDuration?.description, start: x.start, end: x.end,
+      affected: affectedSt.map((a: any[]) => a.map((st) => String(st.name))),
+      published: [...new Set(published.map((st) => String(st.name)))],
+    });
+  }
+  return out;
+}
+
+/** Fetch the disruptions and store them, unless the stored copy is recent; keeps it on an error. */
+async function refreshDisruptions(env: Env, minAge = DISRUPTIONS_EVERY_S): Promise<DisruptionsFile> {
+  const now = Math.floor(Date.now() / 1000);
+  const prevObj = await env.DATA.get(DISRUPTIONS_KEY);
+  const prev: DisruptionsFile | null = prevObj ? await prevObj.json() : null;
+  if (prev && now - prev.t < minAge) return prev;
+  let file: DisruptionsFile;
+  try {
+    file = { t: now, d: await fetchDisruptions(env) };
+  } catch (e) {
+    // keep showing what we had; t moves on so the next try waits its turn
+    file = { t: now, d: prev?.d ?? [], error: (e as Error).message };
+  }
+  await env.DATA.put(DISRUPTIONS_KEY, JSON.stringify(file), {
+    httpMetadata: { contentType: 'application/json', cacheControl: 'public, max-age=60' },
+  });
+  return file;
+}
+
+async function serveDisruptions(env: Env): Promise<Response> {
+  const file = await refreshDisruptions(env, DISRUPTIONS_STALE_S).catch(() => null);
+  return json(JSON.stringify(file ?? { t: Math.floor(Date.now() / 1000), d: [] }), 60);
 }
 
 const round = (x: number, d: number) => Math.round(x * 10 ** d) / 10 ** d;

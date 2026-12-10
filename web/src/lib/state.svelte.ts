@@ -1,3 +1,5 @@
+import type { Disruption } from './live/disruptions';
+
 export type Season = 'spring' | 'summer' | 'autumn' | 'winter' | 'snow';
 export type Mode = 'bus' | 'tram' | 'train';
 /** Where you sit when riding along in the front car: the driver's seat, or a window seat on either side. */
@@ -35,7 +37,17 @@ export interface StopSel {
   kind: 'stop';
   key: string; // StopGroup.key
 }
-export type Selection = BuildingSel | VehicleSel | TreeSel | StopSel;
+/** The list of NS disruptions touching the scene (live/disruptions.ts). */
+export interface DisruptionsSel {
+  kind: 'disruptions';
+}
+export type Selection = BuildingSel | VehicleSel | TreeSel | StopSel | DisruptionsSel;
+
+/** NS disruptions (faults, works, calamities) touching the scene or a station next to it, newest poll. */
+export const disruptionState = $state({
+  list: [] as Disruption[],
+  onMap: [] as string[], // ids of those with affected track in the scene (drawn, and "show" flies there)
+});
 
 /**
  * Eco levels: 0 off; 1 Eco (30 fps, 1x resolution, no shadows, slower polling); 2 Eco 2 for really slow

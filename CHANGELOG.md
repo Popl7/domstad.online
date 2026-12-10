@@ -4,6 +4,13 @@ Every finished ticket, newest first. Versions: a minor step per feature, a patch
 Times are Europe/Amsterdam. Entries up to 0.30.1 were written afterwards from the git history and list
 their commits.
 
+## 0.38.0 · 2026-12-10 11:26
+
+**Railway disruptions.** NS faults, engineering works and calamities around Utrecht come in about every 2
+minutes. The affected track glows on the map, red for a fault and orange for works. A line in the panel
+("1 storing · 1× werkzaamheden op het spoor") opens the list: what is going on, the cause, until when and
+NS's advice, with a button that flies to the track when it lies in the map.
+
 ## 0.37.0 · 2026-12-10 11:13
 
 **Infi's floor.** The top floor of the south end of the office strip along the tracks (Arthur van

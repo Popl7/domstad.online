@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { photoRoofs, sceneDate, setEco, stats, ui, view } from '../state.svelte';
+  import { disruptionState, photoRoofs, sceneDate, setEco, stats, ui, view } from '../state.svelte';
+  import { disruptionColor } from '../scene/disruptionLayer';
   import { countdown, happyNewYear, kingsDay } from '../calendar';
   import { world } from '../world';
   import { shareView } from '../url';
@@ -150,6 +151,7 @@
       : s?.kind === 'building' ? `${s.part === 'infi' ? 'Infi' : T.buildingTitle(s.year)} · ${BRAND}`
       : s?.kind === 'tree' ? `${treeName(s) ?? T.tree} · ${BRAND}`
       : s?.kind === 'stop' ? `${stopName(stopGroup?.name ?? s.key)} · ${BRAND}`
+      : s?.kind === 'disruptions' ? `${T.disruptionsTitle} · ${BRAND}`
       : T.pageTitle;
   }
   const pageTitle = $derived(titleOf(vehicle, ui.selection?.kind === 'vehicle' ? null : ui.selection));
@@ -241,6 +243,14 @@
   {#if stats.late > 0}
     <div class="muted"><span class="late-dot"></span>{T.late(stats.late)}</div>
   {/if}
+  {#if disruptionState.list.length}
+    {@const faults = disruptionState.list.filter((d) => d.type !== 'MAINTENANCE').length}
+    <div class="muted">
+      <button class="plain" onclick={() => (ui.selection = { kind: 'disruptions' })}>
+        <span class="disruption-dot" style:--c={disruptionColor(faults ? 'DISRUPTION' : 'MAINTENANCE')}></span>{T.disruptions(faults, disruptionState.list.length - faults)}
+      </button>
+    </div>
+  {/if}
   {#if stats.others > 0}
     <div class="muted">
       <button class="plain" title={T.othersTitle} onclick={() => world.resetView?.()}><span class="pigeon-dot"></span>{T.others(stats.others)}</button>
@@ -301,7 +311,7 @@
 </section>
 
 {#if ui.selection}
-  <section class="panel inspect" class:wide={ui.selection.kind === 'stop'}>
+  <section class="panel inspect" class:wide={ui.selection.kind === 'stop'} class:scroll={ui.selection.kind === 'disruptions'}>
     <button class="close" onclick={() => (ui.selection = null)} aria-label={T.close}>×</button>
     {#if ui.selection.kind === 'building' && ui.selection.part === 'infi'}
       <h2>Infi</h2>
@@ -383,6 +393,26 @@
         {/if}
         {@render sharePick()}
       {/if}
+    {:else if ui.selection.kind === 'disruptions'}
+      <h2>{T.disruptionsTitle}</h2>
+      {#each disruptionState.list as d (d.id)}
+        <div class="disruption">
+          <div class="d-head">
+            <span class="d-kind" style:--c={disruptionColor(d.type)}>{T.disruptionKind(d.type)}</span>
+            <strong>{d.title}</strong>
+          </div>
+          {#if d.situation}<p>{d.situation}</p>{/if}
+          {#if d.cause}<div class="muted">{T.cause}: {d.cause}</div>{/if}
+          {#if d.until}<div class="muted">{d.until}</div>{:else if d.end}<div class="muted">{T.untilDate(d.end)}</div>{/if}
+          {#if d.advice}<p class="muted">{d.advice}</p>{/if}
+          {#if disruptionState.onMap.includes(d.id)}
+            <button class="d-show" onclick={() => world.focusDisruption?.(d.id)}>{T.showOnMap}</button>
+          {/if}
+        </div>
+      {:else}
+        <p class="muted">{T.noDisruptions}</p>
+      {/each}
+      <p class="muted d-source">{T.disruptionsSource}</p>
     {:else if vehicle}
       <h2>
         <span class="chip" style:background={liveryStyle(vehicle.livery).chip} style:color={liveryStyle(vehicle.livery).chipText}>{T.modes[vehicle.mode]} {vehicle.route?.n ?? vehicle.trainType ?? ''}</span>

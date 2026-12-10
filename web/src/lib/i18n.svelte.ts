@@ -68,6 +68,16 @@ const nl = {
   autoEco: (name: string, fps: number) => `${name} staat aan: dit apparaat haalde ${fps} beelden per seconde`,
   scheduled: (n: number) => `${n} volgens dienstregeling (geen live positie)`,
   late: (n: number) => `${n} met 3+ min vertraging`,
+  disruptions: (faults: number, works: number) =>
+    [faults ? `${faults} ${faults === 1 ? 'storing' : 'storingen'}` : '', works ? `${works}× werkzaamheden` : '']
+      .filter(Boolean).join(' · ') + ' op het spoor',
+  disruptionsTitle: 'Storingen op het spoor',
+  disruptionKind: (type: string): string => (type === 'MAINTENANCE' ? 'Werkzaamheden' : type === 'CALAMITY' ? 'Calamiteit' : 'Storing'),
+  cause: 'Oorzaak',
+  untilDate: (iso: string) => `tot ${new Date(iso).toLocaleString('nl-NL', { day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' })}`,
+  showOnMap: 'Bekijk op de kaart',
+  noDisruptions: 'Geen storingen of werkzaamheden rond Utrecht.',
+  disruptionsSource: 'Bron: NS, elke 2 minuten bijgewerkt.',
   others: (n: number) => `${n} andere ${n === 1 ? 'bezoeker' : 'bezoekers'} hier: de duiven rond de Dom`,
   othersTitle: 'naar de Dom, waar de duiven vliegen',
   loadingCity: 'stad laden…',
@@ -171,6 +181,16 @@ const en: typeof nl = {
   autoEco: (name, fps) => `${name} is on: this device managed ${fps} frames per second`,
   scheduled: (n) => `${n} from the timetable (no live position)`,
   late: (n) => `${n} running 3+ min late`,
+  disruptions: (faults, works) =>
+    [faults ? `${faults} ${faults === 1 ? 'disruption' : 'disruptions'}` : '', works ? `${works}× engineering works` : '']
+      .filter(Boolean).join(' · ') + ' on the railway',
+  disruptionsTitle: 'Railway disruptions',
+  disruptionKind: (type) => (type === 'MAINTENANCE' ? 'Engineering works' : type === 'CALAMITY' ? 'Major disruption' : 'Disruption'),
+  cause: 'Cause',
+  untilDate: (iso: string) => `until ${new Date(iso).toLocaleString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' })}`,
+  showOnMap: 'Show on the map',
+  noDisruptions: 'No disruptions or engineering works around Utrecht.',
+  disruptionsSource: 'Source: NS, updated every 2 minutes.',
   others: (n) => `${n} other ${n === 1 ? 'visitor' : 'visitors'} here: the pigeons round the Dom`,
   othersTitle: 'to the Dom, where the pigeons fly',
   loadingCity: 'loading city…',

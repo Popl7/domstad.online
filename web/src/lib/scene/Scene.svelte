@@ -14,6 +14,8 @@
   import { VehicleManager, vehicleSpan } from '../live/vehicles';
   import { liveryStyle } from '../live/livery';
   import { RouteOverlay } from './route';
+  import { DisruptionLayer } from './disruptionLayer';
+  import { stretches, watchDisruptions, type Stretch } from '../live/disruptions';
   import { StopLayer } from './stops';
   import { Festive } from './festive';
   import { Fireworks } from './fireworks';
@@ -30,7 +32,7 @@
   import { decemberLights, fireworks, kingsDay, smoke } from '../calendar';
   import {
     autoEco, currentSeason, ecoChosen, noAutoEco, initialCam, initialPick, initialSeat, initialStop, initialVehicle, photoRoofs, pickKey,
-    sceneDate, stats, ui, view, type Mode, type Seat,
+    disruptionState, sceneDate, stats, ui, view, type Mode, type Seat,
   } from '../state.svelte';
   import { watchIdle } from '../idle';
   import { writeView } from '../url';
@@ -76,6 +78,19 @@
   const facadeText = createFacadeText();
   const route = new RouteOverlay();
   scene.add(tiles.group, vehicles.group, facadeText.mesh, route.group);
+  // NS disruptions: the affected track glows; rebuilt when the list or the timetable changes
+  const disruptionLayer = new DisruptionLayer();
+  scene.add(disruptionLayer.group);
+  let disruptionStretches: Stretch[] = [];
+  let builtFor: { list: unknown; net: unknown } = { list: null, net: null };
+  function updateDisruptions() {
+    const list = disruptionState.list, net = vehicles.network;
+    if (list === builtFor.list && net === builtFor.net) return;
+    builtFor = { list, net };
+    disruptionStretches = net ? stretches(net, list) : [];
+    disruptionLayer.set(disruptionStretches);
+    disruptionState.onMap = [...new Set(disruptionStretches.map((st) => st.id))];
+  }
   world.vehicles = vehicles;
 
   // stop and station signs; their departure boards open in the HUD
@@ -379,6 +394,22 @@
       return;
     }
   };
+  /** Fly to the middle of the track a disruption affects, far enough back to see all of it. */
+  world.focusDisruption = (id) => {
+    const mine = disruptionStretches.filter((st) => st.id === id);
+    if (!mine.length) return;
+    const long = mine.reduce((a, b) => (b.s1 - b.s0 > a.s1 - a.s0 ? b : a));
+    const p = long.line.at((long.s0 + long.s1) / 2, { x: 0, z: 0, h: 0, y: 0 });
+    const y = p.y ?? vehicles.ground(p.x, p.z);
+    const back = Math.max(300, Math.min(1600, (long.s1 - long.s0) * 0.7));
+    const dx = camera.position.x - controls.target.x, dz = camera.position.z - controls.target.z;
+    const flat = Math.hypot(dx, dz) || 1;
+    leaveSeat();
+    ui.follow = false;
+    north.stop();
+    flight.start(camera, controls, new Vector3(p.x, y, p.z),
+      new Vector3(p.x + (dx / flat) * back, y + back * 1.05, p.z + (dz / flat) * back));
+  };
   world.resetView = () => {
     flight.stop();
     leaveSeat();
@@ -395,8 +426,10 @@
     vehicles.start();
     document.addEventListener('visibilitychange', onVisibility);
     const unwatchIdle = watchIdle();
+    const unwatchDisruptions = watchDisruptions();
     return () => {
       unwatchIdle();
+      unwatchDisruptions();
       el.removeEventListener('pointerdown', onDown);
       el.removeEventListener('pointerup', onUp);
       document.removeEventListener('visibilitychange', onVisibility);
@@ -616,6 +649,8 @@
       uniforms.uWinColor.value.setRGB(1.0, december ? 0.68 : 0.78, december ? 0.34 : 0.45);
     }
     festiveTime += rawDt;
+    updateDisruptions();
+    disruptionLayer.update(festiveTime, vehicles.viewDist, ride.active);
     renderer.getDrawingBufferSize(drawSize);
     const pxPerMetre = drawSize.y / (2 * Math.tan((camera.fov * Math.PI) / 360));
     festive.update(festiveTime, pxPerMetre);

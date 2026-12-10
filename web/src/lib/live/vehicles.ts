@@ -219,7 +219,8 @@ function markerTexture() {
 
 // Index into DATA_BASES of the base that last answered; tried first next time.
 let goodBase = 0;
-async function fetchFirst(path: string): Promise<Response> {
+/** Fetch a data file from the first base that answers (the R2 data domain, else the Worker). */
+export async function fetchFirst(path: string): Promise<Response> {
   let last: unknown;
   const order = [goodBase, ...DATA_BASES.keys()].filter((v, i, a) => a.indexOf(v) === i);
   for (const i of order) {

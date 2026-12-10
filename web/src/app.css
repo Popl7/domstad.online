@@ -45,6 +45,7 @@ html, body, #app { margin: 0; height: 100%; overflow: hidden; background: #0b132
 .controls label.row { display: flex; align-items: center; gap: 6px; color: var(--fg); }
 .clock { font-size: 22px; line-height: 1.1; font-variant-numeric: tabular-nums; }
 .inspect { left: 12px; bottom: 36px; width: 250px; }
+.inspect.scroll { max-height: calc(100vh - 60px); overflow-y: auto; }
 .inspect h2 { margin: 0 0 6px; font-size: 15px; }
 .inspect dl { display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; margin: 0 0 6px; }
 .inspect dt { color: var(--muted); }
@@ -106,8 +107,15 @@ button.share svg path { vector-effect: non-scaling-stroke; }
   .controls { top: auto; bottom: 36px; right: 12px; }
   .controls .compass { top: auto; bottom: 100%; margin: 0 0 8px; }
   .inspect { bottom: auto; top: 120px; }
+  .inspect.scroll { max-height: calc(100vh - 340px); } /* the controls panel and compass sit below */
   .attribution { text-align: left; }
 }
+.disruption-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--c); box-shadow: 0 0 5px var(--c); margin-right: 6px; vertical-align: middle; }
+.inspect .disruption { padding: 6px 0 8px; border-top: 1px solid rgba(255, 255, 255, 0.08); }
+.inspect .disruption p { margin: 4px 0; }
+.inspect .d-kind { display: inline-block; padding: 0 6px; border-radius: 4px; background: var(--c); color: #1e222a; font-size: 11px; font-weight: 600; margin-right: 4px; }
+.inspect .d-show { margin-top: 4px; }
+.inspect .d-source { margin: 6px 0 0; font-size: 11px; }
 .late-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #ff8a1f; box-shadow: 0 0 5px #ff8a1f; margin-right: 6px; vertical-align: middle; }
 .sched-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #fdec9a; margin-right: 6px; vertical-align: middle; }
 button.plain { background: none; border: 0; padding: 0; color: inherit; text-align: left; text-decoration: underline dotted; text-underline-offset: 3px; }
