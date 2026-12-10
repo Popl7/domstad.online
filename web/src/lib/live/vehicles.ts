@@ -1,7 +1,7 @@
 import {
-  BoxGeometry, BufferGeometry, CanvasTexture, DynamicDrawUsage, Float32BufferAttribute, GreaterDepth, Group,
-  Frustum, InstancedBufferAttribute, InstancedMesh, Matrix4, MeshBasicMaterial, MeshLambertMaterial, PlaneGeometry,
-  Quaternion, SRGBColorSpace, Sphere, Vector3,
+  BoxGeometry, BufferGeometry, DynamicDrawUsage, Float32BufferAttribute, GreaterDepth, Group,
+  Frustum, InstancedBufferAttribute, InstancedMesh, Matrix4, MeshBasicMaterial, MeshLambertMaterial,
+  Quaternion, Sphere, Vector3,
 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { passesFilter, stats, ui, type Mode, type Seat } from '../state.svelte';
@@ -28,8 +28,7 @@ const TRIP_SNAP = 120;        // m: a fix farther than this from its trip's line
 const TRIP_SNAP_RAIL = 200;   // m: same for trains (many parallel tracks around Utrecht Centraal)
 const DELAY_EASE = 0.5;       // s of delay correction per second (keeps vehicles moving forward)
 const DELAY_SNAP = 150;       // s: larger corrections jump instead of easing
-const LATE = 180;             // s: a live vehicle this late gets a floating "!" marker
-const MAX_MARKERS = 500;
+const LATE = 180;             // s: a live vehicle this late counts as late in the chips
 const CULL_MARGIN = 60;       // m around a vehicle that still counts as in view: its beam, a long shadow
 /** riding along: eye height above the road (m), and how far ahead the view direction is taken from */
 const EYE: Record<Mode, number> = { bus: 1.9, tram: 2.0, train: 2.5 };
@@ -247,34 +246,6 @@ uniform vec3 uLivery[${n}];`)
   return m;
 }
 
-/** An orange exclamation mark in an orange glow, for the late-vehicle marker. */
-function markerTexture() {
-  const S = 128, c = document.createElement('canvas');
-  c.width = c.height = S;
-  const g = c.getContext('2d')!;
-  const glow = g.createRadialGradient(S / 2, S / 2, 0, S / 2, S / 2, S / 2);
-  glow.addColorStop(0, 'rgba(255,138,31,0.55)');
-  glow.addColorStop(0.45, 'rgba(255,138,31,0.3)');
-  glow.addColorStop(1, 'rgba(255,138,31,0)');
-  g.fillStyle = glow;
-  g.fillRect(0, 0, S, S);
-  // the mark: a tapered bar and a dot, with a thin dark edge so it reads on light roofs
-  g.beginPath();
-  g.moveTo(S * 0.42, S * 0.18); g.lineTo(S * 0.58, S * 0.18); g.lineTo(S * 0.545, S * 0.62); g.lineTo(S * 0.455, S * 0.62);
-  g.closePath();
-  g.moveTo(S * 0.5 + S * 0.075, S * 0.76);
-  g.arc(S * 0.5, S * 0.76, S * 0.075, 0, Math.PI * 2);
-  g.fillStyle = '#ff8a1f';
-  g.strokeStyle = 'rgba(70,30,0,0.8)';
-  g.lineWidth = S * 0.025;
-  g.lineJoin = 'round';
-  g.stroke();
-  g.fill();
-  const t = new CanvasTexture(c);
-  t.colorSpace = SRGBColorSpace;
-  return t;
-}
-
 // Index into DATA_BASES of the base that last answered; tried first next time.
 let goodBase = 0;
 /** Fetch a data file from the first base that answers (the R2 data domain, else the Worker). */
@@ -314,12 +285,6 @@ export class VehicleManager {
   readonly material = liveryMaterial();
   private liveryAttr = {} as Record<Mode, InstancedBufferAttribute>;
   private cabAttr = {} as Record<Mode, InstancedBufferAttribute>;
-  /** a floating "!" above live vehicles that run LATE or more behind (facing the camera) */
-  readonly marker: InstancedMesh;
-  private markerHidden: InstancedMesh;
-  private markerOwners: string[] = [];
-  /** the camera's orientation (set by the scene each frame): markers face it */
-  readonly camQuat = new Quaternion();
   /** The selected vehicle drawn again where something stands in front of it (a roof, a building):
    *  GreaterDepth only passes where the depth buffer already holds something nearer. */
   private xray = {} as Record<Mode, InstancedMesh>;
@@ -327,10 +292,10 @@ export class VehicleManager {
     transparent: true, opacity: 0.55, depthWrite: false, depthFunc: GreaterDepth,
     polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1, // never "behind" itself
   });
-  /** m from the camera to what it looks at (set by the scene each frame): markers grow with it */
+  /** m from the camera to what it looks at (set by the scene each frame): signs and shadows are sized by it */
   viewDist = 1000;
   /** what the camera sees, a little wider (set by the scene each frame): vehicles outside it keep moving,
-   *  but get no cars, lights or marker placed. The default (all planes zero) lets everything through. */
+   *  but get no cars, or lights placed. The default (all planes zero) lets everything through. */
   readonly view = new Frustum();
   private bounds = new Sphere();
   /** the vehicle ridden along in (ride.ts): not drawn, you sit inside it */
@@ -369,25 +334,7 @@ export class VehicleManager {
       this.xray[mode] = x;
       this.group.add(x);
     }
-    const marker = new InstancedMesh(
-      new PlaneGeometry(1, 1),
-      new MeshBasicMaterial({ map: markerTexture(), transparent: true, depthWrite: false }),
-      MAX_MARKERS,
-    );
-    marker.instanceMatrix.setUsage(DynamicDrawUsage);
-    marker.count = 0;
-    marker.frustumCulled = false;
-    marker.renderOrder = 7;
-    this.marker = marker;
-    // the same markers, faint, where a building stands in front of them
-    const hidden = new InstancedMesh(marker.geometry, (marker.material as MeshBasicMaterial).clone(), MAX_MARKERS);
-    Object.assign(hidden.material, { opacity: 0.3, depthFunc: GreaterDepth });
-    hidden.instanceMatrix = marker.instanceMatrix;
-    hidden.count = 0;
-    hidden.frustumCulled = false;
-    hidden.renderOrder = 7;
-    this.markerHidden = hidden;
-    this.group.add(marker, hidden, this.lights.group);
+    this.group.add(this.lights.group);
   }
 
   async start() {
@@ -856,7 +803,6 @@ export class VehicleManager {
   private up = new Vector3(0, 1, 0);
   private pos = new Vector3();
   private carScale = new Vector3();
-  private markerScale = new Vector3();
   private nose = { x: 0, y: 0, z: 0, h: 0, len: 0 };
   private tail = { x: 0, y: 0, z: 0, h: 0, len: 0 };
 
@@ -908,9 +854,7 @@ export class VehicleManager {
     const owners: Record<Mode, string[]> = { bus: [], tram: [], train: [] };
     const shown = { bus: 0, tram: 0, train: 0, sched: 0 };
     const sel = ui.selection?.kind === 'vehicle' ? ui.selection.vid : undefined;
-    let markers = 0, late = 0, xrayCars = 0, xrayMode: Mode | undefined;
-    const owners2: string[] = [];
-    const bobT = performance.now() / 1000;
+    let late = 0, xrayCars = 0, xrayMode: Mode | undefined;
     this.lights.begin();
     const show = { ...ui.show }, onlyLine = ui.line; // the filters, read once (ui is a reactive proxy)
     for (const v of this.vehicles.values()) {
@@ -958,7 +902,7 @@ export class VehicleManager {
       const pitches = pitchesOf(v);
       const gap = gapOf(v.mode);
       // out of view (and not selected): only the first car's pose is kept up to date (hovering, the
-      // info card and following read it); the cars, lights and marker are what cost
+      // info card and following read it); the cars and lights are what cost
       if (v.id !== sel) {
         if (line) {
           const p = line.at(s - v.dir * (pitches[0] - gap) / 2, this.tmp);
@@ -1024,26 +968,8 @@ export class VehicleManager {
       }
       nose.len = 0;
 
-      // late marker: floats (and bobs a little) above the middle of the vehicle, facing the camera
-      if (isLate && line) {
-        if (markers < MAX_MARKERS) {
-          const length = front - gap;
-          // grows a little slower than the distance: readable far away without dominating the view
-          const size = this.riding ? 3 : Math.max(10, 12 * (this.viewDist / 300) ** 0.7); // riding: street level
-          const p = line.at(s - v.dir * length / 2, this.tmp);
-          const bob = Math.sin(bobT * 2.2 + (p.x + p.z) * 0.05) * size * 0.06;
-          this.m4.compose(this.pos.set(p.x, (p.y ?? 0) + sp.h + 1.5 + size * 0.5 + bob, p.z), this.camQuat,
-            this.markerScale.set(size, size, size));
-          this.marker.setMatrixAt(markers, this.m4);
-          owners2.push(v.id);
-          markers++;
-        }
-      }
     }
     this.lights.end();
-    this.marker.count = this.markerHidden.count = markers;
-    this.marker.instanceMatrix.needsUpdate = true;
-    this.markerOwners = owners2;
     for (const mode of ['bus', 'tram', 'train'] as Mode[]) {
       const x = this.xray[mode];
       x.count = mode === xrayMode ? xrayCars : 0;
@@ -1066,11 +992,6 @@ export class VehicleManager {
 
   ownerOf(mode: Mode, instanceId: number) {
     return this.instanceOwner[mode][instanceId];
-  }
-
-  /** The vehicle a late marker (instance of `marker`) floats above. */
-  markerOwner(instanceId: number) {
-    return this.markerOwners[instanceId];
   }
 
   setNight(night: number) {

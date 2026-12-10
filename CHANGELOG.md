@@ -4,6 +4,11 @@ Every finished ticket, newest first. Versions: a minor step per feature, a patch
 Times are Europe/Amsterdam. Entries up to 0.30.1 were written afterwards from the git history and list
 their commits.
 
+## 0.42.1 · 2026-12-10 16:25
+
+**No more exclamation marks above late vehicles.** The orange "!" that floated above buses, trams and trains
+running 3 minutes or more late is gone. The count of late vehicles in the top left stays.
+
 ## 0.42.0 · 2026-12-10 16:15
 
 **Departure boards show the platform and a countdown.** Each departure now says how long it is until it leaves

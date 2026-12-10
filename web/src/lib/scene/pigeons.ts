@@ -127,7 +127,7 @@ export class Pigeons {
 
   /** Every frame: follow the visitors in `others`, fly, and write the instances. `eye`: our camera, and
    *  `pxPerMetre`: CSS px a metre covers at 1 m distance; together they keep each pigeon at least
-   *  SPAN_PX wide on screen (larger than life from far away, like the late markers). */
+   *  SPAN_PX wide on screen (larger than life from far away). */
   update(dt: number, others: Map<string, { cam: Cam }>, eye: Vector3, pxPerMetre: number) {
     this.time.value += dt;
     for (const b of this.birds.values()) b.seen = false;

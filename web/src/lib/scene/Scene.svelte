@@ -277,17 +277,14 @@
     const rect = renderer.domElement.getBoundingClientRect();
     ndc.set(((e.clientX - rect.left) / rect.width) * 2 - 1, -((e.clientY - rect.top) / rect.height) * 2 + 1);
     ray.setFromCamera(ndc, camera);
-    // late markers float above their vehicle and are the easiest thing to hit: they count as the vehicle
-    const vehicleMeshes = [...Object.values(vehicles.meshes), vehicles.marker].filter((m) => m.count > 0);
+    const vehicleMeshes = Object.values(vehicles.meshes).filter((m) => m.count > 0);
     // three.js caches an InstancedMesh's bounding sphere from the first raycast and tests the ray
     // against it before any instance: vehicles that have since driven out of it couldn't be hit
     for (const m of vehicleMeshes) m.computeBoundingSphere();
     const targets = [...vehicleMeshes, ...tiles.visibleMeshes()];
     const hit = ray.intersectObjects(targets, false)[0];
     if (hit && (hit.object as InstancedMesh).isInstancedMesh && hit.instanceId != null) {
-      const vid = hit.object === vehicles.marker
-        ? vehicles.markerOwner(hit.instanceId)
-        : vehicles.ownerOf(hit.object.userData.mode as Mode, hit.instanceId);
+      const vid = vehicles.ownerOf(hit.object.userData.mode as Mode, hit.instanceId);
       if (vid) { ui.selection = { kind: 'vehicle', vid }; ui.follow = true; }
       return;
     }
@@ -588,7 +585,7 @@
       advance();
     }
     measureFrame(rawDt); // the time between rendered frames
-    // riding along, the view is at street level: signs, markers and the shadows sized for that
+    // riding along, the view is at street level: signs and the shadows sized for that
     vehicles.viewDist = ride.active ? STREET_VIEW : camera.position.distanceTo(controls.target);
     if (!ride.active) {
       // the near plane follows the distance, so the ground doesn't flicker when far out (24-bit depth)
@@ -596,7 +593,6 @@
       if (Math.abs(near / camera.near - 1) > 0.1) { camera.near = near; camera.updateProjectionMatrix(); }
     }
     updateView();
-    vehicles.camQuat.copy(camera.quaternion);
     vehicles.update(Math.min(rawDt, 1)); // real time, so vehicles keep pace on slow devices
     const dt = Math.min(rawDt, 0.1);
     resolvePending();
