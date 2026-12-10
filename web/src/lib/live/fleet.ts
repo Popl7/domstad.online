@@ -144,4 +144,6 @@ export const TRAM_CONSIST: number[] = [
   ...Array<number>(4).fill(32.97 / 5), 32.97 / 5 + 1,
   ...Array<number>(7).fill(41.19 / 7),
 ];
+/** sections of the first tram of the set: the second tram's cab starts at this section */
+export const TRAM_SPLIT = 5;
 export const TRAM_MODEL = 'CAF Urbos 100 (5 + 7) · 75 m';

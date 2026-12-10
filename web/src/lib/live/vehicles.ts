@@ -8,7 +8,7 @@ import { passesFilter, stats, ui, type Mode, type Seat } from '../state.svelte';
 import { tr } from '../i18n.svelte';
 import { amsClock } from './clock';
 import {
-  MAX_CARS, TRAM_CONSIST, TRAM_MODEL, busConsist, busText, busType, consistLength, consistOf,
+  MAX_CARS, TRAM_CONSIST, TRAM_MODEL, TRAM_SPLIT, busConsist, busText, busType, consistLength, consistOf,
 } from './fleet';
 import { LIVERIES, PARTS, liveryColors, liveryIndex, liveryOf, liveryStyle, type Livery } from './livery';
 import {
@@ -34,6 +34,9 @@ const CULL_MARGIN = 60;       // m around a vehicle that still counts as in view
 const EYE: Record<Mode, number> = { bus: 1.9, tram: 2.0, train: 2.5 };
 const LOOK_AHEAD = 12, LOOK_BEHIND = 2;
 const CAR_GAP = 0.8;          // m between two cars
+const COUPLER_GAP = 0.5;      // m extra between the two coupled trams (their cabs face each other)
+/** m a cab end leans back over the car's height: a tram's sloped nose and tail */
+const CAB_RAKE: Record<Mode, number> = { bus: 0, tram: 0.9, train: 0 };
 const SECTION_GAP = 0.3;      // m between the sections of an articulated bus or tram (the bellows)
 const gapOf = (mode: Mode) => (mode === 'train' ? CAR_GAP : SECTION_GAP);
 // Two train numbers on one physical train, matched on position (when they share no unit): both moving
@@ -175,7 +178,7 @@ const pitchesOf = (v: LiveVehicle) => v.consist ?? DEFAULT_PITCHES[v.mode];
 const MAX_INSTANCES = { bus: 600, tram: 600, train: 800 };
 
 /** One car, built from the parts a livery colours (livery.ts PARTS); +z is the nose. */
-function carGeometry(len: number, w: number, h: number): BufferGeometry {
+function carGeometry(mode: Mode, len: number, w: number, h: number): BufferGeometry {
   const floor = 0.45, skirtTop = floor + (h - floor) * 0.18, glassLo = h * 0.47, glassHi = h * 0.77;
   const box = (bw: number, y0: number, y1: number, bl: number, z = 0) =>
     new BoxGeometry(bw, y1 - y0, bl).translate(0, (y0 + y1) / 2, z);
@@ -186,7 +189,11 @@ function carGeometry(len: number, w: number, h: number): BufferGeometry {
   };
   // the window row: a livery-coloured band with the dark glass in it, over the whole car length so
   // it reads as one row along a train; and dark panes on the nose and tail
-  const bandPad = 0.15, paneInset = 0.2;
+  // a tram's cab end, as on the Urbos: a tall windscreen in a yellow frame over a charcoal panel
+  const tram = mode === 'tram';
+  const bandPad = 0.15, paneInset = tram ? 0.25 : 0.2;
+  const endLo = tram ? glassLo - 0.1 : floor;
+  const screenLo = tram ? glassLo - 0.05 : glassLo, screenHi = tram ? h - 0.2 : glassHi;
   return mergeGeometries([
     part(box(w, floor, skirtTop, len), 'skirt'),
     part(box(w, skirtTop, glassHi, len), 'body'),
@@ -194,10 +201,10 @@ function carGeometry(len: number, w: number, h: number): BufferGeometry {
     part(box(w + 0.06, glassLo, glassHi, len), 'glass'),
     part(box(w, glassHi, h, len), 'upper'),
     part(box(w * 0.7, h, h + 0.3, len * 0.6), 'roof'),
-    part(box(w + 0.02, floor, glassHi, 0.08, len / 2), 'ends'),
-    part(box(w + 0.02, floor, glassHi, 0.08, -len / 2), 'ends'),
-    part(box(w - 2 * paneInset, glassLo, glassHi, 0.1, len / 2 + 0.01), 'glass'),
-    part(box(w - 2 * paneInset, glassLo, glassHi, 0.1, -len / 2 - 0.01), 'glass'),
+    part(box(w + 0.02, endLo, glassHi, 0.08, len / 2), 'ends'),
+    part(box(w + 0.02, endLo, glassHi, 0.08, -len / 2), 'ends'),
+    part(box(w - 2 * paneInset, screenLo, screenHi, 0.1, len / 2 + 0.01), 'screen'),
+    part(box(w - 2 * paneInset, screenLo, screenHi, 0.1, -len / 2 - 0.01), 'screen'),
   ])!;
 }
 
@@ -211,8 +218,16 @@ function liveryMaterial() {
       .replace('#include <common>', `#include <common>
 attribute float part;
 attribute float livery; // livery index
+attribute vec2 cab;     // 0, or 1 + the rake in m when this car has a cab at its nose / tail: only those get a windscreen and end colour, and lean back
 uniform vec3 uLivery[${n}];`)
-      .replace('#include <color_vertex>', `vColor = vec4(uLivery[int(livery + 0.5) * ${PARTS.length} + int(part + 0.5)], 1.0);`);
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+  float rake = (position.z > 0.0 ? cab.x : cab.y) - 1.0;
+  if (rake > 0.0 && abs(position.z) > 7.0) { // the end faces of a cab: lean back towards the top
+    transformed.z -= sign(position.z) * rake / length(instanceMatrix[2].xyz) * clamp((position.y - 0.45) / 3.0, 0.0, 1.0);
+  }`)
+      .replace('#include <color_vertex>', `float p = floor(part + 0.5);
+  if ((p == ${PARTS.indexOf('ends')}.0 || p == ${PARTS.indexOf('screen')}.0) && (position.z > 0.0 ? cab.x : cab.y) < 0.5) p = ${PARTS.indexOf('body')}.0;
+  vColor = vec4(uLivery[int(livery + 0.5) * ${PARTS.length} + int(p)], 1.0);`);
   };
   m.customProgramCacheKey = () => 'vehicle-livery';
   return m;
@@ -284,6 +299,7 @@ export class VehicleManager {
   private schedTimer = 0;
   readonly material = liveryMaterial();
   private liveryAttr = {} as Record<Mode, InstancedBufferAttribute>;
+  private cabAttr = {} as Record<Mode, InstancedBufferAttribute>;
   /** a floating "!" above live vehicles that run LATE or more behind (facing the camera) */
   readonly marker: InstancedMesh;
   private markerHidden: InstancedMesh;
@@ -315,7 +331,7 @@ export class VehicleManager {
     this.group.name = 'vehicles';
     for (const mode of ['bus', 'tram', 'train'] as Mode[]) {
       const sp = SPEC[mode];
-      const m = new InstancedMesh(carGeometry(sp.len, sp.w, sp.h), this.material, MAX_INSTANCES[mode]);
+      const m = new InstancedMesh(carGeometry(mode, sp.len, sp.w, sp.h), this.material, MAX_INSTANCES[mode]);
       m.instanceMatrix.setUsage(DynamicDrawUsage);
       m.count = 0;
       m.castShadow = true;
@@ -325,6 +341,10 @@ export class VehicleManager {
       attr.setUsage(DynamicDrawUsage);
       m.geometry.setAttribute('livery', attr);
       this.liveryAttr[mode] = attr;
+      const cab = new InstancedBufferAttribute(new Float32Array(MAX_INSTANCES[mode] * 2), 2);
+      cab.setUsage(DynamicDrawUsage);
+      m.geometry.setAttribute('cab', cab);
+      this.cabAttr[mode] = cab;
       this.meshes[mode] = m;
       this.group.add(m);
       const x = new InstancedMesh(m.geometry, this.xrayMat, { bus: 3, tram: TRAM_CONSIST.length, train: MAX_CARS }[mode]);
@@ -936,14 +956,16 @@ export class VehicleManager {
 
       const sp = SPEC[v.mode];
       const mesh = this.meshes[v.mode];
-      const lv = this.liveryAttr[v.mode];
+      const lv = this.liveryAttr[v.mode], cb = this.cabAttr[v.mode];
       const li = liveryIndex(v.livery);
       let front = 0, mid0 = 0; // m from the nose to this car's front; to the first car's middle
       // pose of the first and last car drawn, for the lights: middle, heading towards the nose, length
       const nose = this.nose, tail = this.tail;
       for (let c = 0; c < pitches.length; c++) {
         if (counts[v.mode] >= MAX_INSTANCES[v.mode]) break;
-        const carLen = pitches[c] - gap, mid = front + carLen / 2;
+        // a tram's second set starts a new cab: the car before it is a little shorter, which opens the gap
+        const coupler = v.mode === 'tram' && c === TRAM_SPLIT - 1 ? COUPLER_GAP : 0;
+        const carLen = pitches[c] - gap - coupler, mid = front + carLen / 2;
         front += pitches[c];
         let x: number, z: number, h: number, y = 0;
         if (line) {
@@ -968,6 +990,10 @@ export class VehicleManager {
         this.m4.compose(this.pos.set(x, y + 0.05, z), this.q, this.carScale.set(1, 1, carLen / sp.len));
         mesh.setMatrixAt(counts[v.mode], this.m4);
         lv.setX(counts[v.mode], li);
+        // cabs: the nose of the vehicle's first car and the tail of its last, and where the trams couple
+        const split = v.mode === 'tram', cabOn = 1 + CAB_RAKE[v.mode];
+        cb.setXY(counts[v.mode], c === 0 || (split && c === TRAM_SPLIT) ? cabOn : 0,
+          c === pitches.length - 1 || (split && c === TRAM_SPLIT - 1) ? cabOn : 0);
         owners[v.mode].push(v.id);
         counts[v.mode]++;
         if (v.id === sel) { this.xray[v.mode].setMatrixAt(xrayCars++, this.m4); xrayMode = v.mode; }
@@ -1010,6 +1036,7 @@ export class VehicleManager {
       m.count = counts[mode];
       m.instanceMatrix.needsUpdate = true;
       this.liveryAttr[mode].needsUpdate = true;
+      this.cabAttr[mode].needsUpdate = true;
     }
     this.instanceOwner = owners;
     if (shown.bus !== stats.vehicles.bus || shown.tram !== stats.vehicles.tram || shown.train !== stats.vehicles.train) {

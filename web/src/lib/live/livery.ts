@@ -11,10 +11,11 @@ import { nsUnit } from './fleet';
  *
  * Each vehicle is drawn from parts (see carGeometry); a livery gives each part its colour.
  */
-export const PARTS = ['skirt', 'body', 'band', 'glass', 'upper', 'roof', 'ends'] as const;
+export const PARTS = ['skirt', 'body', 'band', 'glass', 'upper', 'roof', 'ends', 'screen'] as const;
 type Part = (typeof PARTS)[number];
 
-interface LiveryDef extends Record<Part, string> {
+/** 'screen' (the windscreen of a cab end) is always the glass colour, so a livery doesn't list it */
+interface LiveryDef extends Record<Exclude<Part, 'screen'>, string> {
   /** HUD chip background and text, and the colour of the selected vehicle's route line */
   chip: string; chipText: string; route: string;
 }
@@ -60,7 +61,7 @@ export const liveryIndex = (l: Livery) => LIVERIES.indexOf(l);
 export const liveryStyle = (l: Livery) => DEFS[l];
 
 /** All part colours, livery after livery, for the vehicle shader (linear, like vertex colours). */
-export const liveryColors = (): Color[] => LIVERIES.flatMap((l) => PARTS.map((p) => new Color(DEFS[l][p])));
+export const liveryColors = (): Color[] => LIVERIES.flatMap((l) => PARTS.map((p) => new Color(DEFS[l][p === 'screen' ? 'glass' : p])));
 
 const UOV = new Set(['UOV', 'CXX', 'KEOLIS']);
 const QBUZZ_GREEN = new Set(['90']);

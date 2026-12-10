@@ -4,6 +4,13 @@ Every finished ticket, newest first. Versions: a minor step per feature, a patch
 Times are Europe/Amsterdam. Entries up to 0.30.1 were written afterwards from the git history and list
 their commits.
 
+## 0.40.1 · 2026-12-10 14:30
+
+**Trams with proper cab ends.** Where the two coupled trams meet, and at the nose and tail of the set, a tram
+now has a sloped front with a tall dark windscreen in a yellow frame over a charcoal panel, and a wider gap
+between the two trams. The joints between sections inside one tram have no windscreen any more. The same goes
+for buses and trains: only the first and last car show a windscreen and the end colour.
+
 ## 0.40.0 · 2026-12-10 14:20
 
 **New train and tram colours.** Intercity trains are yellow with a blue band round the windows, Sprinters are
