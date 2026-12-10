@@ -21,6 +21,8 @@ Controls: drag to pan, right-drag to rotate, scroll to zoom, click for info, *Do
 Keyboard: WASD or arrows to move, Q/E to turn, R/F to tilt, +/− to zoom (Shift for faster), Esc to close
 the panel, Home for the Dom view. *Eco* (remembered in the browser) saves battery on phones: 30 fps,
 1x resolution, no shadows, new positions every 15 s.
+The site can be installed as an app (Chrome and Edge: the install icon in the address bar; Android: *Add
+to Home screen*): it then opens in its own window without browser bars. For a wall display, add `?kiosk`.
 
 <img src="docs/screenshot-day.png" width="49%" alt="Daytime view"> <img src="docs/screenshot-night.png" width="49%" alt="Night view with lit windows">
 

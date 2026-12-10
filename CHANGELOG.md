@@ -4,6 +4,11 @@ Every finished ticket, newest first. Versions: a minor step per feature, a patch
 Times are Europe/Amsterdam. Entries up to 0.30.1 were written afterwards from the git history and list
 their commits.
 
+## 0.33.0 · 2026-12-10 10:43
+
+**Install as an app.** The site has a web app manifest with icons, so Chrome, Edge and Android offer to
+install it. Installed, it opens in its own window without browser bars, with the Dom tower as its icon.
+
 ## 0.32.1 · 2026-12-10 10:37
 
 **Dashed route line, stops in its colour.** The selected vehicle's route line is dashed, with the dashes

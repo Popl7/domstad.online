@@ -1,0 +1,17 @@
+{
+  "id": "/",
+  "name": "Domstad.online",
+  "short_name": "Domstad",
+  "description": "Utrecht in low-poly 3D met alle bussen, trams en treinen op hun live positie. Bekijk vertrektijden per halte, gebouwen en bomen, en de stad bij dag en nacht.",
+  "lang": "nl",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#1e222a",
+  "theme_color": "#1e222a",
+  "icons": [
+    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
