@@ -4,7 +4,7 @@ import {
 } from 'three';
 import type { Mode } from '../state.svelte';
 
-const MAX_VEHICLES = 2500;
+const MAX_VEHICLES = 6000;
 /** headlights warm white, tail lights red (linear) */
 const FRONT = new Color(1.0, 0.88, 0.62);
 const REAR = new Color(1.0, 0.05, 0.02);

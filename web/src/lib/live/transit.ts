@@ -1,4 +1,5 @@
 /** Static transit data baked by pipeline/build_transit.py + polyline helpers. */
+import { SCENE_HALF } from '../area';
 
 export interface RouteInfo {
   n: string;   // short name, e.g. "22"
@@ -106,9 +107,6 @@ export interface Stop {
   /** platform (track for trains), when the timetable gives one */
   platform?: string;
 }
-
-/** m: the scene is a square this far around the Dom on each side (pipeline/config.py HALF) */
-export const SCENE_HALF = 2500;
 
 export type StopMode = 'bus' | 'tram' | 'train';
 

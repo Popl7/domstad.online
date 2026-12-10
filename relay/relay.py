@@ -48,7 +48,7 @@ DVS_GONE_S = 600     # and this long after they left
 OVAPI = 'https://gtfs.ovapi.nl/nl/vehiclePositions.pb'
 DAY_BASE = 'https://data.domstad.online'
 UA = 'domstad-live relay (hobby 3D transit map)'
-BBOX = '5.0789,52.0644,5.1638,52.1168'  # = worker/wrangler.jsonc BBOX (scene + 400 m)
+BBOX = '5.0422,52.0419,5.2003,52.1393'  # = worker/wrangler.jsonc BBOX (scene + 400 m; the 10 x 10 km map, was 5.0789,52.0644,5.1638,52.1168)
 
 WRITE_S = 5          # write vehicles.json this often
 OV_EVERY_S = 120     # OVapi answers 429 to anything faster

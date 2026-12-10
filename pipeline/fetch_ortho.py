@@ -7,7 +7,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 import requests
 
-from config import NX, NY, ORTHO_LAYER, ORTHO_PX, RAW, tile_bbox
+from config import ORTHO_LAYER, ORTHO_PX, RAW, TILES, tile_bbox
 
 OUT = RAW / "ortho"
 WMS = "https://service.pdok.nl/hwh/luchtfotorgb/wms/v1_0"
@@ -41,7 +41,7 @@ def fetch(job):
 
 def main():
     OUT.mkdir(parents=True, exist_ok=True)
-    jobs = [(i, j) for i in range(NX) for j in range(NY)]
+    jobs = list(TILES)
     with ThreadPoolExecutor(4) as ex:
         total = sum(ex.map(fetch, jobs))
     print(f"{len(jobs)} tiles, {total / 1048576:.0f} MB downloaded -> {OUT}")

@@ -4,7 +4,7 @@
 
 ![Utrecht Centraal with a live bus selected](docs/screenshot-bus.png)
 
-Every building in a 5 × 5 km square around the Dom tower, rendered in a pixelated low-poly style,
+Every building in a 10 × 10 km square around the Dom tower (5 km out on each side), rendered in a pixelated low-poly style,
 with public transport moving through it in (near) real time. Inspired by
 [helsinki.catjam.fi](https://helsinki.catjam.fi).
 
@@ -37,7 +37,7 @@ to Home screen*): it then opens in its own window without browser bars. For a wa
 
 | Part | What it does |
 | --- | --- |
-| **City** | [3DBAG](https://3dbag.nl) buildings (LoD2.2 near, LoD1.2 far) and [PDOK BGT](https://www.pdok.nl) ground (roads, water, green, cycle paths), baked offline into 100 static 500 m tiles (`.glb`, meshopt-compressed). Heights come from [AHN6](https://www.ahn.nl/dataroom) (the 2026 flight): the ground follows the real terrain (sunken wharves, embankments), bridges and viaducts lie at their measured height (and trains, trams and buses ride on them, by the BGT level of their own track or road), and each canal has its own water level. Roofs take their real colour from the PDOK aerial photo ([Beeldmateriaal Nederland](https://www.beeldmateriaal.nl), 2025, 8 cm), one per building and one per large flat roof (`?roofs=palette` for the stylised colours). About 74,000 trees stand at their real place and size: the municipal tree register gives position, species, neighbourhood and the city's "mail a tree" address (click one), AHN6's canopy gives height and crown, and canopy the register misses (gardens, other owners) becomes trees too. Roofs are no canopy, also those of buildings still under construction in the BAG, and nothing over 45 m counts as a tree (cranes, masts). Crowns follow the season and go bare in winter. |
+| **City** | [3DBAG](https://3dbag.nl) buildings (LoD2.2 near, LoD1.2 further out, and merged blocks of buildings in the far view) and [PDOK BGT](https://www.pdok.nl) ground (roads, water, green, cycle paths), baked offline into 400 static 500 m tiles (`.glb`, meshopt-compressed) and 16 coarser far-view blocks of 2.5 km: the browser loads the detailed tiles close to the camera and drops them again further out, and shows the blocks beyond. Heights come from [AHN6](https://www.ahn.nl/dataroom) (the 2026 flight): the ground follows the real terrain (sunken wharves, embankments), bridges and viaducts lie at their measured height (and trains, trams and buses ride on them, by the BGT level of their own track or road), and each canal has its own water level. Roofs take their real colour from the PDOK aerial photo ([Beeldmateriaal Nederland](https://www.beeldmateriaal.nl), 2025, 8 cm), one per building and one per large flat roof (`?roofs=palette` for the stylised colours). About 239,000 trees stand at their real place and size: inside Gemeente Utrecht the municipal tree register (117,000 trees) gives position, species, neighbourhood and the city's "mail a tree" address (click one), AHN6's canopy gives height and crown, and canopy the register misses (gardens, other owners) becomes trees too. Roofs are no canopy, also those of buildings still under construction in the BAG, and nothing over 45 m counts as a tree (cranes, masts). Crowns follow the season and go bare in winter. |
 | **Live positions** | The **relay** (`relay/relay.py`, an always-on process on a small VM) subscribes to NDOV's realtime streams (KV6 bus positions, KV17 cancellations, NS GPS train positions, and NS's departure boards for the scene's stations: live delay, platform, cut routes), adds OVapi GTFS-realtime every 2 minutes for operators KV6 misses (Keolis), keeps what is in the scene and writes `vehicles.json` to R2 every 5 s (`"by":"relay"`). Fallback: a Cloudflare Worker cron (every 30 s) leaves that file alone while it is under 60 s old; otherwise it writes it itself from the NS Virtual Train API and OVapi (at most every 2 minutes, see Known gaps). Visitors poll `vehicles.json` every 5 s and never call NDOV, OVapi or NS directly. The cron also fetches NS's disruptions (Reisinformatie API, same key) about every 2 minutes into `disruptions.json`, only those touching a station in or next to the scene; visitors poll it every 2 minutes. |
 | **Timetable** | A nightly GitHub Action bakes today's and tomorrow's timetable for the scene (`day-YYYYMMDD.json`) and uploads it to R2. Buses, trams and trains drive along their trip by the timetable, shifted by the delay their realtime position shows, so they move smoothly between fixes. Trains are matched to their trip by train number; a train without a matching trip keeps moving at its reported speed. |
 | **Client** | Svelte 5 + [Threlte](https://threlte.xyz) (three.js). Tiles stream in by distance. A palette shader handles season and time of day, [suncalc](https://github.com/mourner/suncalc) places the sun, and the optional pixel look (`?pixel=`) comes from a low device-pixel ratio + `image-rendering: pixelated`. |
@@ -56,12 +56,12 @@ docs/       screenshots
 
 ## Development
 
-Requirements: Python 3.10+, Node 22.12+, and about 1 GB of disk space for the raw data.
+Requirements: Python 3.10+, Node 22.12+, about 5 GB of disk space (3 GB raw data, 2 GB built tiles) and, for the terrain stage of the tile build, about 10 GB of free memory.
 
 ### 1. Build the data
 
 The tiles and transit data are not in the repo (`data/`, `web/public/tiles/` and `web/public/data/`
-are git-ignored), so build them once. That takes about 10 minutes plus roughly 1 GB of downloads.
+are git-ignored), so build them once. That takes about 10 minutes plus roughly 3 GB of downloads (the first fetch runs a good while longer: about 2,000 BGT and 800 AHN requests).
 
 ```sh
 python3 -m venv .venv && .venv/bin/pip install pyproj shapely numpy scipy mapbox_earcut requests flatgeobuf tifffile imagecodecs
@@ -72,11 +72,11 @@ cd pipeline
 ../.venv/bin/python fetch_ahn.py       # elevation: AHN6 (2026) at 0.5 m, gaps from AHN5, 235 MB
 ../.venv/bin/python fetch_trees.py     # the municipal tree register, 8 MB
 ../.venv/bin/python fetch_ortho.py     # aerial photo for roof colours, 72 MB
-../.venv/bin/python build_tiles.py
+../.venv/bin/python build_tiles.py --jobs 6   # 6 tiles at a time; about 8 minutes
 ../.venv/bin/python build_lights.py    # -> web/public/data/lights.json: December lights on the Oudegracht and Nieuwegracht
 ../.venv/bin/python build_dom.py       # -> web/public/data/dom.json: the Dom tower's window niches and lantern, lit at night
 node compress.mjs                      # -> web/public/tiles
-# one tile again: build_tiles.py --only 4_3, then node compress.mjs 4_3_lod0.glb 4_3_lod1.glb
+# one tile again: build_tiles.py --only 19_20, then node compress.mjs 19_20_lod0.glb 19_20_lod1.glb b3_4.glb (b3_4 is the far block of 5 × 5 tiles it is in)
 ../.venv/bin/python build_transit.py   # -> web/public/data/transit.json (prints the Worker BBOX)
 ../.venv/bin/python build_day.py       # -> data/out/ + web/public/data/day-YYYYMMDD.json, today + tomorrow
 ```
@@ -84,8 +84,11 @@ node compress.mjs                      # -> web/public/tiles
 `build_day.py` reuses the GTFS zip that `build_transit.py` downloaded. Pass `--download` for a fresh
 one, or dates (`build_day.py 20261224`) to bake specific days.
 
-The scene area, origin and tile size are set in `pipeline/config.py`. If you change the area, copy the
-`worker BBOX` line printed by `build_transit.py` into `worker/wrangler.jsonc`.
+The scene area, origin and tile size are set in `pipeline/config.py`: the area is `HALF` metres out from the Dom on each
+side (10 × 10 km by default; `UTRECHT_HALF=10000` builds 20 × 20 km into folders with a `-20km` suffix). Tiles are
+numbered from a corner 10 km south-west of the Dom, so a tile keeps its name when the area changes
+(the Dom is in `19_20`). If you change the area, copy the `worker BBOX` line printed by `build_transit.py` into
+`worker/wrangler.jsonc` and `relay/relay.py`.
 
 ### 2. Run locally
 
@@ -141,7 +144,7 @@ off), so a reload or the *Deel* button gives a link to the same scene.
 | `?v=<vehicle id>` | find and follow that vehicle once the live data is in |
 | `?seat=driver\|left\|right` | with `?v=`: ride along in that vehicle's front car, from the driver's seat or a window seat |
 | `?s=<stop name>` | open the departure board of a stop or station, e.g. `?s=Utrecht Centraal` |
-| `?b=<tile>:<BAG id>` | select that building; `?b=4_3:infi` selects Infi's top floor, a piece of its own |
+| `?b=<tile>:<BAG id>` | select that building; `?b=19_18:infi` selects Infi's top floor, a piece of its own (links with the old 5 × 5 km tile names, like `4_3`, still open the same building) |
 | `?t=<tile>:<tree number>` | select that tree (`<tile>:~<feature id>` for a tree only in the height data) |
 | `?modes=bus,tram` | draw only those modes (`bus`, `tram`, `train`) |
 | `?line=12` | draw only that line |

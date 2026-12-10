@@ -18,7 +18,7 @@ import numpy as np
 import requests
 import tifffile
 
-from config import NX, NY, RAW, TILE, tile_bbox
+from config import RAW, TILE, TILES, tile_bbox
 
 OUT = RAW / "ahn6"
 RES = 0.5
@@ -85,7 +85,7 @@ def fetch(job):
 
 
 def main():
-    jobs = [(layer, i, j) for layer in ("dtm", "dsm") for i in range(NX) for j in range(NY)]
+    jobs = [(layer, i, j) for layer in ("dtm", "dsm") for i, j in TILES]
     with ThreadPoolExecutor(3) as ex:
         for layer, i, j, stats in ex.map(fetch, jobs):
             if stats:

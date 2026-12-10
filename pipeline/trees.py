@@ -23,7 +23,7 @@ import shapely
 import tifffile
 from scipy import ndimage
 
-from config import CLS, GROUND_BASE, NX, NY, RAW, TILE, tile_bbox
+from config import CLS, GROUND_BASE, RAW, TILE, in_area, tile_bbox
 
 RES = 0.5          # m per AHN6 pixel
 MARGIN = 20.0      # m of neighbouring tiles around each tile, so crowns at the edge see their canopy
@@ -53,7 +53,7 @@ WEEPING = re.compile(r"pendula|tristis|chrysocoma|youngii|sepulcralis", re.I)
 def _tile_raster(layer: str, i: int, j: int) -> np.ndarray:
     n = int(TILE / RES)
     fp = RAW / "ahn6" / layer / f"{i}_{j}.tif"
-    if not (0 <= i < NX and 0 <= j < NY) or not fp.exists():
+    if not in_area(i, j) or not fp.exists():
         return np.full((n, n), np.nan, np.float32)
     return tifffile.imread(fp).astype(np.float32)
 

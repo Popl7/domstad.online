@@ -1,6 +1,7 @@
 import {
   AdditiveBlending, BufferGeometry, Color, Float32BufferAttribute, Group, Mesh, Points, ShaderMaterial,
 } from 'three';
+import { dataPath } from '../area';
 
 /** Light colours (linear) and strengths: every night pale warm light, in December brighter, orange, twinkling;
  *  on King's Day a deep, steady orange. */
@@ -100,7 +101,7 @@ export class DomLights {
 
   private async load() {
     try {
-      const r = await fetch('/data/dom.json');
+      const r = await fetch(dataPath('dom.json'));
       if (!r.ok) throw new Error(`HTTP ${r.status}`);
       this.build(await r.json());
     } catch (e) {

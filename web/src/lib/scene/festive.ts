@@ -2,6 +2,7 @@ import {
   AdditiveBlending, BufferGeometry, type IUniform, Color, ConeGeometry, CylinderGeometry, Float32BufferAttribute, Group, Mesh,
   MeshBasicMaterial, MeshLambertMaterial, OctahedronGeometry, Points, ShaderMaterial,
 } from 'three';
+import { dataPath } from '../area';
 
 export type Ground = (x: number, z: number) => number;
 
@@ -147,7 +148,7 @@ export class Festive {
     await this.groundReady();
     this.buildTree();
     try {
-      const r = await fetch('/data/lights.json');
+      const r = await fetch(dataPath('lights.json'));
       if (!r.ok) throw new Error(`HTTP ${r.status}`);
       this.buildCanals(await r.json());
     } catch (e) {

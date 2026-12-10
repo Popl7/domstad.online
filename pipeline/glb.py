@@ -84,6 +84,11 @@ class MeshBuilder:
         self.idx.append(np.asarray(tris, dtype=np.uint32).reshape(-1) + self.n)
         self.n += len(verts)
 
+    def arrays(self):
+        """(positions, attrs, roof, indices) of everything added so far."""
+        return (np.concatenate(self.pos), np.concatenate(self.att), np.concatenate(self.roof),
+                np.concatenate(self.idx))
+
     @property
     def empty(self):
         return self.n == 0

@@ -33,9 +33,9 @@ import requests
 from pyproj import Transformer
 
 from build_transit import MARGIN, ZIP, clip_shape, geo_fit, rows
-from config import BBOX, GTFS_STATIC, OUT_DATA, OX, OY, ROOT
+from config import BBOX, GTFS_STATIC, OUT_DATA, OX, OY, ROOT, SUFFIX
 
-OUT = ROOT / "data" / "out"
+OUT = ROOT / "data" / f"out{SUFFIX}"
 STOP_SNAP = 150.0   # a stop farther than this from its trip's (clipped) shape is outside the scene
 to_rd = Transformer.from_crs(4326, 28992, always_xy=True)
 

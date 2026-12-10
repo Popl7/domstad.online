@@ -10,6 +10,15 @@ their commits.
 ("4 min", or "now" under a minute) and names the platform: "spoor 5" for trains, "perron A1" for buses and
 trams. A delayed train keeps its platform instead of losing it behind the delay.
 
+## 0.41.0 · 2026-12-10 15:45
+
+**The map is four times as big: 10 × 10 km around the Dom.** The city and its surroundings, 5 km out on
+every side (it was 2.5 km). Buildings, ground, water, trees and the timetable (buses, trams and trains) cover the
+whole area, and you can zoom out much further. Close to the camera the city is as detailed as before; further out
+it is a coarser version that loads as you move, and the farthest parts are coarser still, so the whole map is
+there when you zoom out. Live vehicles now show over the bigger area too, once the Worker and the relay have the
+wider box. Shared links to a building or tree from before still open the same one.
+
 ## 0.40.3 · 2026-12-10 14:35
 
 **Coupled train units show their cabs.** Where two units of a train are coupled (a VIRM-4 + VIRM-4, an SLT-4 +

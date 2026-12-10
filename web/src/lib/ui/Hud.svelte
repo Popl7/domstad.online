@@ -257,7 +257,7 @@
     </div>
   {/if}
   {#if stats.tilesLoading > 0}
-    <div class="muted">{T.loadingCity} {stats.tilesLoaded}/100</div>
+    <div class="muted">{T.loadingCity} {stats.tilesLoaded}/{stats.tilesTotal}</div>
   {/if}
 </header>
 

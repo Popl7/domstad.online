@@ -15,6 +15,7 @@ import {
   HeightGrid, fromDay, fromStatic, modeOf, Polyline, type Network, type RouteInfo, type Stop, type StopGroup, type Trip,
 } from './transit';
 import { VehicleLights } from './vehicleLights';
+import { dataPath, tileIndex } from '../area';
 
 const POLL_MS = 5_000;         // the relay rewrites vehicles.json every 5 s (the Worker cron every 30 s)
 const ECO_POLL_MS = 15_000;    // in eco mode: about one fix per vehicle per poll (KV6 sends one ~every 15 s)
@@ -181,7 +182,7 @@ const DEFAULT_PITCHES = Object.fromEntries((['bus', 'tram', 'train'] as Mode[]).
   [m, m === 'tram' ? TRAM_CONSIST : Array<number>(SPEC[m].cars).fill(SPEC[m].len + gapOf(m))])) as Record<Mode, number[]>;
 /** car (or section) pitches of a vehicle, front first */
 const pitchesOf = (v: LiveVehicle) => v.consist ?? DEFAULT_PITCHES[v.mode];
-const MAX_INSTANCES = { bus: 600, tram: 600, train: 800 };
+const MAX_INSTANCES = { bus: 3000, tram: 600, train: 3000 }; // cars (or sections): room for a 20 x 20 km map
 
 /** One car, built from the parts a livery colours (livery.ts PARTS); +z is the nose. */
 function carGeometry(mode: Mode, len: number, w: number, h: number): BufferGeometry {
@@ -472,18 +473,19 @@ export class VehicleManager {
 
   /** Ground heights (pipeline/terrain.py); without them vehicles drive at y = 0. */
   private loadHeights() {
-    this.heights ??= HeightGrid.load('/data/heights.bin.gz').catch(() => undefined);
+    this.heights ??= HeightGrid.load(dataPath('heights.bin.gz')).catch(() => undefined);
     return this.heights;
   }
 
   /** Today's timetable bundle; falls back to the static route file (no timetable). */
   private async loadNetwork() {
     const { ymd } = amsClock();
+    await tileIndex.catch(() => undefined); // the map's extent (SCENE_HALF) is needed to place the stops
     try {
       this.net = fromDay(await (await fetchFirst(`day-${ymd}.json`)).json());
       this.netDate = ymd;
     } catch {
-      if (!this.net) this.net = fromStatic(await (await fetch('/data/transit.json')).json());
+      if (!this.net) this.net = fromStatic(await (await fetch(dataPath('transit.json'))).json());
       this.netDate = ymd; // don't retry every poll; next try is after midnight
       stats.error = tr().noTimetable;
     }

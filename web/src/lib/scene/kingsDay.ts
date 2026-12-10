@@ -3,6 +3,7 @@ import {
   LineSegments, Mesh, MeshLambertMaterial, PlaneGeometry,
 } from 'three';
 import { garlandEnds, garlandY, type Ground } from './festive';
+import { dataPath } from '../area';
 
 // bunting across the canals, on the December garlands' lines (lights.json)
 const PENNANT_STEP = 1.1;   // m between pennants along the string
@@ -75,7 +76,7 @@ export class KingsDay {
     await this.groundReady();
     this.buildFlag();
     try {
-      const r = await fetch('/data/lights.json');
+      const r = await fetch(dataPath('lights.json'));
       if (!r.ok) throw new Error(`HTTP ${r.status}`);
       this.buildBunting((await r.json()).garlands);
     } catch (e) {

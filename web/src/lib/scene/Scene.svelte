@@ -18,6 +18,7 @@
   import { stretches, watchDisruptions, type Stretch } from '../live/disruptions';
   import { StopLayer } from './stops';
   import { Festive } from './festive';
+  import { SCENE_HALF } from '../area';
   import { Fireworks } from './fireworks';
   import { DomLights } from './domLights';
   import { KingsDay } from './kingsDay';
@@ -422,7 +423,15 @@
     const el = renderer.domElement;
     el.addEventListener('pointerdown', onDown);
     el.addEventListener('pointerup', onUp);
-    tiles.init().then(() => { tiles.update(camera.position); resolvePick(); });
+    tiles.init().then(() => {
+      // a bigger map: farther to zoom out, a farther far plane, the ground frame at its edge
+      controls.maxDistance = Math.max(7000, 1.8 * SCENE_HALF);
+      camera.far = Math.max(30000, 4.5 * SCENE_HALF);
+      camera.updateProjectionMatrix();
+      env.setExtent(SCENE_HALF);
+      tiles.update(camera.position);
+      resolvePick();
+    });
     vehicles.start();
     document.addEventListener('visibilitychange', onVisibility);
     const unwatchIdle = watchIdle();
@@ -581,6 +590,11 @@
     measureFrame(rawDt); // the time between rendered frames
     // riding along, the view is at street level: signs, markers and the shadows sized for that
     vehicles.viewDist = ride.active ? STREET_VIEW : camera.position.distanceTo(controls.target);
+    if (!ride.active) {
+      // the near plane follows the distance, so the ground doesn't flicker when far out (24-bit depth)
+      const near = Math.max(4, vehicles.viewDist * 0.004);
+      if (Math.abs(near / camera.near - 1) > 0.1) { camera.near = near; camera.updateProjectionMatrix(); }
+    }
     updateView();
     vehicles.camQuat.copy(camera.quaternion);
     vehicles.update(Math.min(rawDt, 1)); // real time, so vehicles keep pace on slow devices
@@ -625,8 +639,9 @@
       const date = sceneDate();
       env.update(date, currentSeason(), controls.target, vehicles.viewDist);
       const haze = smoke(date);
-      env.fog.near = 3500 - 2900 * haze;
-      env.fog.far = 14000 - 10000 * haze;
+      // the fog thins out with the zoom, so a wide view over a big map isn't all haze
+      env.fog.near = Math.max(3500, 0.5 * vehicles.viewDist) - 2900 * haze;
+      env.fog.far = Math.max(14000, 2 * vehicles.viewDist) - 10000 * haze;
       if (ui.eco >= 2) {
         // Eco 2: the fog closes in (less so zoomed out, where the whole city should show) and the tiles
         // beyond its far end are not drawn

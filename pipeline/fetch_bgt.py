@@ -8,7 +8,7 @@ from datetime import date
 
 import requests
 
-from config import BGT_COLLECTIONS, NX, NY, PDOK_BGT, RAW, tile_bbox
+from config import BGT_COLLECTIONS, PDOK_BGT, RAW, TILES, tile_bbox
 
 OUT = RAW / "bgt"
 RD = "http://www.opengis.net/def/crs/EPSG/0/28992"
@@ -61,7 +61,7 @@ def slim(p):
 
 
 def main():
-    jobs = [(c, i, j) for c in BGT_COLLECTIONS for i in range(NX) for j in range(NY)]
+    jobs = [(c, i, j) for c in BGT_COLLECTIONS for i, j in TILES]
     total = 0
     with ThreadPoolExecutor(8) as ex:
         for n, job in zip(ex.map(fetch, jobs), jobs):

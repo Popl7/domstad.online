@@ -11,7 +11,7 @@ import type { Tile, TileManager } from './tiles';
  * own in the tiles (pipeline/config.py INFI). It stands out by day and by night: a dimmed orange over its
  * faces and its contours as thin orange lines (both unlit); selected, it turns bright orange (the highlight).
  */
-export const INFI = { tile: '4_3', key: 'infi', colour: '#f47b20' };
+export const INFI = { tile: '19_18', key: 'infi', colour: '#f47b20' }; // (4_3 on the old 5 x 5 km grid)
 
 const NUDGE = 0.1; // m: the lines sit this far outside the faces (and half of it up), so they don't cut in
 const CREASE = 30; // degrees: edges between faces at a sharper angle than this are drawn, and open ones

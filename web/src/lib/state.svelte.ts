@@ -169,8 +169,9 @@ export const photoRoofs = q.get('roofs') !== 'palette';
 export const view = $state({ heading: 0 });
 
 export const stats = $state({
-  tilesLoaded: 0,
-  tilesLoading: 0,
+  tilesLoaded: 0, // far versions in, of the tilesTotal the view wants
+  tilesTotal: 100,
+  tilesLoading: 0, // tiles the view still waits for
   vehicles: { bus: 0, tram: 0, train: 0 } as Record<Mode, number>,
   scheduled: 0, // vehicles shown from the timetable only (no realtime for that trip)
   late: 0, // live vehicles running 3+ min behind (they get a halo)

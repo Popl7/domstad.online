@@ -5,7 +5,7 @@
  *   rows hold). Cached per building.
  * - The search box: the Locatieserver's suggest, addresses and streets in Utrecht, kept to the scene.
  */
-import { SCENE_HALF } from './transit';
+import { SCENE_HALF } from '../area';
 
 const WFS = 'https://service.pdok.nl/lv/bag/wfs/v2_0';
 const SUGGEST = 'https://api.pdok.nl/bzk/locatieserver/search/v3_1/suggest';

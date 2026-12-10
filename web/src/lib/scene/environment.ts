@@ -16,7 +16,7 @@ export class Environment {
   sky = new Color();
   fog: Fog;
   night = 0;
-  private outer: Mesh;
+  private frame = new Group();
   private outerMat = new MeshLambertMaterial({ color: '#9fa57a', flatShading: true });
   private dir = new Vector3();
 
@@ -32,21 +32,25 @@ export class Environment {
     sh.bias = -0.0006;
     scene.add(this.sun, this.sun.target, this.hemi);
 
-    // ground around the baked area: a frame of four quads so sunk canals stay visible
-    const g = new Group();
-    const R = 30000, h = halfExtent;
+    scene.add(this.frame);
+    this.setExtent(halfExtent);
+  }
+
+  /** The ground around the baked area: a frame of four quads (so sunk canals stay visible), for a map
+   *  `h` metres from the Dom to its edge. */
+  setExtent(h: number) {
+    for (const m of [...this.frame.children] as Mesh[]) { m.geometry.dispose(); this.frame.remove(m); }
+    const R = Math.max(30000, 5 * h);
     const quad = (w: number, d: number, x: number, z: number) => {
       const m = new Mesh(new PlaneGeometry(w, d).rotateX(-Math.PI / 2), this.outerMat);
       m.position.set(x, -0.05, z);
       m.receiveShadow = true;
-      g.add(m);
+      this.frame.add(m);
     };
     quad(2 * R, R - h, 0, -(h + (R - h) / 2));
     quad(2 * R, R - h, 0, h + (R - h) / 2);
     quad(R - h, 2 * h, -(h + (R - h) / 2), 0);
     quad(R - h, 2 * h, h + (R - h) / 2, 0);
-    this.outer = g as unknown as Mesh;
-    scene.add(g);
   }
 
   update(date: Date, season: Season, target: Vector3, camDist: number) {

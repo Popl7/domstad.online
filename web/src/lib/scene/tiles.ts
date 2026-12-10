@@ -1,14 +1,8 @@
-import { BufferGeometry, Group, Material, Mesh, Vector3 } from 'three';
+import { BufferAttribute, BufferGeometry, Group, Material, Mesh, Vector3 } from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { stats } from '../state.svelte';
-
-interface TileIndex {
-  tile: number;
-  /** Neighbourhoods of the register trees: [buurt, wijk]; a tree row holds an index into this list. */
-  areas?: [string, string][];
-  tiles: { i: number; j: number; x: number; z: number; n: number }[];
-}
+import { tileIndex, tilesPath, type TileIndex } from '../area';
 
 export interface Tile {
   i: number;
@@ -19,9 +13,22 @@ export interface Tile {
   lod1?: Mesh;
   loading0?: boolean;
   loading1?: boolean;
+  /** the far-view block this tile is part of */
+  block?: Block;
   // buildings: [BAG id, year, height, roof type]; trees: ['t', tree number, planting year, height, Dutch name,
   // scientific name, neighbourhood (index into TileManager.areas)]. Row k describes feature id k + 1.
   info?: Promise<Row[]>;
+}
+
+/** The far view (LOD2): a block of tiles as one coarse mesh, sunk a little under the detailed tiles. */
+export interface Block {
+  bx: number;
+  by: number;
+  x: number;
+  z: number;
+  tiles: Tile[];
+  mesh?: Mesh;
+  loading?: boolean;
 }
 
 type Row = (string | number | null)[];
@@ -30,15 +37,26 @@ const LOD0_IN = 1100;  // load detailed tile when camera (ground distance) is cl
 const LOD0_OUT = 1500; // and drop it again beyond this
 const LEAN_LOD0_IN = 600;  // the same in Eco 2
 const LEAN_LOD0_OUT = 850;
+const LOD1_IN = 4500;  // load a tile's far version when the camera is closer than this (3D distance to the tile)
+const LOD1_OUT = 6000; // and drop it again beyond this: beyond, the block's coarse mesh shows
+const LEAN_LOD1_IN = 3000;
+const LEAN_LOD1_OUT = 4200;
+const BLOCK_SINK = 3;  // m: a block lies this far under the detailed tiles, so the two don't fight over the same pixels
 const MAX_PARALLEL = 4;
 
 export class TileManager {
   group = new Group();
   private tiles: Tile[] = [];
   private loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
-  private queue: { tile: Tile; lod: 0 | 1; d: number }[] = [];
+  private blocks: Block[] = [];
+  private queue: ({ tile: Tile; lod: 0 | 1; d: number } | { block: Block; lod: 2; d: number })[] = [];
   private active = 0;
+  private activeNear = 0; // of those, the tiles (not the far blocks)
   private tileSize = 500;
+  private blockSize = 2500;
+  /** An index with far-view blocks: far versions are loaded by distance. Without (a map from before them),
+   *  every tile's far version is loaded and kept. */
+  private streamed = false;
   /** Eco 2: detailed tiles only close by. */
   lean = false;
   /** Tiles whose nearest point is farther than this (m, on the ground) are not drawn; Eco 2 puts the fog's
@@ -51,53 +69,92 @@ export class TileManager {
     this.group.name = 'city';
   }
 
-  async init() {
-    const idx: TileIndex = await (await fetch('/tiles/index.json')).json();
+  async init(): Promise<TileIndex> {
+    const idx = await tileIndex;
     this.tileSize = idx.tile;
     this.areas = idx.areas ?? [];
     this.tiles = idx.tiles.map((t) => ({ i: t.i, j: t.j, x: t.x, z: t.z }));
+    this.streamed = !!idx.blocks?.length;
+    if (idx.blocks && idx.block) {
+      this.blockSize = idx.block * idx.tile;
+      this.blocks = idx.blocks.map((b) => ({ ...b, tiles: [] }));
+      const byKey = new Map(this.blocks.map((b) => [`${b.bx}_${b.by}`, b]));
+      for (const t of this.tiles) {
+        const b = byKey.get(`${Math.floor(t.i / idx.block)}_${Math.floor(t.j / idx.block)}`);
+        if (b) { b.tiles.push(t); t.block = b; }
+      }
+    }
+    return idx;
   }
 
   /** Call a few times per second with the camera position. */
   update(cam: Vector3) {
     const want: typeof this.queue = [];
-    const lodIn = this.lean ? LEAN_LOD0_IN : LOD0_IN, lodOut = this.lean ? LEAN_LOD0_OUT : LOD0_OUT;
+    const lean = this.lean;
+    const lodIn = lean ? LEAN_LOD0_IN : LOD0_IN, lodOut = lean ? LEAN_LOD0_OUT : LOD0_OUT;
+    const in1 = lean ? LEAN_LOD1_IN : LOD1_IN, out1 = lean ? LEAN_LOD1_OUT : LOD1_OUT;
+    let wanted1 = 0, loaded1 = 0;
     for (const t of this.tiles) {
       const flat = Math.hypot(cam.x - t.x, cam.z - t.z);
       const d = Math.max(0, flat - this.tileSize * 0.5) + Math.max(0, cam.y - 300) * 0.5;
-      if (!t.lod1 && !t.loading1) want.push({ tile: t, lod: 1, d: d + 200 });
+      // distance to the tile for its far version: straight, from the camera to the tile's near side
+      const d1 = Math.hypot(Math.max(0, flat - this.tileSize * 0.5), cam.y);
+      const wants1 = !this.streamed || d1 < in1;
+      if (wants1) { wanted1++; if (t.lod1) loaded1++; }
+      if (wants1 && !t.lod1 && !t.loading1) want.push({ tile: t, lod: 1, d: d + 200 });
+      if (this.streamed && d1 > out1 && t.lod1) this.drop(t, 1);
       if (d < lodIn && !t.lod0 && !t.loading0) want.push({ tile: t, lod: 0, d });
-      if (d > lodOut && t.lod0) this.drop(t);
+      if (d > lodOut && t.lod0) this.drop(t, 0);
       const near = d < lodIn * 1.15;
       const fogged = flat - this.tileSize * Math.SQRT1_2 > this.far; // even its nearest corner
       if (t.lod0) t.lod0.visible = near;
       if (t.lod1) t.lod1.visible = !(t.lod0 && near) && !fogged;
     }
+    for (const b of this.blocks) {
+      const half = this.blockSize / 2;
+      const flat = Math.hypot(Math.max(0, Math.abs(cam.x - b.x) - half), Math.max(0, Math.abs(cam.z - b.z) - half));
+      if (!b.mesh && !b.loading) want.push({ block: b, lod: 2, d: flat + 2500 });
+      if (b.mesh) {
+        // not drawn where every tile of it shows its own far version, or beyond Eco 2's fog
+        const covered = b.tiles.length > 0 && b.tiles.every((t) => t.lod1?.visible || t.lod0?.visible);
+        b.mesh.visible = !covered && flat - this.tileSize * Math.SQRT1_2 <= this.far;
+      }
+    }
     this.queue = want.sort((a, b) => a.d - b.d);
     this.pump();
-    stats.tilesLoaded = this.tiles.filter((t) => t.lod1).length;
-    stats.tilesLoading = this.active + this.queue.length;
+    stats.tilesLoaded = loaded1;
+    stats.tilesTotal = wanted1;
+    // what the view needs now (the far blocks come in behind it, and are not waited for)
+    stats.tilesLoading = this.activeNear + this.queue.filter((q) => q.lod < 2).length;
   }
 
   private pump() {
     while (this.active < MAX_PARALLEL && this.queue.length) {
-      const { tile, lod } = this.queue.shift()!;
-      const key = lod === 0 ? 'loading0' : 'loading1';
-      if (tile[key]) continue;
-      tile[key] = true;
+      const q = this.queue.shift()!;
+      // the flag that says this one is on its way
+      const busy = (v: boolean) => {
+        if (q.lod === 2) q.block.loading = v;
+        else if (q.lod === 0) q.tile.loading0 = v;
+        else q.tile.loading1 = v;
+      };
+      if (q.lod === 2 ? q.block.loading : q.lod === 0 ? q.tile.loading0 : q.tile.loading1) continue;
+      busy(true);
       this.active++;
-      this.load(tile, lod)
-        .catch((e) => console.warn('tile', tile.i, tile.j, lod, e))
+      if (q.lod < 2) this.activeNear++;
+      (q.lod === 2 ? this.loadBlock(q.block) : this.load(q.tile, q.lod))
+        .catch((e) => console.warn('tile', q.lod === 2 ? `b${q.block.bx}_${q.block.by}` : `${q.tile.i}_${q.tile.j}`, q.lod, e))
         .finally(() => {
-          tile[key] = false;
+          busy(false);
           this.active--;
+          if (q.lod < 2) this.activeNear--;
           this.pump();
         });
     }
   }
 
-  private async load(t: Tile, lod: 0 | 1) {
-    const gltf = await this.loader.loadAsync(`/tiles/${t.i}_${t.j}_lod${lod}.glb`).catch(() => null);
+  /** A baked GLB as one mesh in world space, with the city material. */
+  private async mesh(url: string): Promise<Mesh | undefined> {
+    const gltf = await this.loader.loadAsync(url).catch(() => null);
     if (!gltf) return;
     let mesh: Mesh | undefined;
     gltf.scene.traverse((o) => { if ((o as Mesh).isMesh && !mesh) mesh = o as Mesh; });
@@ -108,6 +165,12 @@ export class TileManager {
     mesh.matrix.decompose(mesh.position, mesh.quaternion, mesh.scale);
     mesh.matrixAutoUpdate = false;
     mesh.material = this.material;
+    return mesh;
+  }
+
+  private async load(t: Tile, lod: 0 | 1) {
+    const mesh = await this.mesh(tilesPath(`${t.i}_${t.j}_lod${lod}.glb`));
+    if (!mesh) return;
     mesh.castShadow = true;
     mesh.receiveShadow = true;
     mesh.userData = { tile: t, lod };
@@ -116,20 +179,41 @@ export class TileManager {
     this.group.add(mesh);
   }
 
-  private drop(t: Tile) {
-    const m = t.lod0!;
-    this.group.remove(m);
-    (m.geometry as BufferGeometry).dispose();
-    t.lod0 = undefined;
+  private async loadBlock(b: Block) {
+    const mesh = await this.mesh(tilesPath(`b${b.bx}_${b.by}.glb`));
+    if (!mesh) return;
+    mesh.matrix.elements[13] -= BLOCK_SINK;
+    // a block is never raycast: once it is on the GPU, its CPU-side arrays (about 10 MB a block) can go.
+    // The bounding sphere comes from the positions, so it is made before they are let go.
+    const g = mesh.geometry as BufferGeometry;
+    g.computeBoundingSphere();
+    for (const a of [...Object.values(g.attributes), g.index]) {
+      // (the decoded attributes are interleaved: the buffer under them is what is uploaded)
+      const buf = (a && 'isInterleavedBufferAttribute' in a ? a.data : a) as BufferAttribute | null;
+      buf?.onUpload(() => { (buf as unknown as { array: unknown }).array = null; });
+    }
+    mesh.castShadow = false;
+    mesh.receiveShadow = true;
+    mesh.userData = { block: b, lod: 2 };
+    b.mesh = mesh;
+    this.group.add(mesh);
   }
 
-  /** Meshes currently drawn, for raycasting. */
-  visibleMeshes(): Mesh[] {
-    return this.group.children.filter((o) => o.visible) as Mesh[];
+  private drop(t: Tile, lod: 0 | 1) {
+    const m = lod === 0 ? t.lod0! : t.lod1!;
+    this.group.remove(m);
+    (m.geometry as BufferGeometry).dispose();
+    if (lod === 0) t.lod0 = undefined; else t.lod1 = undefined;
+  }
+
+  /** Meshes currently drawn, for raycasting: the tiles (what a click can select), and with `far` also the
+   *  coarse far-view blocks (no ids in them: for heights only). */
+  visibleMeshes(far = false): Mesh[] {
+    return this.group.children.filter((o) => o.visible && (far || o.userData.lod !== 2)) as Mesh[];
   }
 
   private loadInfo(t: Tile): Promise<Row[]> {
-    return (t.info ??= fetch(`/tiles/${t.i}_${t.j}.json`).then((r) => r.json()));
+    return (t.info ??= fetch(tilesPath(`${t.i}_${t.j}.json`)).then((r) => r.json()));
   }
 
   info(t: Tile, id: number) {
@@ -141,9 +225,12 @@ export class TileManager {
     return [...this.tiles].sort((a, b) => Math.hypot(a.x - x, a.z - z) - Math.hypot(b.x - x, b.z - z)).slice(0, n);
   }
 
-  /** A tile by name ("4_5"). */
+  /** A tile by name ("24_25"). A link made on the first 5 x 5 km grid (names "4_5", numbered from its south-west
+   *  corner, 0 to 9) finds the same tile: the grid is now numbered from a corner 10 km out, 15 tiles further. */
   tile(name: string) {
-    return this.tiles.find((t) => `${t.i}_${t.j}` === name);
+    const find = (n: string) => this.tiles.find((t) => `${t.i}_${t.j}` === n);
+    const old = /^([0-9])_([0-9])$/.exec(name);
+    return find(name) ?? (old ? find(`${+old[1] + 15}_${+old[2] + 15}`) : undefined);
   }
 
   /** The tile's mesh that is drawn now (the detailed one when both are loaded and it is near). */

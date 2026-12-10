@@ -3,24 +3,40 @@
 Coordinates: RD New (EPSG:28992) metres. The scene origin is the Domtoren.
 Scene axes (three.js, y-up):  x = rdX - OX,  y = height,  z = -(rdY - OY)
 """
+import os
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 RAW = ROOT / "data" / "raw"
-BUILD = ROOT / "data" / "build"
-OUT_TILES = ROOT / "web" / "public" / "tiles"
-OUT_DATA = ROOT / "web" / "public" / "data"
 
 # Scene origin: Domtoren (RD New)
 OX, OY = 136780.0, 455850.0
 
-# Covered area: 5 x 5 km centred on the Dom (centre + ring)
-HALF = 2500.0
+# Covered area: a square centred on the Dom, 2 * HALF on a side: 10 x 10 km by default. Another size
+# (UTRECHT_HALF=2500 for 5 x 5 km, 10000 for 20 x 20 km) builds into folders of its own (data/build-5km,
+# web/public/tiles-5km, web/public/data-5km, data/out-5km), next to the default ones; move them into
+# web/public to show them (the client reads /tiles and /data). The raw downloads are shared: they are
+# named by tile.
+DEFAULT_HALF = 5000.0
+HALF = float(os.environ.get("UTRECHT_HALF", DEFAULT_HALF))
 BBOX = (OX - HALF, OY - HALF, OX + HALF, OY + HALF)  # xmin, ymin, xmax, ymax
+SUFFIX = "" if HALF == DEFAULT_HALF else f"-{round(2 * HALF / 1000)}km"
+BUILD = ROOT / "data" / f"build{SUFFIX}"
+OUT_TILES = ROOT / "web" / "public" / f"tiles{SUFFIX}"
+OUT_DATA = ROOT / "web" / "public" / f"data{SUFFIX}"
 
 TILE = 500.0
+BLOCK = 5  # tiles per side of a far-view block (LOD2): 2.5 km; 10 x 10 km is 4 x 4 blocks, 20 x 20 km 8 x 8
+# Tiles are numbered from a fixed corner, 10 km south-west of the Dom (the largest area planned: 20 x 20 km),
+# so a tile keeps its name whatever HALF is. Its edges lie on the Dom's 500 m grid.
+MAX_HALF = 10000.0
+AX, AY = OX - MAX_HALF, OY - MAX_HALF
+I0, J0 = int((BBOX[0] - AX) // TILE), int((BBOX[1] - AY) // TILE)
 NX = int((BBOX[2] - BBOX[0]) // TILE)
 NY = int((BBOX[3] - BBOX[1]) // TILE)
+TILES = [(i, j) for i in range(I0, I0 + NX) for j in range(J0, J0 + NY)]
+# the ground of a tile is cut into cells on this grid (a corner of the 5 x 5 km area; build_tiles.subdivide)
+CELL_ORIGIN = (OX - 2500.0, OY - 2500.0)
 
 # Ground model: real heights from AHN (terrain.py), as metres NAP minus GROUND_BASE, the ground
 # at the Dom, so y = 0 is street level in the centre. Buildings keep their 3DBAG heights.
@@ -92,15 +108,17 @@ ORTHO_PX = 2000  # pixels per 500 m tile side: 25 cm, plenty for one colour per 
 GTFS_STATIC = "https://gtfs.ovapi.nl/nl/gtfs-nl.zip"
 
 
+def in_area(i: int, j: int) -> bool:
+    return I0 <= i < I0 + NX and J0 <= j < J0 + NY
+
+
 def tile_of(x_rd: float, y_rd: float):
-    i = int((x_rd - BBOX[0]) // TILE)
-    j = int((y_rd - BBOX[1]) // TILE)
-    if 0 <= i < NX and 0 <= j < NY:
-        return i, j
-    return None
+    i = int((x_rd - AX) // TILE)
+    j = int((y_rd - AY) // TILE)
+    return (i, j) if in_area(i, j) else None
 
 
 def tile_bbox(i: int, j: int):
-    x0 = BBOX[0] + i * TILE
-    y0 = BBOX[1] + j * TILE
+    x0 = AX + i * TILE
+    y0 = AY + j * TILE
     return (x0, y0, x0 + TILE, y0 + TILE)

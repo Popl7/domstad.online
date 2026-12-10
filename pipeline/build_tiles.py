@@ -30,15 +30,22 @@ import numpy as np
 import shapely
 from shapely import make_valid, segmentize
 from shapely.geometry import LineString, MultiPolygon, Polygon, box, shape
+from shapely.geometry.polygon import orient
 from shapely.ops import unary_union
 
-from config import (BBOX, BUILD, CLS, DOM_BAG_ID, DOM_BLOCKS, DOM_EXTRA_HIDE, DOM_HEIGHT, DOM_MODEL, DOM_ROT_OFFSET,
-                    GROUND_BASE, INFI, NX, NY, OUT_TILES, OX, OY, RAW, TILE, tile_bbox, tile_of)
-from glb import MeshBuilder
+from config import (BBOX, BUILD, CELL_ORIGIN, BLOCK, CLS, DOM_BAG_ID, DOM_BLOCKS, DOM_EXTRA_HIDE, DOM_HEIGHT, DOM_MODEL,
+                    DOM_ROT_OFFSET, GROUND_BASE, I0, INFI, J0, NX, NY, OUT_DATA, OUT_TILES, OX, OY, RAW, TILE, TILES, tile_bbox,
+                    tile_of)
+from glb import MeshBuilder, write_glb
 from terrain import Terrain, read_features
 from trees import LOD1_MIN, clean_names, plant, tree_parts
 
 TILES_OUT = BUILD / "tiles"
+LOD2_MIN = 18.0   # m: lower trees are left out of the far blocks
+FAR_BAND = 3.0    # m: far blocks: buildings whose roofs lie in one band this high are merged into one block
+FAR_MIN = 35.0    # m2: ... and a footprint smaller than this (a shed) is left out
+FAR_SIMPLIFY = 1.2   # m: tolerance of a merged footprint
+FAR_HOLE = 80.0   # m2: courtyards smaller than this are filled
 CELL = 6.0        # m: ground that isn't flat is cut into cells this size to follow the terrain
 FLAT = 0.5        # m: a surface whose height varies less than this stays one flat-ish piece
 INSET = 1.0       # m: surfaces sample the terrain this far inside their outline (crisp steps)
@@ -353,6 +360,59 @@ def add_building(mb: MeshBuilder, b, lod: str, fid: int, ortho=None):
         mb.add(v, tris, cls, shade, fid, roof)
 
 
+def add_far_buildings(mb: MeshBuilder, bl, terrain: Terrain):
+    """The buildings of a tile for the far view: footprints whose roofs lie in the same band of FAR_BAND metres
+    are merged (a terraced row becomes one block: no walls between the houses), simplified, and extruded to
+    the band's mean roof height: one flat roof in the mean colour of the photo, and single-sided walls."""
+    groups = defaultdict(list)
+    for b in bl:
+        if not b["foot"]:  # a piece of a building: its parent has the footprint
+            continue
+        poly = unary_union([make_valid(f) for f in b["foot"]])
+        if poly.area < FAR_MIN:
+            continue
+        top = b["ground"] + b["height"]
+        groups[round(top / FAR_BAND)].append((poly, top, b.get("roof_rgb")))
+    for items in groups.values():
+        area = np.array([p.area for p, _, _ in items])
+        top = float(np.average([t for _, t, _ in items], weights=area))
+        coloured = [(a, c) for a, (_, _, c) in zip(area, items) if c is not None]
+        rgb = (tuple(int(round(np.average([c[k] for _, c in coloured], weights=[a for a, _ in coloured])))
+                     for k in range(3)) if coloured else None)
+        merged = unary_union([p for p, _, _ in items]).buffer(0.15, quad_segs=1).buffer(-0.15, quad_segs=1)
+        for p in polygons(merged.simplify(FAR_SIMPLIFY, preserve_topology=True)):
+            p = Polygon(p.exterior, [r for r in p.interiors if Polygon(r).area >= FAR_HOLE])
+            if p.is_empty or p.area < FAR_MIN:
+                continue
+            add_prism(mb, terrain, orient(p, 1.0), top, rgb)
+
+
+def add_prism(mb: MeshBuilder, terrain: Terrain, poly: Polygon, top_nap: float, rgb):
+    """A flat roof at top_nap (m NAP) and single-sided walls down to the ground, for a polygon oriented
+    counter-clockwise (holes clockwise): the material is then on the left of every ring's direction."""
+    y = top_nap - GROUND_BASE
+    v, t = triangulate_2d(poly, y)
+    if v is not None:
+        mb.add(v, t, CLS["roof_flat"], 128, 0, rgb)
+    for ring in [poly.exterior, *poly.interiors]:
+        c = np.asarray(ring.coords)[:, :2]
+        a, b = c[:-1], c[1:]
+        n = len(a)
+        if not n:
+            continue
+        bot_a, bot_b = terrain.ground_at(a) - WALL_SINK, terrain.ground_at(b) - WALL_SINK
+        bot_a, bot_b = np.minimum(bot_a, y - 1.0), np.minimum(bot_b, y - 1.0)
+        verts = np.empty((n * 4, 3))
+        verts[0::4] = np.column_stack([a[:, 0] - OX, np.full(n, y), -(a[:, 1] - OY)])
+        verts[1::4] = np.column_stack([b[:, 0] - OX, np.full(n, y), -(b[:, 1] - OY)])
+        verts[2::4] = np.column_stack([b[:, 0] - OX, bot_b, -(b[:, 1] - OY)])
+        verts[3::4] = np.column_stack([a[:, 0] - OX, bot_a, -(a[:, 1] - OY)])
+        base = np.arange(n)[:, None] * 4
+        # outward (to the right of the direction a -> b): (top a, bottom a, bottom b), (top a, bottom b, top b)
+        tris = np.concatenate([base + [0, 3, 2], base + [0, 2, 1]])
+        mb.add(verts, tris, CLS["wall"], shade_of(f"{c[0, 0]:.0f},{c[0, 1]:.0f}"))
+
+
 # ---------------------------------------------------------------- the Dom tower model
 def read_stl(path: Path) -> np.ndarray:
     """Binary STL -> (n, 3, 3) triangles."""
@@ -478,8 +538,8 @@ def subdivide(poly: Polygon, fn, cell: float):
     follow it. Edges are split every `cell` metres either way, to line up with neighbours."""
     poly = segmentize(poly, cell)
     minx, miny, maxx, maxy = poly.bounds
-    gx = np.arange(np.floor((minx - BBOX[0]) / cell), np.ceil((maxx - BBOX[0]) / cell) + 1) * cell + BBOX[0]
-    gy = np.arange(np.floor((miny - BBOX[1]) / cell), np.ceil((maxy - BBOX[1]) / cell) + 1) * cell + BBOX[1]
+    gx = np.arange(np.floor((minx - CELL_ORIGIN[0]) / cell), np.ceil((maxx - CELL_ORIGIN[0]) / cell) + 1) * cell + CELL_ORIGIN[0]
+    gy = np.arange(np.floor((miny - CELL_ORIGIN[1]) / cell), np.ceil((maxy - CELL_ORIGIN[1]) / cell) + 1) * cell + CELL_ORIGIN[1]
     xx, yy = np.meshgrid(gx, gy)
     probe = np.concatenate([np.asarray(poly.exterior.coords)[:, :2], np.column_stack([xx.ravel(), yy.ravel()])])
     probe = probe[shapely.contains_xy(poly.buffer(0.01), probe[:, 0], probe[:, 1])]
@@ -504,8 +564,9 @@ def nudge(xy: np.ndarray, target) -> np.ndarray:
 
 def add_ground(mb: MeshBuilder, items, water, tb, terrain: Terrain, simplify: float):
     lod0 = not simplify
-    cell = CELL if lod0 else CELL * 3
-    min_area = 0.0 if lod0 else 12.0
+    coarse = simplify >= 2  # LOD2, the far view: bigger cells, small surfaces dropped
+    cell = CELL if lod0 else CELL * (8 if coarse else 3)
+    min_area = 0.0 if lod0 else (150.0 if coarse else 12.0)
     covered = []
     raised = []
     for cls, h, g in items:
@@ -633,20 +694,95 @@ def on_border(x0, y0, x1, y1, b, eps=0.01):
 
 
 # ---------------------------------------------------------------- main
+CTX = {}  # what a worker needs, set before the pool forks (read-only from then on)
+
+
+def build_tile(ij):
+    """Bake one tile: its two GLBs and its info file. Returns (index entry, log line)."""
+    i, j = ij
+    buildings, unbuilt, register, terrain, area_of = (CTX[k] for k in ("buildings", "unbuilt", "register", "terrain", "area_of"))
+    items, water, tb = load_ground(i, j, terrain)
+    bl = buildings.get((i, j), [])
+    ortho = load_ortho(i, j)
+    for b in bl:  # a piece of a building (split_part) comes after it and takes its colour
+        b["roof_rgb"] = b["parent"]["roof_rgb"] if "parent" in b else roof_colour(b["foot"], ortho)
+    near = [(i + di, j + dj) for di in (-1, 0, 1) for dj in (-1, 0, 1)]
+    feet = [f for t in near for b in buildings.get(t, []) for f in b["foot"]]
+    trees = plant(i, j, terrain, feet + [f for t in near for f in unbuilt.get(t, [])],
+                  [r for t in near for r in register.get(t, [])])
+    if trees:
+        xy = np.array([[t["x"], t["y"]] for t in trees])
+        for t, g in zip(trees, terrain.ground_at(xy)):
+            t["sx"], t["sz"], t["ground"] = t["x"] - OX, -(t["y"] - OY), float(g)
+    assert len(bl) + len(trees) < 65536, "ids are 16 bit"
+    for lod, simp in (("lod0", 0.0), ("lod1", 0.8), ("lod2", 4.0)):
+        mb = MeshBuilder()
+        add_ground(mb, items, water, tb, terrain, simp)
+        far = lod == "lod2"  # LOD2: merged blocks of buildings and the tall trees, without ids (it is not picked)
+        if far:
+            add_far_buildings(mb, bl, terrain)
+        else:
+            for k, b in enumerate(bl):
+                add_building(mb, b, lod, k + 1, ortho)
+        for k, t in enumerate(trees):
+            if lod != "lod0" and t["h"] < (LOD2_MIN if far else LOD1_MIN):
+                continue
+            for cls, v, f in tree_parts(t, t["ground"], "lod0" if lod == "lod0" else "lod1"):
+                mb.add(v, f, cls, shade_of(f"{t['x']},{t['y']}"), 0 if far else len(bl) + k + 1)
+        if far:  # merged into a block of tiles afterwards (build_blocks)
+            if not mb.empty:
+                np.savez(BUILD / "lod2" / f"{i}_{j}.npz", *mb.arrays())
+        elif not mb.empty:
+            mb.write(TILES_OUT / f"{i}_{j}_{lod}.glb")
+    info = [[b["id"], b["year"], b["height"], b["roof"]] + ([b["part"]] if "part" in b else []) for b in bl]
+    info += [["t", (r := t["rec"] or {}).get("nr"), r.get("year"), t["h"], r.get("nl"), r.get("sci"),
+              area_of.get((r.get("buurt"), r.get("wijk")))]
+             for t in trees]
+    (OUT_TILES / f"{i}_{j}.json").write_text(json.dumps(info, separators=(",", ":")))
+    x0, y0, x1, y1 = tile_bbox(i, j)
+    entry = {"i": i, "j": j, "x": (x0 + x1) / 2 - OX, "z": -((y0 + y1) / 2 - OY), "n": len(bl)}
+    n_reg = sum(t["rec"] is not None for t in trees)
+    return entry, f"tile {i}_{j}: {len(bl)} buildings, {n_reg} + {len(trees) - n_reg} trees, {len(items)} ground polys"
+
+
+def build_blocks(wanted):
+    """The far view: the LOD2 meshes of each BLOCK x BLOCK tiles merged into one GLB (b{bx}_{by}.glb).
+    Returns the index entries of every block of the area (not only those just rebuilt)."""
+    entries = []
+    for bx in sorted({i // BLOCK for i, _ in TILES}):
+        for by in sorted({j // BLOCK for _, j in TILES}):
+            if (bx, by) in wanted:
+                parts = [np.load(BUILD / "lod2" / f"{i}_{j}.npz") for i in range(bx * BLOCK, (bx + 1) * BLOCK)
+                         for j in range(by * BLOCK, (by + 1) * BLOCK) if (BUILD / "lod2" / f"{i}_{j}.npz").exists()]
+                if parts:
+                    pos, att, roof, idx, n = [], [], [], [], 0
+                    for p in parts:
+                        pos.append(p["arr_0"]); att.append(p["arr_1"]); roof.append(p["arr_2"]); idx.append(p["arr_3"] + n)
+                        n += len(p["arr_0"])
+                    write_glb(TILES_OUT / f"b{bx}_{by}.glb", np.concatenate(pos), np.concatenate(att),
+                              np.concatenate(roof), np.concatenate(idx))
+            x0, y0, x1, y1 = tile_bbox(bx * BLOCK, by * BLOCK)
+            entries.append({"bx": bx, "by": by, "x": x0 + BLOCK * TILE / 2 - OX, "z": -(y0 + BLOCK * TILE / 2 - OY)})
+    print(f"{len(entries)} far-view blocks", flush=True)
+    return entries
+
+
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--only", help="comma-separated tiles to rebuild, e.g. 4_5,5_5")
+    ap.add_argument("--only", help="comma-separated tiles to rebuild, e.g. 24_25,25_25")
+    ap.add_argument("--jobs", type=int, default=1, help="tiles baked in parallel (processes)")
     args = ap.parse_args()
     only = set(args.only.split(",")) if args.only else None
     TILES_OUT.mkdir(parents=True, exist_ok=True)
+    (BUILD / "lod2").mkdir(parents=True, exist_ok=True)
     OUT_TILES.mkdir(parents=True, exist_ok=True)
     unbuilt = {}
     buildings = load_buildings(unbuilt)
     split_part(buildings)
     print(f"{sum(len(v) for v in buildings.values())} buildings in {len(buildings)} tiles, "
-          f"{sum(len(v) for v in unbuilt.values())} footprints not drawn")
+          f"{sum(len(v) for v in unbuilt.values())} footprints not drawn", flush=True)
     terrain = Terrain(read_features(classify), [f for v in buildings.values() for b in v for f in b["foot"]])
-    terrain.write_grid()
+    terrain.write_grid(OUT_DATA / "heights.bin.gz")
     register = defaultdict(list)
     records = json.loads((RAW / "trees" / "bomen.json").read_text())
     clean_names(records)
@@ -656,51 +792,27 @@ def main():
     for t in records:
         if (k := tile_of(t["x"], t["y"])) is not None:
             register[k].append(t)
+    CTX.update(buildings=buildings, unbuilt=unbuilt, register=register, terrain=terrain, area_of=area_of)
+    todo = [t for t in TILES if not only or f"{t[0]}_{t[1]}" in only]
     index = []
-    for i in range(NX):
-        for j in range(NY):
-            if only and f"{i}_{j}" not in only:
-                continue
-            items, water, tb = load_ground(i, j, terrain)
-            bl = buildings.get((i, j), [])
-            ortho = load_ortho(i, j)
-            for b in bl:  # a piece of a building (split_part) comes after it and takes its colour
-                b["roof_rgb"] = b["parent"]["roof_rgb"] if "parent" in b else roof_colour(b["foot"], ortho)
-            near = [(i + di, j + dj) for di in (-1, 0, 1) for dj in (-1, 0, 1)]
-            feet = [f for t in near for b in buildings.get(t, []) for f in b["foot"]]
-            trees = plant(i, j, terrain, feet + [f for t in near for f in unbuilt.get(t, [])],
-                          [r for t in near for r in register.get(t, [])])
-            if trees:
-                xy = np.array([[t["x"], t["y"]] for t in trees])
-                for t, g in zip(trees, terrain.ground_at(xy)):
-                    t["sx"], t["sz"], t["ground"] = t["x"] - OX, -(t["y"] - OY), float(g)
-            assert len(bl) + len(trees) < 65536, "ids are 16 bit"
-            for lod, simp in (("lod0", 0.0), ("lod1", 0.8)):
-                mb = MeshBuilder()
-                add_ground(mb, items, water, tb, terrain, simp)
-                for k, b in enumerate(bl):
-                    add_building(mb, b, lod, k + 1, ortho)
-                for k, t in enumerate(trees):
-                    if lod == "lod1" and t["h"] < LOD1_MIN:
-                        continue
-                    for cls, v, f in tree_parts(t, t["ground"], lod):
-                        mb.add(v, f, cls, shade_of(f"{t['x']},{t['y']}"), len(bl) + k + 1)
-                if not mb.empty:
-                    mb.write(TILES_OUT / f"{i}_{j}_{lod}.glb")
-            info = [[b["id"], b["year"], b["height"], b["roof"]] + ([b["part"]] if "part" in b else []) for b in bl]
-            info += [["t", (r := t["rec"] or {}).get("nr"), r.get("year"), t["h"], r.get("nl"), r.get("sci"),
-                      area_of.get((r.get("buurt"), r.get("wijk")))]
-                     for t in trees]
-            (OUT_TILES / f"{i}_{j}.json").write_text(json.dumps(info, separators=(",", ":")))
-            x0, y0, x1, y1 = tile_bbox(i, j)
-            index.append({"i": i, "j": j, "x": (x0 + x1) / 2 - OX, "z": -((y0 + y1) / 2 - OY), "n": len(bl)})
-            n_reg = sum(t["rec"] is not None for t in trees)
-            print(f"tile {i}_{j}: {len(bl)} buildings, {n_reg} + {len(trees) - n_reg} trees, {len(items)} ground polys")
+    if args.jobs > 1:
+        import multiprocessing as mp
+        with mp.get_context("fork").Pool(args.jobs) as pool:
+            for n, (entry, line) in enumerate(pool.imap_unordered(build_tile, todo), 1):
+                index.append(entry)
+                print(f"[{n}/{len(todo)}] {line}", flush=True)
+    else:
+        for n, t in enumerate(todo, 1):
+            entry, line = build_tile(t)
+            index.append(entry)
+            print(f"[{n}/{len(todo)}] {line}", flush=True)
+    blocks = build_blocks({(i // BLOCK, j // BLOCK) for i, j in todo})
     if only:
         return
+    index.sort(key=lambda e: (e["i"], e["j"]))
     (OUT_TILES / "index.json").write_text(json.dumps({
-        "tile": TILE, "nx": NX, "ny": NY, "origin_rd": [OX, OY],
-        "bbox_rd": BBOX, "classes": CLS, "areas": areas, "tiles": index,
+        "tile": TILE, "nx": NX, "ny": NY, "i0": I0, "j0": J0, "origin_rd": [OX, OY],
+        "bbox_rd": BBOX, "classes": CLS, "areas": areas, "tiles": index, "block": BLOCK, "blocks": blocks,
     }, indent=1))
 
 
