@@ -25,7 +25,7 @@
   import { SkyLink, type Cam } from '../live/sky';
   import { decemberLights, fireworks, kingsDay, smoke } from '../calendar';
   import {
-    autoEco, currentSeason, ecoChosen, initialCam, initialPick, initialSeat, initialStop, initialVehicle, photoRoofs, pickKey,
+    autoEco, currentSeason, ecoChosen, noAutoEco, initialCam, initialPick, initialSeat, initialStop, initialVehicle, photoRoofs, pickKey,
     sceneDate, stats, ui, type Mode, type Seat,
   } from '../state.svelte';
   import { watchIdle } from '../idle';
@@ -119,7 +119,8 @@
   // A slow device switches eco mode on by itself: once the city has loaded, the times between rendered
   // frames over AUTO_ECO_S seconds are measured; a median under AUTO_ECO_FPS turns Eco on. Then Eco is
   // measured the same way, and a median under AUTO_ECO2_FPS (of its 30) turns Eco 2 on. Not when an eco
-  // level was ever chosen in this browser or by the address (that choice stands); once per visit.
+  // level was ever chosen in this browser or by the address (that choice stands); once per visit. A level
+  // found earlier is remembered for a week (state.svelte.ts): the visit opens at it and measures from there.
   const AUTO_ECO_S = 8, AUTO_ECO_FPS = 25, AUTO_ECO2_FPS = 20, AUTO_ECO_WARMUP_S = 2;
   let autoEcoDone = ui.eco >= 2 || ecoChosen();
   let autoEcoT = 0;
@@ -142,6 +143,7 @@
     autoEcoT = 0;
     frameTimes.length = 0;
     if (ui.eco === 0 && fps < AUTO_ECO_FPS) { autoEco(1, fps); return; } // measure Eco next
+    if (ui.eco === 0) noAutoEco(); // fast enough at full quality
     if (ui.eco === 1 && fps < AUTO_ECO2_FPS) autoEco(2, fps);
     autoEcoDone = true;
   }

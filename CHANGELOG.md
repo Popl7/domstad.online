@@ -4,6 +4,13 @@ Every finished ticket, newest first. Versions: a minor step per feature, a patch
 Times are Europe/Amsterdam. Entries up to 0.30.1 were written afterwards from the git history and list
 their commits.
 
+## 0.32.0 · 2026-12-10 10:36
+
+**Automatic eco level remembered.** The level eco mode switched itself to is kept for a week as a hint:
+the next visit opens at it (Eco 2 then also without anti-aliasing) instead of spending its first seconds
+at settings the device can't manage. After a week a visit measures again from full quality, so a device
+that turns out fast enough goes back up. Pressing the Eco button still wins.
+
 ## 0.31.1 · 2026-12-10 10:34
 
 **No more 60 m trees.** Some trees found only in the elevation data (AHN) stood 60 m tall: they were really

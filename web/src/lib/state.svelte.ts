@@ -41,28 +41,53 @@ export type Selection = BuildingSel | VehicleSel | TreeSel | StopSel;
  * so it is not in shared links). ?eco=0|1|2 forces a level for this visit (a kiosk on a weak display, a
  * demo at full quality): not remembered, not written back to the address, and it counts as a choice, so
  * the level is never changed by itself.
+ * Without a choice, the level eco mode switched itself to (autoEco) is remembered as a hint for ECO_HINT_DAYS:
+ * the next visit opens at it (Eco 2 then also without anti-aliasing, which is fixed at load) instead of
+ * spending its first seconds at settings the device can't manage. When the hint expires, a visit measures
+ * again from full quality, so a device that turns out fast enough goes back up.
  */
 export type EcoLevel = 0 | 1 | 2;
 const ECO_KEY = 'eco';
+const HINT_KEY = 'ecoAuto';
+const ECO_HINT_DAYS = 7;
+interface EcoHint { level: EcoLevel; fps: number; at: number }
 const asLevel = (v: string | null): EcoLevel | null => (v === '0' || v === '1' || v === '2' ? (Number(v) as EcoLevel) : null);
 const ecoParam = asLevel(new URLSearchParams(location.search).get('eco'));
 const ecoStored = (() => {
   try { return asLevel(localStorage.getItem(ECO_KEY)); } catch { return null; }
 })();
 let ecoPressed = ecoParam !== null || ecoStored !== null;
+const ecoHint = ecoPressed ? null : (() => {
+  try {
+    const h = JSON.parse(localStorage.getItem(HINT_KEY) ?? 'null') as EcoHint | null;
+    const fresh = h && (h.level === 1 || h.level === 2) && Date.now() - h.at < ECO_HINT_DAYS * 86_400_000;
+    return fresh ? h : null;
+  } catch { return null; }
+})();
+function saveHint(h: EcoHint | null) {
+  try {
+    if (h) localStorage.setItem(HINT_KEY, JSON.stringify(h)); else localStorage.removeItem(HINT_KEY);
+  } catch { /* storage blocked */ }
+}
 export function setEco(level: EcoLevel) {
   ecoPressed = true;
   ui.eco = level;
   try { localStorage.setItem(ECO_KEY, String(level)); } catch { /* storage blocked */ }
+  saveHint(null); // a choice replaces the hint
 }
 /** Has an eco level ever been chosen in this browser (or by the address)? Then it is never changed by itself. */
 export function ecoChosen() {
   return ecoPressed;
 }
-/** Eco (or Eco 2) switched on by itself (a slow device, see Scene.svelte); not remembered, measured every visit. */
+/** Eco (or Eco 2) switched on by itself (a slow device, see Scene.svelte); remembered as a hint. */
 export function autoEco(level: EcoLevel, fps: number) {
   ui.eco = level;
   stats.autoEco = { level, fps, at: Date.now() };
+  saveHint({ level, fps, at: Date.now() });
+}
+/** Measured at full quality and fast enough: no hint (an expired one goes). */
+export function noAutoEco() {
+  saveHint(null);
 }
 
 export const ui = $state({
@@ -70,7 +95,7 @@ export const ui = $state({
   hour: 12,
   season: 'auto' as Season | 'auto',
   pixel: 1, // render-pixel size in CSS px (1 = off: native resolution, max 2x)
-  eco: (ecoParam ?? ecoStored ?? 0) as EcoLevel, // low power, see EcoLevel
+  eco: (ecoParam ?? ecoStored ?? ecoHint?.level ?? 0) as EcoLevel, // low power, see EcoLevel
   follow: false,
   /** riding along in the selected vehicle, from this seat (ride.ts); null: the map view */
   ride: null as Seat | null,
@@ -134,7 +159,8 @@ export const stats = $state({
   error: '',
   others: 0, // other visitors here now (their pigeons circle the Dom)
   idle: false, // no input for a while (idle.ts): no polling, no pigeons
-  autoEco: null as { level: EcoLevel; fps: number; at: number } | null, // an eco level switched on by itself, and why
+  // an eco level switched on by itself, and why (a remembered hint: shown again when the page opens)
+  autoEco: (ecoHint ? { level: ecoHint.level, fps: ecoHint.fps, at: Date.now() } : null) as EcoHint | null,
 });
 
 export function currentSeason(): Season {
