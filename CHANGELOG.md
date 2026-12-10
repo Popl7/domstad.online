@@ -4,6 +4,13 @@ Every finished ticket, newest first. Versions: a minor step per feature, a patch
 Times are Europe/Amsterdam. Entries up to 0.30.1 were written afterwards from the git history and list
 their commits.
 
+## 0.31.1 · 2026-12-10 10:34
+
+**No more 60 m trees.** Some trees found only in the elevation data (AHN) stood 60 m tall: they were really
+high-rises still marked "under construction" in the building register (around Jaarbeurs) and cranes or
+masts. Buildings that are not drawn now still hide their roofs from the tree finder, and anything taller
+than 45 m is no longer taken for a tree.
+
 ## 0.31.0 · 2026-12-10 10:30
 
 **Ride along.** The vehicle pane has a seat picker (Links · Bestuurder · Rechts): ride along in the front

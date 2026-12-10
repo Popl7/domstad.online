@@ -1,8 +1,8 @@
 """Trees: the municipal register (fetch_trees.py) sized from AHN, plus canopy the register misses.
 
 Per tile, a 0.5 m window (the tile plus MARGIN) of AHN6 gives the canopy height model:
-nDSM = DSM - ground, with buildings, decks and water taken out and thin things (lamp posts,
-masts, overhead wires) opened away.
+nDSM = DSM - ground, with buildings, decks and water taken out, anything taller than any tree
+(cranes, masts) dropped and thin things (lamp posts, overhead wires) opened away.
 
   register trees  height: the canopy near the point (PICK m); crown: the canopy pixels for which
                   this tree is the nearest register tree, within CROWN_MAX, higher than 40% of
@@ -28,6 +28,8 @@ from config import CLS, GROUND_BASE, NX, NY, RAW, TILE, tile_bbox
 RES = 0.5          # m per AHN6 pixel
 MARGIN = 20.0      # m of neighbouring tiles around each tile, so crowns at the edge see their canopy
 CANOPY = 2.5       # m: nDSM above this is canopy
+TALLEST = 45.0     # m: nDSM above this is no tree (cranes, masts, buildings 3DBAG lacks); Utrecht's
+                   # tallest register trees measure about 41 m
 PICK = 2.0         # m: a register tree's height is the canopy's 95th percentile within this radius
 CROWN_MAX = 8.0    # m: largest crown radius measured
 EXTRA_MIN = 5.0    # m: lowest extra (unregistered) tree; lower canopy is mostly hedges and sheds
@@ -77,8 +79,8 @@ class Canopy:
         g = terrain.ground_at(np.column_stack([self.px.ravel(), self.py.ravel()])).reshape(self.shape)
         ground = np.where(np.isfinite(dtm), dtm, g + GROUND_BASE)
         h = np.nan_to_num(dsm - ground, nan=0.0)  # water and gaps: no canopy
-        h[self._mask(footprints, terrain)] = 0.0
-        h = ndimage.grey_opening(np.clip(h, 0, 60), size=(3, 3))  # drops anything under ~1 m across
+        h[self._mask(footprints, terrain) | (h > TALLEST)] = 0.0
+        h = ndimage.grey_opening(np.clip(h, 0, None), size=(3, 3))  # drops anything under ~1 m across
         self.h = h.astype(np.float32)
 
     def _mask(self, footprints, terrain) -> np.ndarray:

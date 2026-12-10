@@ -125,8 +125,16 @@ def shade_of(key: str) -> int:
 
 
 # ---------------------------------------------------------------- buildings
-def load_buildings():
-    """Returns {(i,j): [building dict]} with scene-space surfaces per LoD."""
+def _footprints(b, V):
+    return [Polygon(V[np.asarray(surf[0])][:, :2], [V[np.asarray(r)][:, :2] for r in surf[1:]])
+            for g in b.get("geometry", []) if g["lod"] == "0" and g["type"] == "MultiSurface"
+            for surf in g["boundaries"] if len(surf[0]) >= 3]
+
+
+def load_buildings(unbuilt=None):
+    """Returns {(i,j): [building dict]} with scene-space surfaces per LoD.
+    unbuilt: a dict to fill with {(i,j): [footprint]} of the buildings not drawn (under construction,
+    without heights, hidden by the Dom): AHN may well show them standing, and their roofs are no canopy."""
     per_tile = defaultdict(list)
     seen = set()
     files = sorted((RAW / "3dbag").glob("*.city.json.gz"))
@@ -141,20 +149,23 @@ def load_buildings():
         objs = cj["CityObjects"]
         for bid, b in objs.items():
             pid = bid.replace("NL.IMBAG.Pand.", "")
-            if b["type"] != "Building" or bid in seen or pid in DOM_EXTRA_HIDE:
+            if b["type"] != "Building" or bid in seen:
                 continue
             a = b.get("attributes", {})
-            if a.get("status") not in (None, "Pand in gebruik", "Pand in gebruik (niet ingemeten)",
-                                       "Verbouwing pand", "Pand buiten gebruik"):
-                continue
             ground = a.get("b3_h_maaiveld")
-            if ground is None:
+            if (pid in DOM_EXTRA_HIDE or ground is None or a.get("status") not in (
+                    None, "Pand in gebruik", "Pand in gebruik (niet ingemeten)", "Verbouwing pand",
+                    "Pand buiten gebruik")):
+                if unbuilt is not None and (feet := _footprints(b, V)):
+                    c = feet[0].centroid
+                    if (t := tile_of(c.x, c.y)) is not None:
+                        seen.add(bid)
+                        unbuilt.setdefault(t, []).extend(feet)
                 continue
             lods = {}
             for cid in b.get("children", []):
                 for g in objs[cid].get("geometry", []):
                     lods.setdefault(g["lod"], []).append(g)
-            foot = [g for g in b.get("geometry", []) if g["lod"] == "0" and g["type"] == "MultiSurface"]
             geo22 = lods.get("2.2") or lods.get("1.3") or lods.get("1.2")
             if pid in DOM_BLOCKS:
                 geo22 = lods.get("1.2") or geo22
@@ -178,8 +189,7 @@ def load_buildings():
                 "roof": a.get("b3_dak_type"),
                 "lod0": surfaces22,
                 "lod1": list(iter_surfaces(geo12, V)),
-                "foot": [Polygon(V[np.asarray(surf[0])][:, :2], [V[np.asarray(r)][:, :2] for r in surf[1:]])
-                         for g in foot for surf in g["boundaries"] if len(surf[0]) >= 3],
+                "foot": _footprints(b, V),
             })
     return per_tile
 
@@ -560,8 +570,10 @@ def main():
     only = set(args.only.split(",")) if args.only else None
     TILES_OUT.mkdir(parents=True, exist_ok=True)
     OUT_TILES.mkdir(parents=True, exist_ok=True)
-    buildings = load_buildings()
-    print(f"{sum(len(v) for v in buildings.values())} buildings in {len(buildings)} tiles")
+    unbuilt = {}
+    buildings = load_buildings(unbuilt)
+    print(f"{sum(len(v) for v in buildings.values())} buildings in {len(buildings)} tiles, "
+          f"{sum(len(v) for v in unbuilt.values())} footprints not drawn")
     terrain = Terrain(read_features(classify), [f for v in buildings.values() for b in v for f in b["foot"]])
     terrain.write_grid()
     register = defaultdict(list)
@@ -581,7 +593,8 @@ def main():
             for b in bl:
                 b["roof_rgb"] = roof_colour(b["foot"], ortho)
             near = [(i + di, j + dj) for di in (-1, 0, 1) for dj in (-1, 0, 1)]
-            trees = plant(i, j, terrain, [f for t in near for b in buildings.get(t, []) for f in b["foot"]],
+            feet = [f for t in near for b in buildings.get(t, []) for f in b["foot"]]
+            trees = plant(i, j, terrain, feet + [f for t in near for f in unbuilt.get(t, [])],
                           [r for t in near for r in register.get(t, [])])
             if trees:
                 xy = np.array([[t["x"], t["y"]] for t in trees])
