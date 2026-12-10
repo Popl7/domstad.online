@@ -4,6 +4,13 @@ Every finished ticket, newest first. Versions: a minor step per feature, a patch
 Times are Europe/Amsterdam. Entries up to 0.30.1 were written afterwards from the git history and list
 their commits.
 
+## 0.35.0 · 2026-12-10 10:50
+
+**Addresses.** The building pane shows the building's addresses: one in full with its postcode, or a
+number range per street with a count ("Oudegracht 120–134 · 8 adressen"). The search box also finds
+addresses and streets on the map: the camera flies there in an arc, up, over and down. An address then
+has its building selected. Addresses come live from the BAG via PDOK.
+
 ## 0.34.0 · 2026-12-10 10:48
 
 **Compass rose.** A small compass rose under the panel (above it on phones) shows which way is north, and

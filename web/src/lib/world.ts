@@ -1,10 +1,13 @@
 import type { VehicleManager } from './live/vehicles';
 import type { StopGroup } from './live/transit';
+import type { PlaceHit } from './live/bag';
 
 /** Non-reactive handles shared between the 3D scene and the HUD. */
 export const world: {
   vehicles?: VehicleManager;
   focusVehicle?: (id: string) => void;
+  /** Fly to an address or street from the search box; an address also selects its building. */
+  focusPlace?: (hit: PlaceHit) => void;
   /** Select a stop or station and bring the camera to it. */
   focusStop?: (key: string) => void;
   resetView?: () => void;

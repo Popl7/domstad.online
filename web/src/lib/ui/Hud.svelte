@@ -10,6 +10,7 @@
   import { i18n, setLang, tr } from '../i18n.svelte';
   import { search, type Hit } from '../search';
   import { SEATS, type Mode } from '../state.svelte';
+  import { addressesOf, searchPlaces, summarize, type Address, type PlaceHit } from '../live/bag';
 
   const T = $derived(tr());
   let now = $state(Date.now());
@@ -24,18 +25,44 @@
   const MODES: Mode[] = ['bus', 'tram', 'train'];
   let query = $state('');
   let hitIndex = $state(0);
-  const hits = $derived(search(query, world.vehicles));
+  // addresses and streets come from PDOK, a moment after typing stops; each keystroke drops the request before
+  let places = $state<PlaceHit[]>([]);
+  let placesBusy = $state(false);
+  $effect(() => {
+    const q = query;
+    places = [];
+    placesBusy = false;
+    if (q.trim().length < 3) return;
+    const ctl = new AbortController();
+    placesBusy = true;
+    const t = setTimeout(() => {
+      searchPlaces(q, ctl.signal)
+        .then((p) => { places = p; })
+        .catch(() => {}) // PDOK unreachable: lines and stops still search
+        .finally(() => { if (!ctl.signal.aborted) placesBusy = false; });
+    }, 250);
+    return () => { clearTimeout(t); ctl.abort(); };
+  });
+  const hits = $derived<(Hit | PlaceHit)[]>([...search(query, world.vehicles), ...places]);
   $effect(() => { query; hitIndex = 0; });
+  const hitKey = (h: Hit | PlaceHit) => h.kind + (h.kind === 'line' ? h.name : h.kind === 'stop' ? h.key : h.label);
+  /** "Oudegracht 12, 3511AN Utrecht" -> ["Oudegracht 12", "3511 AN"]; "Kanaalstraat, Utrecht" -> ["Kanaalstraat", ""] */
+  function placeParts(label: string): [string, string] {
+    const [name, rest = ''] = label.split(', ');
+    return [name, rest.replace(/\s*Utrecht$/, '').replace(/^(\d{4})([A-Z]{2})$/, '$1 $2')];
+  }
   function lineMode(name: string): Mode {
     const r = Object.values(world.vehicles?.network?.routes ?? {}).find((x) => x.n === name);
     return r?.t === 0 ? 'tram' : r?.t === 2 ? 'train' : 'bus';
   }
-  function choose(h: Hit) {
+  function choose(h: Hit | PlaceHit) {
     if (h.kind === 'line') {
       ui.line = h.name;
       ui.show[h.mode] = true;
-    } else {
+    } else if (h.kind === 'stop') {
       world.focusStop?.(h.key);
+    } else {
+      world.focusPlace?.(h);
     }
     query = '';
   }
@@ -52,6 +79,22 @@
       (e.currentTarget as HTMLInputElement).blur();
     }
   }
+  // the selected building's addresses (BAG, looked up on selection); nothing while loading or when PDOK fails
+  let addresses = $state<{ id: string; list: Address[] } | null>(null);
+  $effect(() => {
+    const s = ui.selection;
+    if (s?.kind !== 'building') return;
+    const id = s.id;
+    addressesOf(id).then((list) => { addresses = { id, list }; }).catch(() => {});
+  });
+  const addressLines = $derived.by(() => {
+    const s = ui.selection;
+    if (s?.kind !== 'building' || addresses?.id !== s.id) return null;
+    const sum = summarize(addresses.list);
+    // reached by an address search: that address first (in full, so it can repeat a range below)
+    const searched = ui.searchedAddress?.building === s.id && sum.total > 1 ? placeParts(ui.searchedAddress.label).filter(Boolean).join(', ') : null;
+    return { ...sum, searched };
+  });
   const ago = $derived(stats.updated ? Math.round((now - stats.updated) / 1000) : null);
   const clock = $derived.by(() => {
     if (ui.timeMode === 'live') return new Date(now).toLocaleTimeString(T.locale, { hour: '2-digit', minute: '2-digit' });
@@ -135,6 +178,11 @@
   // search jumps straight to the article (or the Dutch-named one it redirects to)
   const wikiUrl = (sci: string) =>
     `https://${T.wikipedia}/wiki/Special:Search?search=${encodeURIComponent(sci.split(/\s*\(?'/)[0])}`;
+  // the municipal tree map (an ArcGIS Instant App), opened at this tree: find= runs the map's own search,
+  // which looks up tree numbers in both register layers. The appid changes with each quarterly edition
+  // of the map: the current one is linked from utrecht.nl/bomenkaart.
+  const TREE_MAP = 'https://gu-geo.maps.arcgis.com/apps/instant/sidebar/index.html?appid=bc057cc234c741f38af88417288e9efb';
+  const treeMapUrl = (nr: number) => `${TREE_MAP}&find=${nr}`;
 
 </script>
 
@@ -167,20 +215,24 @@
     <input type="search" placeholder={T.search} aria-label={T.search} bind:value={query} onkeydown={onSearchKey} />
     {#if query.trim()}
       <ul class="hits">
-        {#each hits as h, k (h.kind + (h.kind === 'line' ? h.name : h.key))}
+        {#each hits as h, k (hitKey(h))}
           <li>
             <button class:active={k === hitIndex} onclick={() => choose(h)}>
               {#if h.kind === 'line'}
                 <span class="chip {h.mode}">{T.lineName(h.mode, h.name)}</span>
                 <span class="sub">{T.running(h.running)}</span>
-              {:else}
+              {:else if h.kind === 'stop'}
                 <span class="stop-name">{stopName(h.name)}</span>
                 <span class="sub">{T.stopKind(h.modes)}</span>
+              {:else}
+                {@const [name, sub] = placeParts(h.label)}
+                <span class="stop-name">{name}</span>
+                <span class="sub">{h.kind === 'street' ? T.street : T.address}{sub ? ` · ${sub}` : ''}</span>
               {/if}
             </button>
           </li>
         {:else}
-          <li class="sub none">{T.noHits}</li>
+          <li class="sub none">{placesBusy ? '…' : T.noHits}</li>
         {/each}
       </ul>
     {/if}
@@ -258,6 +310,15 @@
     <button class="close" onclick={() => (ui.selection = null)} aria-label={T.close}>×</button>
     {#if ui.selection.kind === 'building'}
       <h2>{T.building}</h2>
+      {#if addressLines?.total}
+        <div class="addresses">
+          {#if addressLines.searched}<div class="searched">{addressLines.searched}</div>{/if}
+          {#each addressLines.lines as line (line)}<div>{line}</div>{/each}
+          {#if addressLines.total > 1}
+            <div class="muted">{T.addresses(addressLines.total)}{#if addressLines.moreStreets}{' · '}{T.moreStreets(addressLines.moreStreets)}{/if}</div>
+          {/if}
+        </div>
+      {/if}
       <dl>
         <dt>{T.built}</dt><dd>{ui.selection.year ?? '–'}</dd>
         <dt>{T.height}</dt><dd>{ui.selection.height} m</dd>
@@ -277,7 +338,7 @@
       <dl>
         {#if t.year}<dt>{T.planted}</dt><dd>{t.year} <span class="age">· {ageText(t.year)}</span></dd>{/if}
         <dt>{T.height}</dt><dd>{t.height} m</dd>
-        {#if t.nr != null}<dt>{T.treeNr}</dt><dd>{t.nr}</dd>{/if}
+        {#if t.nr != null}<dt>{T.treeNr}</dt><dd><a href={treeMapUrl(t.nr)} target="_blank" rel="noopener" title={T.treeMapTitle}>{t.nr}</a></dd>{/if}
       </dl>
       {#if t.nr == null}
         <p class="muted">{T.notInRegister}</p>
@@ -370,6 +431,7 @@
 <footer class="attribution">
   {T.buildings} © <a href="https://3dbag.nl" target="_blank" rel="noopener">3DBAG</a> (CC BY 4.0) ·
   BGT © <a href="https://www.pdok.nl" target="_blank" rel="noopener">PDOK/Kadaster</a> ·
+  {T.addressesCredit} <a href="https://www.kadaster.nl/zakelijk/registraties/basisregistraties/bag" target="_blank" rel="noopener">BAG</a> via PDOK ·
   {#if photoRoofs}{T.roofPhoto} © <a href="https://www.beeldmateriaal.nl" target="_blank" rel="noopener">Beeldmateriaal Nederland</a> (CC BY 4.0) ·{/if}
   {T.transit} <a href="https://ovapi.nl" target="_blank" rel="noopener">OVapi</a>/NDOV ·
   {T.trains} © NS ·

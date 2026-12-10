@@ -21,9 +21,11 @@
   import { KingsDay } from './kingsDay';
   import { KeyControls } from './keys';
   import { NorthTurn, heading } from './compass';
+  import { Flight } from './flight';
   import { RideCamera, type SeatPose } from './ride';
   import { Pigeons } from './pigeons';
   import { SkyLink, type Cam } from '../live/sky';
+  import { buildingOf } from '../live/bag';
   import { decemberLights, fireworks, kingsDay, smoke } from '../calendar';
   import {
     autoEco, currentSeason, ecoChosen, noAutoEco, initialCam, initialPick, initialSeat, initialStop, initialVehicle, photoRoofs, pickKey,
@@ -56,9 +58,10 @@
   controls.maxPolarAngle = (78 * Math.PI) / 180;
   controls.zoomToCursor = true;
   const north = new NorthTurn();
-  controls.addEventListener('start', () => { ui.follow = false; north.stop(); }); // a drag takes over
+  const flight = new Flight();
+  controls.addEventListener('start', () => { ui.follow = false; north.stop(); flight.stop(); }); // a drag takes over
   const keys = new KeyControls(camera, controls);
-  world.north = () => north.start();
+  world.north = () => { flight.stop(); north.start(); };
   const ride = new RideCamera(camera, controls, renderer.domElement);
 
   const { material: cityMat, uniforms } = createCityMaterial();
@@ -340,7 +343,34 @@
     camera.position.set(g.x + (dx / flat) * 250, y + 260, g.z + (dz / flat) * 250);
     ui.selection = { kind: 'stop', key: g.key };
   };
+  let placeSeq = 0;
+  world.focusPlace = async (hit) => {
+    const seq = ++placeSeq;
+    leaveSeat();
+    ui.follow = false;
+    ui.selection = null;
+    // keep the direction the camera looks in; an address close enough to see its building, a street wider
+    const y = vehicles.ground(hit.x, hit.z), back = hit.kind === 'street' ? 380 : 220;
+    const dx = camera.position.x - controls.target.x, dz = camera.position.z - controls.target.z;
+    const flat = Math.hypot(dx, dz) || 1;
+    north.stop();
+    flight.start(camera, controls, new Vector3(hit.x, y, hit.z),
+      new Vector3(hit.x + (dx / flat) * back, y + back * 1.05, hit.z + (dz / flat) * back));
+    if (hit.kind !== 'address' || !hit.vbo) return;
+    const building = await buildingOf(hit.vbo).catch(() => null);
+    // the building is in the info of the tile its middle is in: the address's tile, or a neighbour
+    for (const tile of building ? tiles.around(hit.x, hit.z) : []) {
+      const found = await tiles.find(tile, 'building', building!);
+      if (seq !== placeSeq || ui.selection) return; // searched or clicked something else meanwhile
+      if (!found) continue;
+      ui.searchedAddress = { label: hit.label, building: building! };
+      hlWant = { tile, mid: found.mid };
+      select(tile, found.mid, found.row);
+      return;
+    }
+  };
   world.resetView = () => {
+    flight.stop();
     leaveSeat();
     ui.follow = false;
     camera.position.copy(HOME.pos);
@@ -515,8 +545,9 @@
     resolvePending();
 
     if (!updateRide(dt)) {
-      if (keys.update(dt)) north.stop();
+      if (keys.update(dt)) { north.stop(); flight.stop(); }
       if (ui.follow && ui.selection?.kind === 'vehicle') {
+        flight.stop();
         const v = vehicles.vehicles.get(ui.selection.vid);
         if (v) {
           followTarget.set(v.x, v.y, v.z);
@@ -526,6 +557,7 @@
         }
       }
       north.update(dt, camera, controls);
+      flight.update(dt, camera, controls);
       controls.update(dt);
       const deg = Math.round(heading(camera, controls.target)) % 360;
       if (deg !== view.heading) view.heading = deg; // the compass rose turns with it

@@ -97,6 +97,8 @@ export const ui = $state({
   pixel: 1, // render-pixel size in CSS px (1 = off: native resolution, max 2x)
   eco: (ecoParam ?? ecoStored ?? ecoHint?.level ?? 0) as EcoLevel, // low power, see EcoLevel
   follow: false,
+  /** the address the search box flew to; the building pane names it first while that building is selected */
+  searchedAddress: null as { label: string; building: string } | null,
   /** riding along in the selected vehicle, from this seat (ride.ts); null: the map view */
   ride: null as Seat | null,
   selection: null as Selection | null,

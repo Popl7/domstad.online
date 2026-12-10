@@ -131,6 +131,11 @@ export class TileManager {
     return this.loadInfo(t).then((arr) => arr[id - 1]);
   }
 
+  /** The tiles around a point (scene metres), nearest first: its own tile, then its neighbours. */
+  around(x: number, z: number, n = 9) {
+    return [...this.tiles].sort((a, b) => Math.hypot(a.x - x, a.z - z) - Math.hypot(b.x - x, b.z - z)).slice(0, n);
+  }
+
   /** A tile by name ("4_5"). */
   tile(name: string) {
     return this.tiles.find((t) => `${t.i}_${t.j}` === name);

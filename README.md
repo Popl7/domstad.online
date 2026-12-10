@@ -13,7 +13,10 @@ with public transport moving through it in (near) real time. Inspired by
 - **Click anything**: a vehicle shows line, destination, operator and delay, with an option to follow it.
   Its route is drawn as a dashed line in the line's colour, with a disc at every stop (the part already
   driven fades to grey) and its next stops with expected times.
-  A building shows its construction year, height and roof type, with a link to the BAG viewer.
+  A building shows its addresses (looked up live in the BAG), construction year, height and roof type,
+  with a link to the BAG viewer.
+- **Search**: a line, a stop or station, or an address or street on the map (PDOK Locatieserver); an
+  address flies there and selects its building.
 - **Time and seasons**: the sun follows the real time of day (or untick *live* and pick an hour),
   windows light up at night, and the palette follows the current season (snow via `?season=snow`).
 
@@ -31,7 +34,7 @@ to Home screen*): it then opens in its own window without browser bars. For a wa
 
 | Part | What it does |
 | --- | --- |
-| **City** | [3DBAG](https://3dbag.nl) buildings (LoD2.2 near, LoD1.2 far) and [PDOK BGT](https://www.pdok.nl) ground (roads, water, green, cycle paths), baked offline into 100 static 500 m tiles (`.glb`, meshopt-compressed). Heights come from [AHN6](https://www.ahn.nl/dataroom) (the 2026 flight): the ground follows the real terrain (sunken wharves, embankments), bridges and viaducts lie at their measured height, and each canal has its own water level. Roofs take their real colour from the PDOK aerial photo ([Beeldmateriaal Nederland](https://www.beeldmateriaal.nl), 2025, 8 cm), one per building and one per large flat roof (`?roofs=palette` for the stylised colours). About 74,000 trees stand at their real place and size: the municipal tree register gives position and species (click one), AHN6's canopy gives height and crown, and canopy the register misses (gardens, other owners) becomes trees too. Roofs are no canopy, also those of buildings still under construction in the BAG, and nothing over 45 m counts as a tree (cranes, masts). Crowns follow the season and go bare in winter. |
+| **City** | [3DBAG](https://3dbag.nl) buildings (LoD2.2 near, LoD1.2 far) and [PDOK BGT](https://www.pdok.nl) ground (roads, water, green, cycle paths), baked offline into 100 static 500 m tiles (`.glb`, meshopt-compressed). Heights come from [AHN6](https://www.ahn.nl/dataroom) (the 2026 flight): the ground follows the real terrain (sunken wharves, embankments), bridges and viaducts lie at their measured height, and each canal has its own water level. Roofs take their real colour from the PDOK aerial photo ([Beeldmateriaal Nederland](https://www.beeldmateriaal.nl), 2025, 8 cm), one per building and one per large flat roof (`?roofs=palette` for the stylised colours). About 74,000 trees stand at their real place and size: the municipal tree register gives position and species (click one; its tree number links to the municipal tree map), AHN6's canopy gives height and crown, and canopy the register misses (gardens, other owners) becomes trees too. Roofs are no canopy, also those of buildings still under construction in the BAG, and nothing over 45 m counts as a tree (cranes, masts). Crowns follow the season and go bare in winter. |
 | **Live positions** | The **relay** (`relay/relay.py`, an always-on process on a small VM) subscribes to NDOV's realtime streams (KV6 bus positions, KV17 cancellations, NS GPS train positions), adds OVapi GTFS-realtime every 2 minutes for operators KV6 misses (Keolis), keeps what is in the scene and writes `vehicles.json` to R2 every 5 s (`"by":"relay"`). Fallback: a Cloudflare Worker cron (every 30 s) leaves that file alone while it is under 60 s old; otherwise it writes it itself from the NS Virtual Train API and OVapi (at most every 2 minutes, see Known gaps). Visitors poll `vehicles.json` every 5 s and never call NDOV, OVapi or NS directly. |
 | **Timetable** | A nightly GitHub Action bakes today's and tomorrow's timetable for the scene (`day-YYYYMMDD.json`) and uploads it to R2. Buses, trams and trains drive along their trip by the timetable, shifted by the delay their realtime position shows, so they move smoothly between fixes. Trains are matched to their trip by train number; a train without a matching trip keeps moving at its reported speed. |
 | **Client** | Svelte 5 + [Threlte](https://threlte.xyz) (three.js). Tiles stream in by distance. A palette shader handles season and time of day, [suncalc](https://github.com/mourner/suncalc) places the sun, and the optional pixel look (`?pixel=`) comes from a low device-pixel ratio + `image-rendering: pixelated`. |
@@ -228,5 +231,6 @@ Rollback: `sudo systemctl stop domstad-relay`; the Worker cron takes over within
 - Trees: [Gemeente Utrecht bomenkaart](https://data.overheid.nl/dataset/utrecht-utrecht-geo-bomenkaart-2026) (CC BY 4.0)
 - Dom tower model: [Domtoren / Dom Tower (Utrecht, The Netherlands)](https://www.thingiverse.com/thing:1868604) by [Infi](https://www.thingiverse.com/infi/about) (CC BY-NC-SA), see `pipeline/assets/README.md`
 - Ground: BGT © [PDOK](https://www.pdok.nl) / Kadaster (CC0)
+- Addresses: BAG (Kadaster) via the [PDOK](https://www.pdok.nl) BAG WFS and Locatieserver, looked up live (CC0)
 - Buses, trams and trains (realtime): [NDOV Loket](https://ndovloket.nl) best-effort streams (CC0) and [OVapi](https://ovapi.nl)
 - Trains: [NS API](https://apiportal.ns.nl)
