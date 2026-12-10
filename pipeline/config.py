@@ -65,6 +65,7 @@ CLS = {
     "crown": 17,  # broadleaf tree crowns: bare in winter
     "conifer": 18,  # evergreen crowns
     "trunk": 19,
+    "plant": 20,  # walls of rooftop plant: cladding without windows
 }
 
 # The Dom tower: its 3DBAG block is replaced by a detailed model (pipeline/assets/domtoren.stl,
@@ -83,12 +84,14 @@ DOM_BLOCKS = ["0344100000005581", "0344100000039778"]
 # (Arthur van Schendelstraat 500-850, one BAG pand). It is cut out of the building as a piece of its
 # own (selectable, outlined in orange in the client): everything of the building inside `area` (RD,
 # the south end's footprint grown 0.5 m, so the step walls up from the 15.0 m roofs next to it are in)
-# and above `floor` (m NAP; the top floor runs 15.3-18.6, the rooftop structure up to 24.9).
+# and between `floor` and `ceiling` (m NAP; the top floor runs 15.3-18.7). Above it stands the rooftop plant
+# (up to 24.9), which is no office: it stays with the building, as walls without windows.
 INFI = {
     "bag": "0344100000035083",
     "key": "infi",
     "area": [(136659.7, 454695.9), (136624.3, 454733.7), (136638.7, 454747.3), (136674.1, 454709.5)],
     "floor": 15.3,
+    "ceiling": 18.8,
 }
 
 PDOK_BGT = "https://api.pdok.nl/lv/bgt/ogc/v1"

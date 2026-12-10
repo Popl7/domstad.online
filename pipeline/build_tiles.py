@@ -262,10 +262,32 @@ def split_surfaces(surfaces, halfspaces):
     return inside, outside
 
 
+def connected(surfaces):
+    """Indices of the largest group of surfaces that touch each other (share a corner, 5 cm apart)."""
+    parent = list(range(len(surfaces)))
+
+    def find(x):
+        while parent[x] != x:
+            parent[x] = parent[parent[x]]
+            x = parent[x]
+        return x
+
+    seen = {}
+    for k, (_, rings) in enumerate(surfaces):
+        for pt in np.round(rings[0] / 0.05).astype(np.int64):
+            parent[find(k)] = find(seen.setdefault(tuple(pt), k))
+    groups = defaultdict(list)
+    for k in range(len(surfaces)):
+        groups[find(k)].append(k)
+    return max(groups.values(), key=len)
+
+
 def split_part(per_tile):
     """Cut Infi's top floor (config INFI) out of its building, as a building of its own in the same tile:
     same BAG id, info row marked with the part's key. It has no footprint of its own (the building's
-    full one keeps doing terrain and tree masking) and takes the building's roof colour."""
+    full one keeps doing terrain and tree masking) and takes the building's roof colour. What does not
+    belong to the floor stays with the building: the rooftop plant above `ceiling` (its walls get a class
+    without lit windows) and the lower roofs that touch the floor only across the cut."""
     area = np.array(INFI["area"])
     c = area.mean(axis=0)
     halfspaces = [(np.array([0.0, 0.0, -1.0]), -INFI["floor"])]  # above the floor
@@ -274,13 +296,24 @@ def split_part(per_tile):
         if n[:2] @ (c - p) > 0:
             n = -n  # outward
         halfspaces.append((n, float(n[:2] @ p)))
+    under_ceiling = [(np.array([0.0, 0.0, 1.0]), INFI["ceiling"])]
     for tile, bl in per_tile.items():
         for b in bl:
             if b["id"] != INFI["bag"]:
                 continue
             part = {**b, "part": INFI["key"], "parent": b, "foot": []}
             for lod in ("lod0", "lod1"):
-                part[lod], b[lod] = split_surfaces(b[lod], halfspaces)
+                inside, b[lod] = split_surfaces(b[lod], halfspaces)
+                low, high = split_surfaces(inside, under_ceiling)
+                # plant walls (also the sliver of a wall that just pokes above the roof) are no office
+                plant = [(("PlantWall" if kind == "WallSurface" else kind), rings) for kind, rings in high]
+                sliver = [kind == "WallSurface" and np.ptp(rings[0][:, 2]) < 0.3 for kind, rings in low]
+                plant += [("PlantWall", rings) for (_, rings), sl in zip(low, sliver) if sl]
+                low = [s for s, sl in zip(low, sliver) if not sl]
+                keep = set(connected(low)) if low else set()
+                plant += [s for k, s in enumerate(low) if k not in keep]  # an island: stays with the building
+                part[lod] = [s for k, s in enumerate(low) if k in keep]
+                b[lod] += plant
                 assert part[lod] and b[lod], f"Infi's piece: nothing on one side in {lod}"
             top = max(r[:, 2].max() for _, rings in part["lod0"] for r in rings)
             part["height"] = round(top - b["ground"], 1)
@@ -342,6 +375,8 @@ def add_building(mb: MeshBuilder, b, lod: str, fid: int, ortho=None):
         if kind == "RoofSurface":
             flat = abs(newell(rings[0])[2]) > 0.985  # < ~10 degrees pitch
             cls = CLS["roof_flat"] if flat else CLS["roof"]
+        elif kind == "PlantWall":  # rooftop plant (split_part): no lit windows
+            cls = CLS["plant"]
         else:
             cls = CLS["wall"]
         roof = None

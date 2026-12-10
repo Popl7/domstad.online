@@ -4,6 +4,12 @@ Every finished ticket, newest first. Versions: a minor step per feature, a patch
 Times are Europe/Amsterdam. Entries up to 0.30.1 were written afterwards from the git history and list
 their commits.
 
+## 0.42.2 · 2026-12-10 17:45
+
+**Infi's office is just the office.** The squarish rooftop plant above the top floor is no longer orange or
+outlined, and has no lit windows at night any more: it is plain grey cladding. The two small lower roofs at the
+south end that didn't touch Infi's floor are no longer orange either.
+
 ## 0.42.1 · 2026-12-10 16:25
 
 **No more exclamation marks above late vehicles.** The orange "!" that floated above buses, trams and trains
