@@ -112,19 +112,26 @@ Stop the local relay before a production relay connects: NDOV allows one connect
 
 ### URL parameters
 
-The address bar follows the view (`cam`, `v`, and `hour` when *live* is off), so a reload or the
-*Deel* button gives a link to the same scene.
+The address bar follows the view (`cam`, `v`, `b`, `t`, `s`, `modes`, `line`, and `hour` when *live* is
+off), so a reload or the *Deel* button gives a link to the same scene.
 
 | Parameter | Effect |
 | --- | --- |
 | `?hour=21.5` | fixed time of day instead of the real time |
 | `?season=spring\|summer\|autumn\|winter\|snow` | fixed season |
-| `?event=december\|nye\|none` | show a calendar event whatever the date: December lights, or New Year's Eve (use with `?hour=`); `none`: no events |
+| `?event=december\|nye\|kingsday\|none` | show a calendar event whatever the date: December lights, New Year's Eve (use with `?hour=`) or King's Day; `none`: no events |
 | `?lang=nl\|en` | interface language (otherwise the browser's preference; the NL/EN toggle is remembered) |
 | `?pixel=1` … `6` | pixel size (`1` = off, the default) |
+| `?eco=1\|0` | force eco mode on or off for this visit (not remembered; no automatic eco mode) |
+| `?kiosk` | wall display: never goes idle |
+| `?roofs=palette` | stylised roof colours instead of the aerial photo's |
 | `?cam=x,y,z,targetX,targetZ` | starting camera position, in scene metres with the Dom as origin |
 | `?v=<vehicle id>` | find and follow that vehicle once the live data is in |
 | `?s=<stop name>` | open the departure board of a stop or station, e.g. `?s=Utrecht Centraal` |
+| `?b=<tile>:<BAG id>` | select that building |
+| `?t=<tile>:<tree number>` | select that tree (`<tile>:~<feature id>` for a tree only in the height data) |
+| `?modes=bus,tram` | draw only those modes (`bus`, `tram`, `train`) |
+| `?line=12` | draw only that line |
 | `?debug=1\|albedo\|noshadow` | debug views; exposes `window.__u` |
 
 ## Deploy

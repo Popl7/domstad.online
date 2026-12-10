@@ -4,7 +4,7 @@
  * ?b=<tile>:<BAG id> (selected building), ?t=<tile>:<tree number> or <tile>:~<feature id> (selected tree),
  * ?s=<stop name> (departure board of a stop or station), ?modes=bus,tram (only those modes drawn),
  * ?line=12 (only that line drawn).
- * Other parameters (season, pixel, debug, ...) are left as they are.
+ * Other parameters (season, pixel, eco, debug, ...) are left as they are.
  */
 export interface ViewState {
   cam: string | null;

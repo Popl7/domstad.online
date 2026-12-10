@@ -31,12 +31,17 @@ export interface StopSel {
 }
 export type Selection = BuildingSel | VehicleSel | TreeSel | StopSel;
 
-/** Eco mode is remembered in the browser (it is about the device, so it is not in shared links). */
+/** Eco mode is remembered in the browser (it is about the device, so it is not in shared links).
+ *  ?eco=1|0 forces it for this visit (a kiosk on a weak display, a demo at full quality): not remembered,
+ *  not written back to the address, and it counts as a choice, so eco mode is never switched on by itself. */
 const ECO_KEY = 'eco';
+const ecoParam = new URLSearchParams(location.search).get('eco');
+const ecoForced = ecoParam === '1' || ecoParam === '0';
 function loadEco() {
+  if (ecoForced) return ecoParam === '1';
   try { return localStorage.getItem(ECO_KEY) === '1'; } catch { return false; }
 }
-let ecoPressed = (() => {
+let ecoPressed = ecoForced || (() => {
   try { return localStorage.getItem(ECO_KEY) !== null; } catch { return false; }
 })();
 export function setEco(on: boolean) {
