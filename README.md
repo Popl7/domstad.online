@@ -122,7 +122,7 @@ off), so a reload or the *Deel* button gives a link to the same scene.
 | `?event=december\|nye\|kingsday\|none` | show a calendar event whatever the date: December lights, New Year's Eve (use with `?hour=`) or King's Day; `none`: no events |
 | `?lang=nl\|en` | interface language (otherwise the browser's preference; the NL/EN toggle is remembered) |
 | `?pixel=1` … `6` | pixel size (`1` = off, the default) |
-| `?eco=1\|0` | force eco mode on or off for this visit (not remembered; no automatic eco mode) |
+| `?eco=0\|1\|2` | force an eco level for this visit (not remembered; no automatic eco mode): `1` Eco (30 fps, 1× resolution, no shadows, slower polling), `2` Eco 2 for really slow devices (also no anti-aliasing, pixel size 2, detailed tiles only close by, nearer fog, no fireworks, no headlight beams) |
 | `?kiosk` | wall display: never goes idle |
 | `?roofs=palette` | stylised roof colours instead of the aerial photo's |
 | `?cam=x,y,z,targetX,targetZ` | starting camera position, in scene metres with the Dom as origin |

@@ -1,7 +1,7 @@
 import {
   BoxGeometry, BufferGeometry, CanvasTexture, DynamicDrawUsage, Float32BufferAttribute, GreaterDepth, Group,
-  InstancedBufferAttribute, InstancedMesh, Matrix4, MeshBasicMaterial, MeshLambertMaterial, PlaneGeometry, Quaternion,
-  SRGBColorSpace, Vector3,
+  Frustum, InstancedBufferAttribute, InstancedMesh, Matrix4, MeshBasicMaterial, MeshLambertMaterial, PlaneGeometry,
+  Quaternion, SRGBColorSpace, Sphere, Vector3,
 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { passesFilter, stats, ui, type Mode } from '../state.svelte';
@@ -29,6 +29,7 @@ const DELAY_EASE = 0.5;       // s of delay correction per second (keeps vehicle
 const DELAY_SNAP = 150;       // s: larger corrections jump instead of easing
 const LATE = 180;             // s: a live vehicle this late gets a floating "!" marker
 const MAX_MARKERS = 500;
+const CULL_MARGIN = 60;       // m around a vehicle that still counts as in view: its beam, a long shadow
 const CAR_GAP = 0.8;          // m between two cars
 const SECTION_GAP = 0.3;      // m between the sections of an articulated bus or tram (the bellows)
 const gapOf = (mode: Mode) => (mode === 'train' ? CAR_GAP : SECTION_GAP);
@@ -264,6 +265,10 @@ export class VehicleManager {
   });
   /** m from the camera to what it looks at (set by the scene each frame): markers grow with it */
   viewDist = 1000;
+  /** what the camera sees, a little wider (set by the scene each frame): vehicles outside it keep moving,
+   *  but get no cars, lights or marker placed. The default (all planes zero) lets everything through. */
+  readonly view = new Frustum();
+  private bounds = new Sphere();
   /** head and tail lights, and the beam ahead at night */
   readonly lights = new VehicleLights();
 
@@ -795,12 +800,28 @@ export class VehicleManager {
       v.filtered = v.id !== sel && !passesFilter(v.mode, v.route?.n, show, onlyLine);
       if (v.filtered) continue;
 
+      const isLate = v.live && v.trip && line && v.delay >= LATE;
+      if (isLate) late++;
+      const pitches = pitchesOf(v);
+      const gap = gapOf(v.mode);
+      // out of view (and not selected): only the first car's pose is kept up to date (hovering, the
+      // info card and following read it); the cars, lights and marker are what cost
+      if (v.id !== sel) {
+        if (line) {
+          const p = line.at(s - v.dir * (pitches[0] - gap) / 2, this.tmp);
+          v.x = p.x; v.y = p.y ?? 0; v.z = p.z; v.h = p.h;
+        }
+        let length = -gap;
+        for (const pitch of pitches) length += pitch;
+        this.bounds.center.set(v.x, v.y, v.z);
+        this.bounds.radius = length + CULL_MARGIN;
+        if (!this.view.intersectsSphere(this.bounds)) continue;
+      }
+
       const sp = SPEC[v.mode];
       const mesh = this.meshes[v.mode];
       const lv = this.liveryAttr[v.mode];
       const li = liveryIndex(v.livery), fade = v.live ? 0 : SCHED_FADE;
-      const pitches = pitchesOf(v);
-      const gap = gapOf(v.mode);
       let front = 0, mid0 = 0; // m from the nose to this car's front; to the first car's middle
       // pose of the first and last car drawn, for the lights: middle, heading towards the nose, length
       const nose = this.nose, tail = this.tail;
@@ -842,8 +863,7 @@ export class VehicleManager {
       nose.len = 0;
 
       // late marker: floats (and bobs a little) above the middle of the vehicle, facing the camera
-      if (v.live && v.trip && line && v.delay >= LATE) {
-        late++;
+      if (isLate && line) {
         if (markers < MAX_MARKERS) {
           const length = front - gap;
           // grows a little slower than the distance: readable far away without dominating the view

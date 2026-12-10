@@ -1,7 +1,7 @@
 <script lang="ts">
   import { T, useTask, useThrelte } from '@threlte/core';
   import {
-    BufferAttribute, BufferGeometry, Color, InstancedMesh, Mesh, MeshBasicMaterial, PerspectiveCamera,
+    BufferAttribute, BufferGeometry, Color, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, PerspectiveCamera,
     Raycaster, Vector2, Vector3,
   } from 'three';
   import { MapControls } from 'three/examples/jsm/controls/MapControls.js';
@@ -101,24 +101,30 @@
   };
 
   // eco mode: no sun shadows (three.js switches the shaders when the light stops casting), slower polling;
-  // the frame cap is in the frame loop, the lower resolution in App.svelte
+  // Eco 2 also: detailed tiles only close by, no headlight beams (the fog and the fireworks are in the frame
+  // loop). The frame cap is in the frame loop, the resolution and anti-aliasing in App.svelte.
   $effect(() => {
     env.sun.castShadow = !ui.eco && DEBUG !== 'noshadow';
-    vehicles.setEco(ui.eco);
+    vehicles.setEco(ui.eco > 0);
+    vehicles.lights.setBeams(ui.eco < 2);
+    tiles.lean = ui.eco >= 2;
+    if (!tiles.lean) tiles.far = Infinity;
+    envTimer = 0; // the fog now
   });
   // idle (no input for a while): no polling
   $effect(() => vehicles.setIdle(stats.idle));
 
-  // A slow device switches eco mode on by itself: once the city has loaded, the frame times of
-  // AUTO_ECO_S seconds are measured; a median under AUTO_ECO_FPS turns it on. Not when the Eco button
-  // was ever pressed in this browser (that choice stands), and only once per visit.
-  const AUTO_ECO_S = 8, AUTO_ECO_FPS = 25, AUTO_ECO_WARMUP_S = 2;
-  let autoEcoDone = ui.eco || ecoChosen();
+  // A slow device switches eco mode on by itself: once the city has loaded, the times between rendered
+  // frames over AUTO_ECO_S seconds are measured; a median under AUTO_ECO_FPS turns Eco on. Then Eco is
+  // measured the same way, and a median under AUTO_ECO2_FPS (of its 30) turns Eco 2 on. Not when an eco
+  // level was ever chosen in this browser or by the address (that choice stands); once per visit.
+  const AUTO_ECO_S = 8, AUTO_ECO_FPS = 25, AUTO_ECO2_FPS = 20, AUTO_ECO_WARMUP_S = 2;
+  let autoEcoDone = ui.eco >= 2 || ecoChosen();
   let autoEcoT = 0;
   const frameTimes: number[] = [];
   function measureFrame(dt: number) {
     if (autoEcoDone) return;
-    if (ui.eco || ecoChosen()) { autoEcoDone = true; return; }
+    if (ecoChosen()) { autoEcoDone = true; return; }
     // only a visible tab with the city in, and not across a pause (a hidden tab, a stalled frame)
     if (!tabVisible || stats.tilesLoaded === 0 || stats.tilesLoading > 0 || dt > 0.5) {
       autoEcoT = 0;
@@ -129,10 +135,13 @@
     if (autoEcoT < AUTO_ECO_WARMUP_S) return;
     frameTimes.push(dt);
     if (autoEcoT < AUTO_ECO_WARMUP_S + AUTO_ECO_S) return;
-    autoEcoDone = true;
     const median = frameTimes.sort((a, b) => a - b)[frameTimes.length >> 1];
     const fps = Math.round(1 / median);
-    if (fps < AUTO_ECO_FPS) autoEco(fps);
+    autoEcoT = 0;
+    frameTimes.length = 0;
+    if (ui.eco === 0 && fps < AUTO_ECO_FPS) { autoEco(1, fps); return; } // measure Eco next
+    if (ui.eco === 1 && fps < AUTO_ECO2_FPS) autoEco(2, fps);
+    autoEcoDone = true;
   }
 
   // palette follows the season selection
@@ -420,6 +429,18 @@
 
   // ---------------------------------------------------------------- frame loop
   let tileTimer = 0, envTimer = 1, urlTimer = 1;
+  // vehicles out of view get no cars placed: the view, a little wider than the camera's, so nothing pops
+  // in at the edges while the camera turns (the camera moves after the vehicles in this loop)
+  const viewCam = new PerspectiveCamera(), viewMatrix = new Matrix4();
+  function updateView() {
+    viewCam.fov = Math.min(150, camera.fov * 1.3);
+    viewCam.aspect = camera.aspect;
+    viewCam.near = camera.near;
+    viewCam.far = camera.far;
+    viewCam.updateProjectionMatrix();
+    camera.updateMatrixWorld();
+    vehicles.view.setFromProjectionMatrix(viewMatrix.multiplyMatrices(viewCam.projectionMatrix, camera.matrixWorldInverse));
+  }
   const followTarget = new Vector3();
   // eco mode renders at most 30 frames a second (the canvas is in manual render mode then): skip
   // animation frames until 1/30 s has gathered (a little less, so a 60 Hz screen doesn't drop to 20)
@@ -427,7 +448,6 @@
   let ecoGathered = 0;
   useTask((frameDt) => {
     let rawDt = frameDt;
-    measureFrame(frameDt);
     if (ui.eco) {
       ecoGathered += frameDt;
       if (ecoGathered < ECO_FRAME) return;
@@ -435,7 +455,9 @@
       ecoGathered = 0;
       advance();
     }
+    measureFrame(rawDt); // the time between rendered frames
     vehicles.viewDist = camera.position.distanceTo(controls.target);
+    updateView();
     vehicles.camQuat.copy(camera.quaternion);
     vehicles.update(Math.min(rawDt, 1)); // real time, so vehicles keep pace on slow devices
     const dt = Math.min(rawDt, 0.1);
@@ -472,8 +494,15 @@
       const haze = smoke(date);
       env.fog.near = 3500 - 2900 * haze;
       env.fog.far = 14000 - 10000 * haze;
+      if (ui.eco >= 2) {
+        // Eco 2: the fog closes in (less so zoomed out, where the whole city should show) and the tiles
+        // beyond its far end are not drawn
+        env.fog.far = Math.min(env.fog.far, Math.max(3500, 4 * vehicles.viewDist));
+        env.fog.near = Math.min(env.fog.near, 0.45 * env.fog.far);
+        tiles.far = env.fog.far;
+      }
       if (haze > 0) { env.fog.color.lerp(SMOKE, 0.55 * haze); env.sky.lerp(SMOKE, 0.55 * haze); }
-      fw.setState(fireworks(date), controls.target, vehicles.viewDist);
+      fw.setState(ui.eco >= 2 ? 0 : fireworks(date), controls.target, vehicles.viewDist);
       uniforms.uNight.value = env.night;
       vehicles.setNight(env.night);
       pigeons.setNight(env.night);

@@ -31,32 +31,35 @@ export interface StopSel {
 }
 export type Selection = BuildingSel | VehicleSel | TreeSel | StopSel;
 
-/** Eco mode is remembered in the browser (it is about the device, so it is not in shared links).
- *  ?eco=1|0 forces it for this visit (a kiosk on a weak display, a demo at full quality): not remembered,
- *  not written back to the address, and it counts as a choice, so eco mode is never switched on by itself. */
+/**
+ * Eco levels: 0 off; 1 Eco (30 fps, 1x resolution, no shadows, slower polling); 2 Eco 2 for really slow
+ * devices (on top: no anti-aliasing, pixel size 2, detailed tiles only close by, nearer fog with nothing
+ * drawn beyond it, no fireworks, no headlight beams). Remembered in the browser (it is about the device,
+ * so it is not in shared links). ?eco=0|1|2 forces a level for this visit (a kiosk on a weak display, a
+ * demo at full quality): not remembered, not written back to the address, and it counts as a choice, so
+ * the level is never changed by itself.
+ */
+export type EcoLevel = 0 | 1 | 2;
 const ECO_KEY = 'eco';
-const ecoParam = new URLSearchParams(location.search).get('eco');
-const ecoForced = ecoParam === '1' || ecoParam === '0';
-function loadEco() {
-  if (ecoForced) return ecoParam === '1';
-  try { return localStorage.getItem(ECO_KEY) === '1'; } catch { return false; }
-}
-let ecoPressed = ecoForced || (() => {
-  try { return localStorage.getItem(ECO_KEY) !== null; } catch { return false; }
+const asLevel = (v: string | null): EcoLevel | null => (v === '0' || v === '1' || v === '2' ? (Number(v) as EcoLevel) : null);
+const ecoParam = asLevel(new URLSearchParams(location.search).get('eco'));
+const ecoStored = (() => {
+  try { return asLevel(localStorage.getItem(ECO_KEY)); } catch { return null; }
 })();
-export function setEco(on: boolean) {
+let ecoPressed = ecoParam !== null || ecoStored !== null;
+export function setEco(level: EcoLevel) {
   ecoPressed = true;
-  ui.eco = on;
-  try { localStorage.setItem(ECO_KEY, on ? '1' : '0'); } catch { /* storage blocked */ }
+  ui.eco = level;
+  try { localStorage.setItem(ECO_KEY, String(level)); } catch { /* storage blocked */ }
 }
-/** Has the Eco button ever been pressed in this browser? Then eco mode is never switched on by itself. */
+/** Has an eco level ever been chosen in this browser (or by the address)? Then it is never changed by itself. */
 export function ecoChosen() {
   return ecoPressed;
 }
-/** Eco mode switched on by itself (a slow device, see Scene.svelte); not remembered, measured every visit. */
-export function autoEco(fps: number) {
-  ui.eco = true;
-  stats.autoEco = { fps, at: Date.now() };
+/** Eco (or Eco 2) switched on by itself (a slow device, see Scene.svelte); not remembered, measured every visit. */
+export function autoEco(level: EcoLevel, fps: number) {
+  ui.eco = level;
+  stats.autoEco = { level, fps, at: Date.now() };
 }
 
 export const ui = $state({
@@ -64,7 +67,7 @@ export const ui = $state({
   hour: 12,
   season: 'auto' as Season | 'auto',
   pixel: 1, // render-pixel size in CSS px (1 = off: native resolution, max 2x)
-  eco: loadEco(), // low power: 30 fps, 1x resolution, no shadows, slower polling
+  eco: (ecoParam ?? ecoStored ?? 0) as EcoLevel, // low power, see EcoLevel
   follow: false,
   selection: null as Selection | null,
   /** which modes are drawn (the bus/tram/train chips) */
@@ -124,7 +127,7 @@ export const stats = $state({
   error: '',
   others: 0, // other visitors here now (their pigeons circle the Dom)
   idle: false, // no input for a while (idle.ts): no polling, no pigeons
-  autoEco: null as { fps: number; at: number } | null, // eco mode switched on by itself, and why
+  autoEco: null as { level: EcoLevel; fps: number; at: number } | null, // an eco level switched on by itself, and why
 });
 
 export function currentSeason(): Season {

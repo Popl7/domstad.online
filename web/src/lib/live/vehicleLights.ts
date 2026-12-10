@@ -153,11 +153,21 @@ export class VehicleLights {
     this.group.add(this.beams, points);
   }
 
+  private beamsOn = true;
+  private night = 0;
+
   /** how dark it is, 0 (day) .. 1 (night) */
   setNight(night: number) {
+    this.night = night;
     this.lampUniforms.uOn.value = night;
     this.beamUniforms.uOn.value = night;
-    this.beams.visible = night > 0.02;
+    this.beams.visible = this.beamsOn && night > 0.02;
+  }
+
+  /** Eco 2: no light beams on the road (large additive shapes: costly per pixel); the lamps stay. */
+  setBeams(on: boolean) {
+    this.beamsOn = on;
+    this.setNight(this.night);
   }
 
   /** drawing-buffer pixels per metre at 1 m from the camera */
@@ -198,6 +208,7 @@ export class VehicleLights {
     const nose = corner(fx, fy, fz, fh, fLen, false);
     corner(rx, ry, rz, rh, rLen, true);
 
+    if (!this.beams.visible) return;
     this.q.setFromAxisAngle(this.up, fh);
     this.m4.compose(this.v3.set(nose.cx, fy + 0.08, nose.cz), this.q,
       this.s3.set(spec.beam, spec.front, spec.beam));

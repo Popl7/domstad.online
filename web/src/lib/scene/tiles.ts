@@ -26,6 +26,8 @@ type Row = (string | number | null)[];
 
 const LOD0_IN = 1100;  // load detailed tile when camera (ground distance) is closer than this
 const LOD0_OUT = 1500; // and drop it again beyond this
+const LEAN_LOD0_IN = 600;  // the same in Eco 2
+const LEAN_LOD0_OUT = 850;
 const MAX_PARALLEL = 4;
 
 export class TileManager {
@@ -35,6 +37,11 @@ export class TileManager {
   private queue: { tile: Tile; lod: 0 | 1; d: number }[] = [];
   private active = 0;
   private tileSize = 500;
+  /** Eco 2: detailed tiles only close by. */
+  lean = false;
+  /** Tiles whose nearest point is farther than this (m, on the ground) are not drawn; Eco 2 puts the fog's
+   *  far end here, so the edge doesn't show (the background is the fog colour). */
+  far = Infinity;
 
   constructor(private material: Material) {
     this.group.name = 'city';
@@ -49,14 +56,17 @@ export class TileManager {
   /** Call a few times per second with the camera position. */
   update(cam: Vector3) {
     const want: typeof this.queue = [];
+    const lodIn = this.lean ? LEAN_LOD0_IN : LOD0_IN, lodOut = this.lean ? LEAN_LOD0_OUT : LOD0_OUT;
     for (const t of this.tiles) {
-      const d = Math.max(0, Math.hypot(cam.x - t.x, cam.z - t.z) - this.tileSize * 0.5) + Math.max(0, cam.y - 300) * 0.5;
+      const flat = Math.hypot(cam.x - t.x, cam.z - t.z);
+      const d = Math.max(0, flat - this.tileSize * 0.5) + Math.max(0, cam.y - 300) * 0.5;
       if (!t.lod1 && !t.loading1) want.push({ tile: t, lod: 1, d: d + 200 });
-      if (d < LOD0_IN && !t.lod0 && !t.loading0) want.push({ tile: t, lod: 0, d });
-      if (d > LOD0_OUT && t.lod0) this.drop(t);
-      const near = d < LOD0_IN * 1.15;
+      if (d < lodIn && !t.lod0 && !t.loading0) want.push({ tile: t, lod: 0, d });
+      if (d > lodOut && t.lod0) this.drop(t);
+      const near = d < lodIn * 1.15;
+      const fogged = flat - this.tileSize * Math.SQRT1_2 > this.far; // even its nearest corner
       if (t.lod0) t.lod0.visible = near;
-      if (t.lod1) t.lod1.visible = !(t.lod0 && near);
+      if (t.lod1) t.lod1.visible = !(t.lod0 && near) && !fogged;
     }
     this.queue = want.sort((a, b) => a.d - b.d);
     this.pump();
