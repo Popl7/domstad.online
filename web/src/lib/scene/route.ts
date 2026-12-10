@@ -104,11 +104,12 @@ export class RouteOverlay {
     this.group.add(this.xray, this.ribbon);
   }
 
-  /** Each frame: where the vehicle is (s along the line, dir +1/-1) and how far the camera is. */
-  update(s: number, dir: number, camDist: number) {
+  /** Each frame: where the vehicle is (s along the line, dir +1/-1) and how far the camera is; `street`:
+   *  seen from inside the vehicle (riding along), where a thin guide line is enough. */
+  update(s: number, dir: number, camDist: number, street = false) {
     if (!this.line) return;
     // ribbon about a quarter of a road wide; discs sized from the road width so they stay easy to spot
-    const w = Math.max(3, Math.min(40, camDist * 0.006));
+    const w = street ? 1.2 : Math.max(3, Math.min(40, camDist * 0.006));
     this.uniforms.uWidth.value = w * 0.25;
     this.uniforms.uS.value = s;
     this.uniforms.uDir.value = dir;
@@ -119,7 +120,8 @@ export class RouteOverlay {
       const r = w * (ahead && next ? 1.7 : 1.25); // well wider than the ribbon; the next stop larger still
       if (ahead) next = false;
       const p = this.line.at(ss, this.p);
-      this.m4.compose(this.v.set(p.x, (p.y ?? 0) + LIFT + 0.2, p.z), this.q, this.sc.set(r, 0.4, r));
+      // seen from the street a thick disc reads as a block on the road: flat then
+      this.m4.compose(this.v.set(p.x, (p.y ?? 0) + LIFT + (street ? 0.02 : 0.2), p.z), this.q, this.sc.set(r, street ? 0.04 : 0.4, r));
       this.discs.setMatrixAt(k, this.m4);
       this.discs.setColorAt(k, ahead ? this.white : this.grey);
     }

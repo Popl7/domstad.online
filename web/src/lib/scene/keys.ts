@@ -8,6 +8,8 @@ import { world } from '../world';
  * around the point looked at, R/F tilt, +/− zoom, Shift goes faster. Esc closes the panel, Home jumps
  * back to the Dom view. Keys are read by position (e.code), so WASD sits under the same fingers on
  * AZERTY; zoom by character, since + and − move around between layouts.
+ * Riding along (ride.ts): Q/E/R/F turn your head instead, WASD and zoom do nothing, and Esc first gets you
+ * out of the seat.
  * Keys go to a focused text field instead, and the arrows to the focused time slider; nothing happens
  * with Ctrl/Cmd/Alt held (browser shortcuts).
  */
@@ -54,6 +56,7 @@ export class KeyControls {
     this.shift = e.shiftKey;
     if (e.ctrlKey || e.metaKey || e.altKey || typing(e.target, e.code)) return;
     if (e.key === 'Escape') {
+      if (ui.ride) { ui.ride = null; e.preventDefault(); return; }
       if (ui.selection) { ui.selection = null; ui.follow = false; e.preventDefault(); }
       return;
     }
@@ -72,9 +75,17 @@ export class KeyControls {
     this.zoomHeld.delete(e.code);
   };
 
+  /** Riding along: the head turn the keys held ask for, -1..1 each (yaw: left +, pitch: up +). */
+  head(): { yaw: number; pitch: number } {
+    let yaw = 0, pitch = 0;
+    for (const c of this.held) { yaw += TURN[c] ?? 0; pitch -= TILT[c] ?? 0; }
+    const k = this.shift ? FAST : 1;
+    return { yaw: yaw * k, pitch: pitch * k };
+  }
+
   /** Moves the camera for the keys held; returns whether it moved. Call before controls.update(). */
   update(dt: number): boolean {
-    if (!this.held.size && !this.zoomHeld.size) return false;
+    if (ui.ride || (!this.held.size && !this.zoomHeld.size)) return false;
     const { camera, controls } = this;
     const target = controls.target;
     const k = this.shift ? FAST : 1;

@@ -127,6 +127,7 @@ off), so a reload or the *Deel* button gives a link to the same scene.
 | `?roofs=palette` | stylised roof colours instead of the aerial photo's |
 | `?cam=x,y,z,targetX,targetZ` | starting camera position, in scene metres with the Dom as origin |
 | `?v=<vehicle id>` | find and follow that vehicle once the live data is in |
+| `?seat=driver\|left\|right` | with `?v=`: ride along in that vehicle's front car, from the driver's seat or a window seat |
 | `?s=<stop name>` | open the departure board of a stop or station, e.g. `?s=Utrecht Centraal` |
 | `?b=<tile>:<BAG id>` | select that building |
 | `?t=<tile>:<tree number>` | select that tree (`<tile>:~<feature id>` for a tree only in the height data) |

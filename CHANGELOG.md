@@ -4,6 +4,13 @@ Every finished ticket, newest first. Versions: a minor step per feature, a patch
 Times are Europe/Amsterdam. Entries up to 0.30.1 were written afterwards from the git history and list
 their commits.
 
+## 0.31.0 · 2026-12-10 10:30
+
+**Ride along.** The vehicle pane has a seat picker (Links · Bestuurder · Rechts): ride along in the front
+car from the driver's seat or a window seat, with a window frame around the view. Drag or Q/E/R/F to look
+around (the view eases back), Esc or the seat again to get off. Signs, markers and the route line are
+sized for street level; a vehicle reported on top of yours is not drawn. `?seat=` shares the ride.
+
 ## 0.30.1 · 2026-12-10 10:13
 
 **Tram stops get their own sign and board.** Tram platforms that lie apart from the bus stops of the same

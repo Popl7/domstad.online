@@ -104,10 +104,11 @@ export class StopLayer {
     }
   }
 
-  /** Each frame: face the camera, size with the distance; `selected` is the open board's key. */
-  update(camQuat: Quaternion, viewDist: number, selected?: string) {
+  /** Each frame: face the camera, size with the distance; `selected` is the open board's key; `street`:
+   *  seen from street level (riding along), at about the size of a real sign. */
+  update(camQuat: Quaternion, viewDist: number, selected?: string, street = false) {
     this.visible = viewDist < SHOW_WITHIN && this.groups.length > 0;
-    this.size = Math.max(5, 6 * (viewDist / 300) ** 0.6);
+    this.size = street ? 2.4 : Math.max(5, 6 * (viewDist / 300) ** 0.6);
     const n = { stop: 0, tram: 0, station: 0 };
     if (this.visible) {
       this.groups.forEach((g, k) => {

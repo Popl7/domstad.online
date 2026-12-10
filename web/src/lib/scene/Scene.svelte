@@ -20,12 +20,13 @@
   import { DomLights } from './domLights';
   import { KingsDay } from './kingsDay';
   import { KeyControls } from './keys';
+  import { RideCamera, type SeatPose } from './ride';
   import { Pigeons } from './pigeons';
   import { SkyLink, type Cam } from '../live/sky';
   import { decemberLights, fireworks, kingsDay, smoke } from '../calendar';
   import {
-    autoEco, currentSeason, ecoChosen, initialCam, initialPick, initialStop, initialVehicle, photoRoofs, pickKey, sceneDate,
-    stats, ui, type Mode,
+    autoEco, currentSeason, ecoChosen, initialCam, initialPick, initialSeat, initialStop, initialVehicle, photoRoofs, pickKey,
+    sceneDate, stats, ui, type Mode, type Seat,
   } from '../state.svelte';
   import { watchIdle } from '../idle';
   import { writeView } from '../url';
@@ -55,6 +56,7 @@
   controls.zoomToCursor = true;
   controls.addEventListener('start', () => (ui.follow = false));
   const keys = new KeyControls(camera, controls);
+  const ride = new RideCamera(camera, controls, renderer.domElement);
 
   const { material: cityMat, uniforms } = createCityMaterial();
   const tiles = new TileManager(cityMat);
@@ -233,6 +235,7 @@
   async function onUp(e: PointerEvent) {
     if (!down || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 5) return;
     down = null;
+    if (ride.active) return; // riding along, a click (or a drag) only looks around
     pendingVid = null; // a click of your own wins over the shared link
     pendingPick = null;
     pendingStop = null;
@@ -333,6 +336,7 @@
     ui.selection = { kind: 'stop', key: g.key };
   };
   world.resetView = () => {
+    leaveSeat();
     ui.follow = false;
     camera.position.copy(HOME.pos);
     controls.target.copy(HOME.target);
@@ -353,7 +357,7 @@
       document.removeEventListener('visibilitychange', onVisibility);
     };
   });
-  onDestroy(() => { vehicles.stop(); sky.setActive(false); controls.dispose(); keys.dispose(); });
+  onDestroy(() => { vehicles.stop(); sky.setActive(false); controls.dispose(); keys.dispose(); ride.dispose(); });
 
   // ---------------------------------------------------------------- shared links
   // A ?v= link names a vehicle that only exists once the live data (or the timetable) is in:
@@ -371,6 +375,7 @@
       }
       ui.selection = { kind: 'vehicle', vid: v.id };
       ui.follow = true;
+      ui.ride = initialSeat; // ?seat=: ride along
       pendingVid = null;
     } else if (performance.now() - pendingSince > 20_000) {
       ui.selection = { kind: 'vehicle', vid: pendingVid }; // the panel says it's no longer in view
@@ -415,8 +420,9 @@
     const pick = pendingPick ? { kind: pendingPick.kind, key: `${pendingPick.tile}:${pendingPick.key}` }
       : sel && (sel.kind === 'building' || sel.kind === 'tree') ? { kind: sel.kind, key: pickKey(sel) } : null;
     writeView({
-      cam: cam === HOME_CAM ? null : cam,
+      cam: cam === HOME_CAM || seatTaken || (pendingVid && initialSeat) ? null : cam, // riding: the seat is the view
       v: pendingVid ?? (sel?.kind === 'vehicle' ? sel.vid : null),
+      seat: pendingVid ? initialSeat : seatTaken,
       hour: ui.timeMode === 'manual' ? String(ui.hour) : null,
       b: pick?.kind === 'building' ? pick.key : null,
       t: pick?.kind === 'tree' ? pick.key : null,
@@ -426,6 +432,45 @@
       line: ui.line,
     });
   };
+
+  // ---------------------------------------------------------------- riding along
+  // ui.ride (the seat buttons, ?seat=) puts the camera in the selected vehicle; it gets out when the seat
+  // is cleared (Esc, the active seat again), when something else is selected, or when the vehicle is gone
+  const STREET_VIEW = 40; // m: the view distance riding along counts as (sizes of signs, markers, shadows)
+  const seat: SeatPose = { x: 0, y: 0, z: 0, yaw: 0 };
+  let seatTaken: Seat | null = null, seatForward = 0;
+  /** Riding along this frame? Then the camera is placed here and the map controls rest. */
+  function updateRide(dt: number) {
+    const sel = ui.selection;
+    const v = ui.ride && sel?.kind === 'vehicle' ? vehicles.find(sel.vid) : undefined;
+    if (ui.ride && v?.visible) {
+      vehicles.seatPose(v, ui.ride, seat);
+      seatForward = seat.yaw - (ui.ride === 'left' ? Math.PI / 2 : ui.ride === 'right' ? -Math.PI / 2 : 0);
+      if (seatTaken !== ui.ride) { ride.enter(seat); seatTaken = ui.ride; }
+      const head = keys.head();
+      ride.turnHead(head.yaw, head.pitch, dt);
+      ride.update(dt, seat);
+      vehicles.riding = v.id;
+      vehicles.eye = camera.position;
+      return true;
+    }
+    if (seatTaken) {
+      // the vehicle is gone, or something else is selected: back to the map, above where it was
+      leaveSeat({ x: seat.x, y: seat.y - 2, z: seat.z, yaw: seatForward });
+      ui.follow = sel?.kind === 'vehicle';
+    }
+    ui.ride = null;
+    return false;
+  }
+  /** Get out of the seat; `at` places the map view behind and above that point, otherwise it stays. */
+  function leaveSeat(at?: SeatPose) {
+    ui.ride = null;
+    if (!seatTaken) return;
+    ride.exit(at);
+    seatTaken = null;
+    vehicles.riding = undefined;
+    vehicles.eye = undefined;
+  }
 
   // ---------------------------------------------------------------- frame loop
   let tileTimer = 0, envTimer = 1, urlTimer = 1;
@@ -456,32 +501,35 @@
       advance();
     }
     measureFrame(rawDt); // the time between rendered frames
-    vehicles.viewDist = camera.position.distanceTo(controls.target);
+    // riding along, the view is at street level: signs, markers and the shadows sized for that
+    vehicles.viewDist = ride.active ? STREET_VIEW : camera.position.distanceTo(controls.target);
     updateView();
     vehicles.camQuat.copy(camera.quaternion);
     vehicles.update(Math.min(rawDt, 1)); // real time, so vehicles keep pace on slow devices
     const dt = Math.min(rawDt, 0.1);
     resolvePending();
 
-    keys.update(dt);
-    if (ui.follow && ui.selection?.kind === 'vehicle') {
-      const v = vehicles.vehicles.get(ui.selection.vid);
-      if (v) {
-        followTarget.set(v.x, v.y, v.z);
-        const delta = followTarget.sub(controls.target).multiplyScalar(Math.min(1, dt * 3));
-        controls.target.add(delta);
-        camera.position.add(delta);
+    if (!updateRide(dt)) {
+      keys.update(dt);
+      if (ui.follow && ui.selection?.kind === 'vehicle') {
+        const v = vehicles.vehicles.get(ui.selection.vid);
+        if (v) {
+          followTarget.set(v.x, v.y, v.z);
+          const delta = followTarget.sub(controls.target).multiplyScalar(Math.min(1, dt * 3));
+          controls.target.add(delta);
+          camera.position.add(delta);
+        }
       }
+      controls.update(dt);
     }
-    controls.update(dt);
     updateHighlight();
 
     // route of the selected vehicle
     const sel = ui.selection?.kind === 'vehicle' ? vehicles.find(ui.selection.vid) : undefined;
     const rt = sel?.visible ? vehicles.routeOf(sel) : undefined;
     route.show(rt?.line, rt?.stops ?? [], sel ? liveryStyle(sel.livery).route : '#ffffff');
-    if (rt && sel) route.update(sel.s, sel.trip ? 1 : sel.dir, camera.position.distanceTo(controls.target));
-    stopLayer.update(camera.quaternion, vehicles.viewDist, ui.selection?.kind === 'stop' ? ui.selection.key : undefined);
+    if (rt && sel) route.update(sel.s, sel.trip ? 1 : sel.dir, vehicles.viewDist, ride.active);
+    stopLayer.update(camera.quaternion, vehicles.viewDist, ui.selection?.kind === 'stop' ? ui.selection.key : undefined, ride.active);
 
     tileTimer -= dt;
     if (tileTimer <= 0) { tileTimer = 0.25; tiles.update(camera.position); }
@@ -490,7 +538,7 @@
     if (envTimer <= 0) {
       envTimer = 0.5;
       const date = sceneDate();
-      env.update(date, currentSeason(), controls.target, camera.position.distanceTo(controls.target));
+      env.update(date, currentSeason(), controls.target, vehicles.viewDist);
       const haze = smoke(date);
       env.fog.near = 3500 - 2900 * haze;
       env.fog.far = 14000 - 10000 * haze;

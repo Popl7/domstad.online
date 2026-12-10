@@ -4,7 +4,7 @@ import {
   Quaternion, SRGBColorSpace, Sphere, Vector3,
 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { passesFilter, stats, ui, type Mode } from '../state.svelte';
+import { passesFilter, stats, ui, type Mode, type Seat } from '../state.svelte';
 import { tr } from '../i18n.svelte';
 import { amsClock } from './clock';
 import {
@@ -30,6 +30,9 @@ const DELAY_SNAP = 150;       // s: larger corrections jump instead of easing
 const LATE = 180;             // s: a live vehicle this late gets a floating "!" marker
 const MAX_MARKERS = 500;
 const CULL_MARGIN = 60;       // m around a vehicle that still counts as in view: its beam, a long shadow
+/** riding along: eye height above the road (m), and how far ahead the view direction is taken from */
+const EYE: Record<Mode, number> = { bus: 1.9, tram: 2.0, train: 2.5 };
+const LOOK_AHEAD = 12, LOOK_BEHIND = 2;
 const CAR_GAP = 0.8;          // m between two cars
 const SECTION_GAP = 0.3;      // m between the sections of an articulated bus or tram (the bellows)
 const gapOf = (mode: Mode) => (mode === 'train' ? CAR_GAP : SECTION_GAP);
@@ -269,6 +272,11 @@ export class VehicleManager {
    *  but get no cars, lights or marker placed. The default (all planes zero) lets everything through. */
   readonly view = new Frustum();
   private bounds = new Sphere();
+  /** the vehicle ridden along in (ride.ts): not drawn, you sit inside it */
+  riding: string | undefined;
+  /** riding along: where your eyes are. Another vehicle's car around them is not drawn either (two
+   *  buses reported at the same stop overlap, and you'd sit inside the other one). */
+  eye: Vector3 | undefined;
   /** head and tail lights, and the beam ahead at night */
   readonly lights = new VehicleLights();
 
@@ -745,6 +753,43 @@ export class VehicleManager {
   private nose = { x: 0, y: 0, z: 0, h: 0, len: 0 };
   private tail = { x: 0, y: 0, z: 0, h: 0, len: 0 };
 
+  private seatA = { x: 0, z: 0, h: 0, y: 0 };
+  private seatB = { x: 0, z: 0, h: 0, y: 0 };
+
+  /**
+   * Where your eyes are when riding along in v's front car, and where you look (yaw: atan2(dx, dz), like a
+   * heading). Driver: just behind the nose (a bus driver sits left of the middle); left or right: a window
+   * seat 40 % back in the front car, looking out sideways. The forward direction is taken over a stretch of
+   * the line ahead, so it turns smoothly instead of jumping at every corner of the line.
+   */
+  seatPose(v: LiveVehicle, seat: Seat, out: { x: number; y: number; z: number; yaw: number }) {
+    const sp = SPEC[v.mode];
+    const carLen = pitchesOf(v)[0] - gapOf(v.mode);
+    const back = seat === 'driver' ? Math.min(1.2, carLen / 2) : carLen * 0.4;
+    const line = v.trip?.line ?? v.line;
+    let fx: number, fz: number;
+    if (line) {
+      const p = line.at(v.s - v.dir * back, this.seatA);
+      out.x = p.x; out.z = p.z; out.y = p.y ?? 0;
+      const a = line.at(v.s + v.dir * LOOK_AHEAD, this.seatA), ax = a.x, az = a.z;
+      const b = line.at(v.s - v.dir * LOOK_BEHIND, this.seatB);
+      fx = ax - b.x; fz = az - b.z;
+      if (fx * fx + fz * fz < 1e-4) { const h = b.h + (v.dir === -1 ? Math.PI : 0); fx = Math.sin(h); fz = Math.cos(h); } // the end of the line
+    } else {
+      // free-moving: (x, z) is the middle of the first car, the nose carLen / 2 ahead of it
+      fx = Math.sin(v.h); fz = Math.cos(v.h);
+      out.x = v.x + fx * (carLen / 2 - back); out.z = v.z + fz * (carLen / 2 - back); out.y = v.y;
+    }
+    const yaw = Math.atan2(fx, fz);
+    // x is east and z south, so the right of a heading h is (-cos h, sin h), and turning left raises h
+    const side = seat === 'driver' ? (v.mode === 'bus' ? -0.5 : 0) : (seat === 'left' ? -1 : 1) * (sp.w / 2 - 0.45);
+    out.x -= Math.cos(yaw) * side;
+    out.z += Math.sin(yaw) * side;
+    out.y += EYE[v.mode];
+    out.yaw = yaw + (seat === 'left' ? Math.PI / 2 : seat === 'right' ? -Math.PI / 2 : 0);
+    return out;
+  }
+
   /** Advance every vehicle by dt seconds and write instance matrices. */
   update(dt: number) {
     if (!this.net) return;
@@ -802,6 +847,7 @@ export class VehicleManager {
 
       const isLate = v.live && v.trip && line && v.delay >= LATE;
       if (isLate) late++;
+      if (v.id === this.riding) continue;
       const pitches = pitchesOf(v);
       const gap = gapOf(v.mode);
       // out of view (and not selected): only the first car's pose is kept up to date (hovering, the
@@ -848,6 +894,7 @@ export class VehicleManager {
         tail.x = x; tail.y = y; tail.z = z; tail.h = hf; tail.len = carLen;
         this.q.setFromAxisAngle(this.up, h); // level: no pitching up and down slopes
         // the car mesh is sp.len long: stretch it to this car's length
+        if (this.eye && (x - this.eye.x) ** 2 + (z - this.eye.z) ** 2 < (carLen / 2 + 1) ** 2) continue;
         this.m4.compose(this.pos.set(x, y + 0.05, z), this.q, this.carScale.set(1, 1, carLen / sp.len));
         mesh.setMatrixAt(counts[v.mode], this.m4);
         lv.setXY(counts[v.mode], li, fade);
@@ -867,7 +914,7 @@ export class VehicleManager {
         if (markers < MAX_MARKERS) {
           const length = front - gap;
           // grows a little slower than the distance: readable far away without dominating the view
-          const size = Math.max(10, 12 * (this.viewDist / 300) ** 0.7);
+          const size = this.riding ? 3 : Math.max(10, 12 * (this.viewDist / 300) ** 0.7); // riding: street level
           const p = line.at(s - v.dir * length / 2, this.tmp);
           const bob = Math.sin(bobT * 2.2 + (p.x + p.z) * 0.05) * size * 0.06;
           this.m4.compose(this.pos.set(p.x, (p.y ?? 0) + sp.h + 1.5 + size * 0.5 + bob, p.z), this.camQuat,

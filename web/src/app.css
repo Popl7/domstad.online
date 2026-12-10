@@ -114,6 +114,16 @@ button.eco.on { background: #2f5a3c; border-color: #3f7a50; color: #c9f5d5; }
 .lang button:first-child { border-radius: 6px 0 0 6px; }
 .lang button:last-child { border-radius: 0 6px 6px 0; border-left: 0; }
 .lang button.on { background: #3a4354; color: var(--fg); }
+.seats { gap: 0; }
+.seats button { padding: 1px 8px; font-size: 11px; color: var(--muted); border-radius: 0; }
+.seats button + button { border-left: 0; }
+.seats button:first-child { border-radius: 6px 0 0 6px; }
+.seats button:last-child { border-radius: 0 6px 6px 0; }
+.seats button.on { background: #3a4354; color: var(--fg); }
+.inspect .ride { margin-top: 6px; }
+.inspect .ride .muted { margin-top: 0; } /* .muted's top margin would put the label below the buttons' middle */
+.inspect .ride-hint { margin: 4px 0 0; font-size: 11px; }
+.inspect .ride-actions { margin-top: 8px; }
 .inspect.wide { width: 310px; }
 .inspect h2 .kind { font-size: 11px; font-weight: 400; color: var(--muted); margin-left: 4px; }
 .deps { list-style: none; margin: 0 0 4px; padding: 0; max-height: 46vh; overflow-y: auto; overflow-x: hidden; }

@@ -3,6 +3,7 @@
   import { NoToneMapping, PCFShadowMap, WebGLRenderer } from 'three';
   import Scene from './lib/scene/Scene.svelte';
   import Hud from './lib/ui/Hud.svelte';
+  import RideFrame from './lib/ui/RideFrame.svelte';
   import { ui } from './lib/state.svelte';
 
   // Pixel look: render at 1/n resolution and let CSS upscale with nearest-neighbour.
@@ -22,4 +23,5 @@
     <Scene />
   </Canvas>
 </div>
+<RideFrame />
 <Hud />

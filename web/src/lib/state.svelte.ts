@@ -1,5 +1,8 @@
 export type Season = 'spring' | 'summer' | 'autumn' | 'winter' | 'snow';
 export type Mode = 'bus' | 'tram' | 'train';
+/** Where you sit when riding along in the front car: the driver's seat, or a window seat on either side. */
+export type Seat = 'driver' | 'left' | 'right';
+export const SEATS: Seat[] = ['left', 'driver', 'right'];
 
 export interface BuildingSel {
   kind: 'building';
@@ -69,6 +72,8 @@ export const ui = $state({
   pixel: 1, // render-pixel size in CSS px (1 = off: native resolution, max 2x)
   eco: (ecoParam ?? ecoStored ?? 0) as EcoLevel, // low power, see EcoLevel
   follow: false,
+  /** riding along in the selected vehicle, from this seat (ride.ts); null: the map view */
+  ride: null as Seat | null,
   selection: null as Selection | null,
   /** which modes are drawn (the bus/tram/train chips) */
   show: { bus: true, tram: true, train: true } as Record<Mode, boolean>,
@@ -97,6 +102,8 @@ export const kiosk = q.has('kiosk');
 export const initialCam = q.get('cam')?.split(',').map(Number);
 /** Vehicle to find and follow once the live data is in (a shared link). */
 export const initialVehicle = q.get('v');
+/** ?seat=driver|left|right with ?v=: ride along in that seat once the vehicle is found. */
+export const initialSeat = SEATS.find((s) => s === q.get('seat')) ?? null;
 /** Building or tree to select once its tile is in (a shared link): ?b=4_5:<BAG id>, ?t=4_5:<tree number>,
  *  or ?t=4_5:~<feature id> for a tree that is only in the height data (no number; valid for this bake). */
 export interface Pick { kind: 'building' | 'tree'; tile: string; key: string }

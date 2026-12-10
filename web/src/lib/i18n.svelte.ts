@@ -5,6 +5,7 @@
  * forces a language on whoever opens it. Data (stop names, destinations, operators) stays as it is.
  */
 import type { StopMode } from './live/transit';
+import type { Seat } from './state.svelte';
 
 export type Lang = 'nl' | 'en';
 const KEY = 'lang';
@@ -102,6 +103,10 @@ const nl = {
   moreStops: (n: number) => `en nog ${n} haltes`,
   platform: (train: boolean, p: string) => (train ? `spoor ${p}` : `perron ${p}`),
   follow: 'volgen',
+  rideAlong: 'Meerijden',
+  seat: { left: 'Links', driver: 'Bestuurder', right: 'Rechts' } as Record<Seat, string>,
+  seatTitle: { left: 'aan het raam links', driver: 'op de stoel van de bestuurder', right: 'aan het raam rechts' } as Record<Seat, string>,
+  rideHint: 'slepen: rondkijken · Esc of de stoel nog eens: uitstappen',
   stopKind: (modes: StopMode[]): string =>
     modes.includes('train') ? 'Station' : modes.length === 1 && modes[0] === 'tram' ? 'Tramhalte'
       : modes.includes('tram') ? 'Bus- en tramhalte' : 'Halte',
@@ -190,6 +195,10 @@ const en: typeof nl = {
   moreStops: (n) => `and ${n} more ${n === 1 ? 'stop' : 'stops'}`,
   platform: (train, p) => (train ? `platform ${p}` : `stop ${p}`),
   follow: 'follow',
+  rideAlong: 'Ride along',
+  seat: { left: 'Left', driver: 'Driver', right: 'Right' },
+  seatTitle: { left: 'by the window on the left', driver: "in the driver's seat", right: 'by the window on the right' },
+  rideHint: 'drag: look around · Esc or the seat again: get off',
   stopKind: (modes) =>
     modes.includes('train') ? 'Station' : modes.length === 1 && modes[0] === 'tram' ? 'Tram stop'
       : modes.includes('tram') ? 'Bus and tram stop' : 'Stop',

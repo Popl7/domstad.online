@@ -9,7 +9,7 @@
   import type { RouteInfo } from '../live/transit';
   import { i18n, setLang, tr } from '../i18n.svelte';
   import { search, type Hit } from '../search';
-  import type { Mode } from '../state.svelte';
+  import { SEATS, type Mode } from '../state.svelte';
 
   const T = $derived(tr());
   let now = $state(Date.now());
@@ -338,8 +338,18 @@
         </ol>
         {#if nextStops.length > NEXT_SHOWN}<div class="muted">{T.moreStops(nextStops.length - NEXT_SHOWN)}</div>{/if}
       {/if}
-      <div class="row between">
-        <label class="row"><input type="checkbox" bind:checked={ui.follow} /> {T.follow}</label>
+      <div class="row between ride">
+        <span class="muted">{T.rideAlong}</span>
+        <div class="row seats" role="group" aria-label={T.rideAlong}>
+          {#each SEATS as s (s)}
+            <button class:on={ui.ride === s} aria-pressed={ui.ride === s} title={T.seatTitle[s]}
+              onclick={() => (ui.ride = ui.ride === s ? null : s)}>{T.seat[s]}</button>
+          {/each}
+        </div>
+      </div>
+      {#if ui.ride}<div class="muted ride-hint">{T.rideHint}</div>{/if}
+      <div class="row between ride-actions">
+        {#if ui.ride}<span></span>{:else}<label class="row"><input type="checkbox" bind:checked={ui.follow} /> {T.follow}</label>{/if}
         <button class="share" onclick={() => share('vehicle')}>{@render shareIcon()}{shared === 'vehicle' ? sharedMsg : T.shareLink}</button>
       </div>
     {:else}
