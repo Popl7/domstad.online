@@ -128,6 +128,8 @@ export interface Departure {
   stop: Stop;
   /** expected departure, seconds after midnight of the service day */
   time: number;
+  /** s from now until `time` */
+  in: number;
   /** s; null without realtime for this trip */
   delay: number | null;
   cancelled: boolean;
@@ -524,7 +526,7 @@ export class VehicleManager {
         if (seen.has(key)) continue; // a loop line calling twice: the first call only
         seen.add(key);
         out.push({
-          trip, stop, time, delay, cancelled: this.cancelled.has(trip.id), vid: v?.visible ? v.id : undefined,
+          trip, stop, time, in: time - sec, delay, cancelled: this.cancelled.has(trip.id), vid: v?.visible ? v.id : undefined,
           platform: board?.ap ?? undefined, platformChanged: !!board?.ap && !!board.pp && board.ap !== board.pp,
           endsAt: board?.de, bus: board?.bus,
         });

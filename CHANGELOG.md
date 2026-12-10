@@ -4,6 +4,12 @@ Every finished ticket, newest first. Versions: a minor step per feature, a patch
 Times are Europe/Amsterdam. Entries up to 0.30.1 were written afterwards from the git history and list
 their commits.
 
+## 0.42.0 · 2026-12-10 16:15
+
+**Departure boards show the platform and a countdown.** Each departure now says how long it is until it leaves
+("4 min", or "now" under a minute) and names the platform: "spoor 5" for trains, "perron A1" for buses and
+trams. A delayed train keeps its platform instead of losing it behind the delay.
+
 ## 0.40.3 · 2026-12-10 14:35
 
 **Coupled train units show their cabs.** Where two units of a train are coupled (a VIRM-4 + VIRM-4, an SLT-4 +

@@ -132,6 +132,7 @@ const nl = {
     modes.includes('train') ? 'Station' : modes.length === 1 && modes[0] === 'tram' ? 'Tramhalte'
       : modes.includes('tram') ? 'Bus- en tramhalte' : 'Halte',
   departures: 'Vertrek',
+  inMin: (m: number) => (m < 1 ? 'nu' : `${m} min`),
   noDepartures: 'Geen vertrekken in het komende uur.',
   cancelled: 'rijdt niet',
   endsAt: (to: string) => `Eindigt in ${to}`,
@@ -247,6 +248,7 @@ const en: typeof nl = {
     modes.includes('train') ? 'Station' : modes.length === 1 && modes[0] === 'tram' ? 'Tram stop'
       : modes.includes('tram') ? 'Bus and tram stop' : 'Stop',
   departures: 'Departures',
+  inMin: (m) => (m < 1 ? 'now' : `${m} min`),
   noDepartures: 'No departures in the next hour.',
   cancelled: 'cancelled',
   endsAt: (to) => `Ends at ${to}`,

@@ -383,10 +383,11 @@
                     {:else}
                       {#if d.bus}<span class="late">{T.busInstead}</span>{/if}
                       {#if d.delay != null && d.delay >= 60}<span class="late">+{Math.round(d.delay / 60)}</span>{/if}
-                      {#if d.platform}<span class:late={d.platformChanged}>{d.platform}</span>
-                      {:else if !(d.delay != null && d.delay >= 60)}{d.stop.platform ?? ''}{/if}
+                      {@const pf = d.platform ?? d.stop.platform}
+                      {#if pf}<span class:late={d.platformChanged}>{T.platform(d.trip.route.t === 2, pf)}</span>{/if}
                     {/if}
                   </span>
+                  <span class="eta">{d.cancelled ? '' : T.inMin(Math.max(0, Math.round(d.in / 60)))}</span>
                 </button>
               </li>
             {/each}
