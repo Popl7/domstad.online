@@ -178,11 +178,6 @@
   // search jumps straight to the article (or the Dutch-named one it redirects to)
   const wikiUrl = (sci: string) =>
     `https://${T.wikipedia}/wiki/Special:Search?search=${encodeURIComponent(sci.split(/\s*\(?'/)[0])}`;
-  // the municipal tree map (an ArcGIS Instant App), opened at this tree: find= runs the map's own search,
-  // which looks up tree numbers in both register layers. The appid changes with each quarterly edition
-  // of the map: the current one is linked from utrecht.nl/bomenkaart.
-  const TREE_MAP = 'https://gu-geo.maps.arcgis.com/apps/instant/sidebar/index.html?appid=bc057cc234c741f38af88417288e9efb';
-  const treeMapUrl = (nr: number) => `${TREE_MAP}&find=${nr}`;
 
 </script>
 
@@ -338,7 +333,7 @@
       <dl>
         {#if t.year}<dt>{T.planted}</dt><dd>{t.year} <span class="age">· {ageText(t.year)}</span></dd>{/if}
         <dt>{T.height}</dt><dd>{t.height} m</dd>
-        {#if t.nr != null}<dt>{T.treeNr}</dt><dd><a href={treeMapUrl(t.nr)} target="_blank" rel="noopener" title={T.treeMapTitle}>{t.nr}</a></dd>{/if}
+        {#if t.nr != null}<dt>{T.treeNr}</dt><dd>{t.nr}</dd>{/if}
       </dl>
       {#if t.nr == null}
         <p class="muted">{T.notInRegister}</p>
