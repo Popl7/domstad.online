@@ -148,6 +148,9 @@ export const initialStop = q.get('s');
 /** Roofs in their real colour from the PDOK aerial photo; ?roofs=palette for the stylised colours. */
 export const photoRoofs = q.get('roofs') !== 'palette';
 
+/** Which way the map looks: compass bearing in whole degrees (0 north, 90 east), for the compass rose. */
+export const view = $state({ heading: 0 });
+
 export const stats = $state({
   tilesLoaded: 0,
   tilesLoading: 0,

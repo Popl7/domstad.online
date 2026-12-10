@@ -6,7 +6,7 @@ import { world } from '../world';
 /**
  * Keyboard camera: WASD / arrows move over the ground (relative to where the camera looks), Q/E turn
  * around the point looked at, R/F tilt, +/− zoom, Shift goes faster. Esc closes the panel, Home jumps
- * back to the Dom view. Keys are read by position (e.code), so WASD sits under the same fingers on
+ * back to the Dom view, N turns it to north up. Keys are read by position (e.code), so WASD sits under the same fingers on
  * AZERTY; zoom by character, since + and − move around between layouts.
  * Riding along (ride.ts): Q/E/R/F turn your head instead, WASD and zoom do nothing, and Esc first gets you
  * out of the seat.
@@ -61,6 +61,7 @@ export class KeyControls {
       return;
     }
     if (e.key === 'Home') { world.resetView?.(); e.preventDefault(); return; }
+    if (e.code === 'KeyN' && !ui.ride) { world.north?.(); e.preventDefault(); return; }
     const zoom = ZOOM[e.key];
     if (zoom) { this.zoomHeld.set(e.code, zoom); e.preventDefault(); return; }
     if (MOVE[e.code] || TURN[e.code] || TILT[e.code]) {

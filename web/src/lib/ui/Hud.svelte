@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { photoRoofs, sceneDate, setEco, stats, ui } from '../state.svelte';
+  import { photoRoofs, sceneDate, setEco, stats, ui, view } from '../state.svelte';
   import { countdown, happyNewYear, kingsDay } from '../calendar';
   import { world } from '../world';
   import { shareView } from '../url';
@@ -241,6 +241,15 @@
   {#if shared === 'view'}<div class="muted">{sharedMsg}</div>{/if}
   {#if stats.autoEco && ui.eco && now - stats.autoEco.at < 15_000}
     <div class="auto-eco">{T.autoEco(stats.autoEco.level === 2 ? 'Eco 2' : 'Eco', stats.autoEco.fps)}</div>
+  {/if}
+  {#if !ui.ride}
+    <!-- compass rose: the N needle points north on screen; a tap turns the view to north up -->
+    <button class="compass" title={T.northTitle} aria-label={T.northTitle} onclick={() => world.north?.()}>
+      <svg viewBox="-12 -12 24 24" aria-hidden="true" style="transform: rotate({-view.heading}deg)">
+        <path class="n" d="M0-10 3.2 0h-6.4Z" /><path class="s" d="M0 10 3.2 0h-6.4Z" />
+        <text y="-4.6" text-anchor="middle">N</text>
+      </svg>
+    </button>
   {/if}
 </section>
 

@@ -20,13 +20,14 @@
   import { DomLights } from './domLights';
   import { KingsDay } from './kingsDay';
   import { KeyControls } from './keys';
+  import { NorthTurn, heading } from './compass';
   import { RideCamera, type SeatPose } from './ride';
   import { Pigeons } from './pigeons';
   import { SkyLink, type Cam } from '../live/sky';
   import { decemberLights, fireworks, kingsDay, smoke } from '../calendar';
   import {
     autoEco, currentSeason, ecoChosen, noAutoEco, initialCam, initialPick, initialSeat, initialStop, initialVehicle, photoRoofs, pickKey,
-    sceneDate, stats, ui, type Mode, type Seat,
+    sceneDate, stats, ui, view, type Mode, type Seat,
   } from '../state.svelte';
   import { watchIdle } from '../idle';
   import { writeView } from '../url';
@@ -54,8 +55,10 @@
   controls.maxDistance = 7000;
   controls.maxPolarAngle = (78 * Math.PI) / 180;
   controls.zoomToCursor = true;
-  controls.addEventListener('start', () => (ui.follow = false));
+  const north = new NorthTurn();
+  controls.addEventListener('start', () => { ui.follow = false; north.stop(); }); // a drag takes over
   const keys = new KeyControls(camera, controls);
+  world.north = () => north.start();
   const ride = new RideCamera(camera, controls, renderer.domElement);
 
   const { material: cityMat, uniforms } = createCityMaterial();
@@ -512,7 +515,7 @@
     resolvePending();
 
     if (!updateRide(dt)) {
-      keys.update(dt);
+      if (keys.update(dt)) north.stop();
       if (ui.follow && ui.selection?.kind === 'vehicle') {
         const v = vehicles.vehicles.get(ui.selection.vid);
         if (v) {
@@ -522,7 +525,10 @@
           camera.position.add(delta);
         }
       }
+      north.update(dt, camera, controls);
       controls.update(dt);
+      const deg = Math.round(heading(camera, controls.target)) % 360;
+      if (deg !== view.heading) view.heading = deg; // the compass rose turns with it
     }
     updateHighlight();
 

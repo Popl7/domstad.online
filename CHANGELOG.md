@@ -4,6 +4,12 @@ Every finished ticket, newest first. Versions: a minor step per feature, a patch
 Times are Europe/Amsterdam. Entries up to 0.30.1 were written afterwards from the git history and list
 their commits.
 
+## 0.34.0 · 2026-12-10 10:48
+
+**Compass rose.** A small compass rose under the panel (above it on phones) shows which way is north, and
+turns along with the view. A tap, or the N key, turns the view smoothly back to north up, looking at the
+same spot from the same distance and angle.
+
 ## 0.33.0 · 2026-12-10 10:43
 
 **Install as an app.** The site has a web app manifest with icons, so Chrome, Edge and Android offer to

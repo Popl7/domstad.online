@@ -30,6 +30,16 @@ html, body, #app { margin: 0; height: 100%; overflow: hidden; background: #0b132
 .live.paused { color: var(--muted); }
 .auto-eco { font-size: 11px; color: var(--muted); }
 .controls { top: 12px; right: 12px; display: grid; gap: 8px; width: 150px; }
+/* compass rose: hangs just outside the panel (below it; above it on phones), so it follows its height */
+.controls .compass {
+  position: absolute; top: 100%; right: 0; margin-top: 8px; width: 34px; height: 34px; padding: 0;
+  border: 0; border-radius: 50%; background: var(--bg); backdrop-filter: blur(6px);
+  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.25); display: grid; place-items: center; cursor: pointer;
+}
+.controls .compass svg { width: 26px; height: 26px; transition: transform 0.08s linear; }
+.controls .compass .n { fill: #e0533d; }
+.controls .compass .s { fill: var(--fg); opacity: 0.55; }
+.controls .compass text { font-size: 5.5px; font-weight: 700; fill: #fff; }
 .controls .top { justify-content: space-between; }
 .controls label { display: grid; gap: 2px; color: var(--muted); }
 .controls label.row { display: flex; align-items: center; gap: 6px; color: var(--fg); }
@@ -89,6 +99,7 @@ button.share svg path { vector-effect: non-scaling-stroke; }
 }
 @media (max-width: 640px) {
   .controls { top: auto; bottom: 36px; right: 12px; }
+  .controls .compass { top: auto; bottom: 100%; margin: 0 0 8px; }
   .inspect { bottom: auto; top: 120px; }
   .attribution { text-align: left; }
 }
