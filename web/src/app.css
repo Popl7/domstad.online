@@ -120,7 +120,7 @@ button.share svg path { vector-effect: non-scaling-stroke; }
 .inspect .d-show { margin-top: 4px; }
 .inspect .d-source { margin: 6px 0 0; font-size: 11px; }
 .late-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #ff8a1f; box-shadow: 0 0 5px #ff8a1f; margin-right: 6px; vertical-align: middle; }
-.sched-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #fdec9a; margin-right: 6px; vertical-align: middle; }
+.sched-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; box-sizing: border-box; border: 1.5px solid var(--muted); margin-right: 6px; vertical-align: middle; }
 button.plain { background: none; border: 0; padding: 0; color: inherit; text-align: left; text-decoration: underline dotted; text-underline-offset: 3px; }
 .pigeon-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #8d93a0; margin-right: 6px; vertical-align: middle; }
 .inspect h3 { margin: 8px 0 3px; font-size: 12px; font-weight: 600; color: var(--muted); }

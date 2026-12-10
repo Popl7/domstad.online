@@ -4,6 +4,15 @@ Every finished ticket, newest first. Versions: a minor step per feature, a patch
 Times are Europe/Amsterdam. Entries up to 0.30.1 were written afterwards from the git history and list
 their commits.
 
+## 0.40.0 · 2026-12-10 14:20
+
+**New train and tram colours.** Intercity trains are yellow with a blue band round the windows, Sprinters are
+white with blue and yellow noses, and the Utram is a yellow frame round charcoal sides. Which one a train is
+comes from its service (Intercity or Sprinter), or from its unit type when NS gives no service. The windows are
+one dark row along the whole train, and the nose and tail got dark windows too. Vehicles that run on the
+timetable alone are no longer drawn paler: you now see it in the vehicle's pane ("Position: from the
+timetable") and in the count under the mode buttons.
+
 ## 0.39.0 · 2026-12-10 14:10
 
 **NS's own delays, platforms and cut routes on the train boards.** The relay now also listens to NS's

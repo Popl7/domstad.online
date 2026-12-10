@@ -172,8 +172,6 @@ const DEFAULT_PITCHES = Object.fromEntries((['bus', 'tram', 'train'] as Mode[]).
   [m, m === 'tram' ? TRAM_CONSIST : Array<number>(SPEC[m].cars).fill(SPEC[m].len + gapOf(m))])) as Record<Mode, number[]>;
 /** car (or section) pitches of a vehicle, front first */
 const pitchesOf = (v: LiveVehicle) => v.consist ?? DEFAULT_PITCHES[v.mode];
-/** how far a timetable-only vehicle is faded towards white */
-const SCHED_FADE = 0.5;
 const MAX_INSTANCES = { bus: 600, tram: 600, train: 800 };
 
 /** One car, built from the parts a livery colours (livery.ts PARTS); +z is the nose. */
@@ -186,18 +184,24 @@ function carGeometry(len: number, w: number, h: number): BufferGeometry {
     g.setAttribute('part', new Float32BufferAttribute(new Float32Array(n).fill(PARTS.indexOf(p)), 1));
     return g;
   };
+  // the window row: a livery-coloured band with the dark glass in it, over the whole car length so
+  // it reads as one row along a train; and dark panes on the nose and tail
+  const bandPad = 0.15, paneInset = 0.2;
   return mergeGeometries([
     part(box(w, floor, skirtTop, len), 'skirt'),
     part(box(w, skirtTop, glassHi, len), 'body'),
-    part(box(w + 0.06, glassLo, glassHi, len - 1.2), 'glass'),
+    part(box(w + 0.03, glassLo - bandPad, glassHi + bandPad, len), 'band'),
+    part(box(w + 0.06, glassLo, glassHi, len), 'glass'),
     part(box(w, glassHi, h, len), 'upper'),
     part(box(w * 0.7, h, h + 0.3, len * 0.6), 'roof'),
     part(box(w + 0.02, floor, glassHi, 0.08, len / 2), 'ends'),
     part(box(w + 0.02, floor, glassHi, 0.08, -len / 2), 'ends'),
+    part(box(w - 2 * paneInset, glassLo, glassHi, 0.1, len / 2 + 0.01), 'glass'),
+    part(box(w - 2 * paneInset, glassLo, glassHi, 0.1, -len / 2 - 0.01), 'glass'),
   ])!;
 }
 
-/** Lambert, with each vertex coloured by its part in the instance's livery, faded for timetable-only ones. */
+/** Lambert, with each vertex coloured by its part in the instance's livery. */
 function liveryMaterial() {
   const m = new MeshLambertMaterial({ vertexColors: true, flatShading: true });
   const n = LIVERIES.length * PARTS.length;
@@ -206,10 +210,9 @@ function liveryMaterial() {
     s.vertexShader = s.vertexShader
       .replace('#include <common>', `#include <common>
 attribute float part;
-attribute vec2 livery; // livery index, fade towards white
+attribute float livery; // livery index
 uniform vec3 uLivery[${n}];`)
-      .replace('#include <color_vertex>', `vColor = vec4(mix(
-  uLivery[int(livery.x + 0.5) * ${PARTS.length} + int(part + 0.5)], vec3(1.0), livery.y), 1.0);`);
+      .replace('#include <color_vertex>', `vColor = vec4(uLivery[int(livery + 0.5) * ${PARTS.length} + int(part + 0.5)], 1.0);`);
   };
   m.customProgramCacheKey = () => 'vehicle-livery';
   return m;
@@ -318,7 +321,7 @@ export class VehicleManager {
       m.castShadow = true;
       m.frustumCulled = false;
       m.userData.mode = mode;
-      const attr = new InstancedBufferAttribute(new Float32Array(MAX_INSTANCES[mode] * 2), 2);
+      const attr = new InstancedBufferAttribute(new Float32Array(MAX_INSTANCES[mode]), 1);
       attr.setUsage(DynamicDrawUsage);
       m.geometry.setAttribute('livery', attr);
       this.liveryAttr[mode] = attr;
@@ -567,7 +570,7 @@ export class VehicleManager {
       v.model = b && busText(b);
     } else if (mode === 'tram') v.model = TRAM_MODEL;
     v.operator = operatorName(opCode);
-    v.livery = liveryOf(v.mode, v.route, opCode, a.tt);
+    v.livery = liveryOf(v.mode, v.route, opCode, a.tt, v.units);
     if (sameFix) return;
 
     if (trip) {
@@ -934,7 +937,7 @@ export class VehicleManager {
       const sp = SPEC[v.mode];
       const mesh = this.meshes[v.mode];
       const lv = this.liveryAttr[v.mode];
-      const li = liveryIndex(v.livery), fade = v.live ? 0 : SCHED_FADE;
+      const li = liveryIndex(v.livery);
       let front = 0, mid0 = 0; // m from the nose to this car's front; to the first car's middle
       // pose of the first and last car drawn, for the lights: middle, heading towards the nose, length
       const nose = this.nose, tail = this.tail;
@@ -964,7 +967,7 @@ export class VehicleManager {
         if (this.eye && (x - this.eye.x) ** 2 + (z - this.eye.z) ** 2 < (carLen / 2 + 1) ** 2) continue;
         this.m4.compose(this.pos.set(x, y + 0.05, z), this.q, this.carScale.set(1, 1, carLen / sp.len));
         mesh.setMatrixAt(counts[v.mode], this.m4);
-        lv.setXY(counts[v.mode], li, fade);
+        lv.setX(counts[v.mode], li);
         owners[v.mode].push(v.id);
         counts[v.mode]++;
         if (v.id === sel) { this.xray[v.mode].setMatrixAt(xrayCars++, this.m4); xrayMode = v.mode; }
