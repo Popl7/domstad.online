@@ -83,7 +83,7 @@
   let addresses = $state<{ id: string; list: Address[] } | null>(null);
   $effect(() => {
     const s = ui.selection;
-    if (s?.kind !== 'building') return;
+    if (s?.kind !== 'building' || s.part) return; // a piece (Infi's floor) has its own line instead
     const id = s.id;
     addressesOf(id).then((list) => { addresses = { id, list }; }).catch(() => {});
   });
@@ -147,7 +147,7 @@
   function titleOf(v: typeof vehicle, s: typeof ui.selection) {
     return v
       ? `${T.vehicleTitle(`${T.modes[v.mode]} ${v.route?.n ?? v.trainType ?? ''}`, v.headsign)} · ${BRAND}`
-      : s?.kind === 'building' ? `${T.buildingTitle(s.year)} · ${BRAND}`
+      : s?.kind === 'building' ? `${s.part === 'infi' ? 'Infi' : T.buildingTitle(s.year)} · ${BRAND}`
       : s?.kind === 'tree' ? `${treeName(s) ?? T.tree} · ${BRAND}`
       : s?.kind === 'stop' ? `${stopName(stopGroup?.name ?? s.key)} · ${BRAND}`
       : T.pageTitle;
@@ -303,7 +303,17 @@
 {#if ui.selection}
   <section class="panel inspect" class:wide={ui.selection.kind === 'stop'}>
     <button class="close" onclick={() => (ui.selection = null)} aria-label={T.close}>×</button>
-    {#if ui.selection.kind === 'building'}
+    {#if ui.selection.kind === 'building' && ui.selection.part === 'infi'}
+      <h2>Infi</h2>
+      <div class="tagline">{T.infiTagline} · <a href="https://infi.nl" target="_blank" rel="noopener">infi.nl</a></div>
+      <div class="addresses">Arthur van Schendelstraat 500 · {T.topFloor}</div>
+      <dl>
+        <dt>{T.built}</dt><dd>{ui.selection.year ?? '–'}</dd>
+        <dt>{T.bagId}</dt>
+        <dd><a href={`https://bagviewer.kadaster.nl/lvbag/bag-viewer/?objectId=${ui.selection.id}`} target="_blank" rel="noopener">{ui.selection.id}</a></dd>
+      </dl>
+      {@render sharePick()}
+    {:else if ui.selection.kind === 'building'}
       <h2>{T.building}</h2>
       {#if addressLines?.total}
         <div class="addresses">

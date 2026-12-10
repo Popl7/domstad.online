@@ -155,7 +155,8 @@ export class TileManager {
   async find(t: Tile, kind: 'building' | 'tree', key: string): Promise<{ mid: number; row: Row } | null> {
     const arr = await this.loadInfo(t).catch(() => [] as Row[]);
     const k = key.startsWith('~') ? Number(key.slice(1)) - 1
-      : arr.findIndex((r) => (kind === 'building' ? r[0] === key : r[0] === 't' && String(r[1]) === key));
+      : arr.findIndex((r) => (kind === 'building' ? r[0] !== 't' && (r[0] === key || r[4] === key) // a BAG id, or a piece's key
+        : r[0] === 't' && String(r[1]) === key));
     const row = arr[k];
     return row && (row[0] === 't') === (kind === 'tree') ? { mid: k + 1, row } : null;
   }

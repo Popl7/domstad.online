@@ -1,5 +1,6 @@
 // Compress raw tile GLBs: weld + quantize + meshopt (EXT_meshopt_compression).
 // data/build/tiles/*.glb -> web/public/tiles/*.glb
+//   node compress.mjs [4_3_lod0.glb ...]   only these files (after build_tiles.py --only)
 import { readdir, mkdir, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -18,7 +19,8 @@ const io = new NodeIO()
   .registerDependencies({ 'meshopt.encoder': MeshoptEncoder });
 
 await mkdir(DST, { recursive: true });
-const files = (await readdir(SRC)).filter((f) => f.endsWith('.glb'));
+const only = process.argv.slice(2);
+const files = only.length ? only : (await readdir(SRC)).filter((f) => f.endsWith('.glb'));
 let inBytes = 0, outBytes = 0;
 for (const f of files) {
   const doc = await io.read(path.join(SRC, f));

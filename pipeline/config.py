@@ -63,6 +63,18 @@ DOM_ROT_OFFSET = 0.0   # degrees, on top of the fit; the model's passage (its y 
 DOM_EXTRA_HIDE = ["0344100000051237"]
 DOM_BLOCKS = ["0344100000005581", "0344100000039778"]
 
+# Infi's office: the top floor of the taller south end of the long office strip along the tracks
+# (Arthur van Schendelstraat 500-850, one BAG pand). It is cut out of the building as a piece of its
+# own (selectable, outlined in orange in the client): everything of the building inside `area` (RD,
+# the south end's footprint grown 0.5 m, so the step walls up from the 15.0 m roofs next to it are in)
+# and above `floor` (m NAP; the top floor runs 15.3-18.6, the rooftop structure up to 24.9).
+INFI = {
+    "bag": "0344100000035083",
+    "key": "infi",
+    "area": [(136659.7, 454695.9), (136624.3, 454733.7), (136638.7, 454747.3), (136674.1, 454709.5)],
+    "floor": 15.3,
+}
+
 PDOK_BGT = "https://api.pdok.nl/lv/bgt/ogc/v1"
 BGT_COLLECTIONS = [
     "wegdeel",

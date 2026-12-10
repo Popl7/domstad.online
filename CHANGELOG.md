@@ -4,6 +4,13 @@ Every finished ticket, newest first. Versions: a minor step per feature, a patch
 Times are Europe/Amsterdam. Entries up to 0.30.1 were written afterwards from the git history and list
 their commits.
 
+## 0.37.0 · 2026-12-10 11:13
+
+**Infi's floor.** The top floor of the south end of the office strip along the tracks (Arthur van
+Schendelstraat 500), where Infi sits, is a piece of its own. It is dimmed orange with orange outlines,
+by day and by night, and a click turns it bright orange and opens a pane with Infi's name, "Software op
+maat" and a link to infi.nl. `?b=4_3:infi` links to it. The rest of the building is selected as before.
+
 ## 0.36.0 · 2026-12-10 11:11
 
 **Neighbourhood and "mail this tree".** A register tree's panel shows its neighbourhood (buurt) and

@@ -22,6 +22,7 @@
   import { KeyControls } from './keys';
   import { NorthTurn, heading } from './compass';
   import { Flight } from './flight';
+  import { BrandOutline, INFI } from './brand';
   import { RideCamera, type SeatPose } from './ride';
   import { Pigeons } from './pigeons';
   import { SkyLink, type Cam } from '../live/sky';
@@ -66,6 +67,8 @@
 
   const { material: cityMat, uniforms } = createCityMaterial();
   const tiles = new TileManager(cityMat);
+  const brand = new BrandOutline(scene, tiles);
+  const canvasSize = new Vector2();
   const vehicles = new VehicleManager();
   const env = new Environment(scene);
   const DEBUG = new URLSearchParams(location.search).get('debug');
@@ -166,6 +169,10 @@
     color: '#ffe066', transparent: true, opacity: 0.55, depthWrite: false,
     polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
   });
+  // Infi's piece turns orange as a whole when selected; unselected, its contours are (brand.ts)
+  const brandMat = hlMat.clone();
+  brandMat.color.set(INFI.colour);
+  brandMat.opacity = 0.8;
   let highlight: Mesh | undefined;
   // the selected building or tree, highlighted on whichever of its tile's meshes is drawn: the
   // detailed and the far mesh swap as the camera moves, and a shared link's tile may not be loaded yet
@@ -200,7 +207,7 @@
     const hg = new BufferGeometry();
     hg.setAttribute('position', g.getAttribute('position'));
     hg.setIndex(out);
-    highlight = new Mesh(hg, hlMat);
+    highlight = new Mesh(hg, brand.is(src.userData.tile as Tile, id) ? brandMat : hlMat);
     highlight.matrixAutoUpdate = false;
     highlight.matrix.copy(src.matrix);
     highlight.renderOrder = 2;
@@ -233,7 +240,8 @@
         buurt: area?.[0] ?? null, wijk: area?.[1] ?? null };
     } else {
       ui.selection = { kind: 'building', tile: name, mid, id: info[0] as string, year: info[1] as number | null,
-        height: info[2] as number, roof: info[3] as string | null };
+        height: info[2] as number, roof: info[3] as string | null,
+        ...(typeof info[4] === 'string' ? { part: info[4] } : {}) };
     }
   }
 
@@ -565,6 +573,8 @@
       if (deg !== view.heading) view.heading = deg; // the compass rose turns with it
     }
     updateHighlight();
+    renderer.getSize(canvasSize);
+    brand.update(canvasSize, ui.selection?.kind === 'building' && !!ui.selection.part);
 
     // route of the selected vehicle
     const sel = ui.selection?.kind === 'vehicle' ? vehicles.find(ui.selection.vid) : undefined;

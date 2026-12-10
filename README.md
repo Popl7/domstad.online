@@ -73,6 +73,7 @@ cd pipeline
 ../.venv/bin/python build_lights.py    # -> web/public/data/lights.json: December lights on the Oudegracht and Nieuwegracht
 ../.venv/bin/python build_dom.py       # -> web/public/data/dom.json: the Dom tower's window niches and lantern, lit at night
 node compress.mjs                      # -> web/public/tiles
+# one tile again: build_tiles.py --only 4_3, then node compress.mjs 4_3_lod0.glb 4_3_lod1.glb
 ../.venv/bin/python build_transit.py   # -> web/public/data/transit.json (prints the Worker BBOX)
 ../.venv/bin/python build_day.py       # -> data/out/ + web/public/data/day-YYYYMMDD.json, today + tomorrow
 ```
@@ -137,7 +138,7 @@ off), so a reload or the *Deel* button gives a link to the same scene.
 | `?v=<vehicle id>` | find and follow that vehicle once the live data is in |
 | `?seat=driver\|left\|right` | with `?v=`: ride along in that vehicle's front car, from the driver's seat or a window seat |
 | `?s=<stop name>` | open the departure board of a stop or station, e.g. `?s=Utrecht Centraal` |
-| `?b=<tile>:<BAG id>` | select that building |
+| `?b=<tile>:<BAG id>` | select that building; `?b=4_3:infi` selects Infi's top floor, a piece of its own |
 | `?t=<tile>:<tree number>` | select that tree (`<tile>:~<feature id>` for a tree only in the height data) |
 | `?modes=bus,tram` | draw only those modes (`bus`, `tram`, `train`) |
 | `?line=12` | draw only that line |

@@ -12,6 +12,7 @@ export interface BuildingSel {
   year: number | null;
   height: number;
   roof: string | null;
+  part?: string; // a piece cut out of the building in the bake (Infi's office: 'infi'), its link key
 }
 export interface VehicleSel {
   kind: 'vehicle';
@@ -138,14 +139,14 @@ export const initialSeat = SEATS.find((s) => s === q.get('seat')) ?? null;
 export interface Pick { kind: 'building' | 'tree'; tile: string; key: string }
 export const initialPick: Pick | null = (() => {
   for (const [k, kind] of [['b', 'building'], ['t', 'tree']] as const) {
-    const m = q.get(k)?.match(/^(\d+_\d+):(~?\d+)$/);
+    const m = q.get(k)?.match(/^(\d+_\d+):(~?\d+|[a-z]+)$/);
     if (m) return { kind, tile: m[1], key: m[2] };
   }
   return null;
 })();
 /** The link key of a selected building or tree. */
 export function pickKey(s: BuildingSel | TreeSel) {
-  return `${s.tile}:${s.kind === 'building' ? s.id : s.nr ?? `~${s.mid}`}`;
+  return `${s.tile}:${s.kind === 'building' ? s.part ?? s.id : s.nr ?? `~${s.mid}`}`;
 }
 /** Stop or station whose departure board to open once the timetable is in (a shared link): ?s=<stop name>. */
 export const initialStop = q.get('s');

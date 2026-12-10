@@ -33,7 +33,7 @@ from shapely.geometry import LineString, MultiPolygon, Polygon, box, shape
 from shapely.ops import unary_union
 
 from config import (BBOX, BUILD, CLS, DOM_BAG_ID, DOM_BLOCKS, DOM_EXTRA_HIDE, DOM_HEIGHT, DOM_MODEL, DOM_ROT_OFFSET,
-                    GROUND_BASE, NX, NY, OUT_TILES, OX, OY, RAW, TILE, tile_bbox, tile_of)
+                    GROUND_BASE, INFI, NX, NY, OUT_TILES, OX, OY, RAW, TILE, tile_bbox, tile_of)
 from glb import MeshBuilder
 from terrain import Terrain, read_features
 from trees import LOD1_MIN, clean_names, plant, tree_parts
@@ -212,6 +212,76 @@ def iter_surfaces(geoms, V):
                 if kind == "GroundSurface":
                     continue
                 yield kind, [V[np.asarray(r)] for r in surf if len(r) >= 3]
+
+
+# ---------------------------------------------------------------- a piece of a building
+def clip_ring(ring: np.ndarray, a: np.ndarray, d: float):
+    """The part of a ring (N x 3, RD) where a . p <= d (Sutherland-Hodgman); a planar ring stays planar.
+    None when less than a triangle is left."""
+    s = ring @ a - d
+    if (s <= 0).all():
+        return ring
+    out = []
+    for k in range(len(ring)):
+        p, q, sp, sq = ring[k], ring[(k + 1) % len(ring)], s[k], s[(k + 1) % len(ring)]
+        if sp <= 0:
+            out.append(p)
+        if (sp < 0 < sq) or (sq < 0 < sp):
+            out.append(p + (q - p) * (sp / (sp - sq)))
+    return np.array(out) if len(out) >= 3 else None
+
+
+def clip_surface(rings, a, d):
+    """A surface's rings (outer first, then holes) clipped to a . p <= d; [] when the outer ring is gone."""
+    outer = clip_ring(rings[0], a, d)
+    if outer is None:
+        return []
+    return [outer] + [h for h in (clip_ring(r, a, d) for r in rings[1:]) if h is not None]
+
+
+def split_surfaces(surfaces, halfspaces):
+    """(inside, outside): the surfaces cut along a convex region given as half-spaces a . p <= d."""
+    inside, outside = [], []
+    for kind, rings in surfaces:
+        cur = rings
+        for a, d in halfspaces:
+            if out := clip_surface(cur, -a, -d):
+                outside.append((kind, out))
+            cur = clip_surface(cur, a, d)
+            if not cur:
+                break
+        if cur:
+            inside.append((kind, cur))
+    return inside, outside
+
+
+def split_part(per_tile):
+    """Cut Infi's top floor (config INFI) out of its building, as a building of its own in the same tile:
+    same BAG id, info row marked with the part's key. It has no footprint of its own (the building's
+    full one keeps doing terrain and tree masking) and takes the building's roof colour."""
+    area = np.array(INFI["area"])
+    c = area.mean(axis=0)
+    halfspaces = [(np.array([0.0, 0.0, -1.0]), -INFI["floor"])]  # above the floor
+    for p, q in zip(area, np.roll(area, -1, axis=0)):
+        n = np.array([q[1] - p[1], p[0] - q[0], 0.0])
+        if n[:2] @ (c - p) > 0:
+            n = -n  # outward
+        halfspaces.append((n, float(n[:2] @ p)))
+    for tile, bl in per_tile.items():
+        for b in bl:
+            if b["id"] != INFI["bag"]:
+                continue
+            part = {**b, "part": INFI["key"], "parent": b, "foot": []}
+            for lod in ("lod0", "lod1"):
+                part[lod], b[lod] = split_surfaces(b[lod], halfspaces)
+                assert part[lod] and b[lod], f"Infi's piece: nothing on one side in {lod}"
+            top = max(r[:, 2].max() for _, rings in part["lod0"] for r in rings)
+            part["height"] = round(top - b["ground"], 1)
+            bl.append(part)
+            print(f"Infi's piece cut out in tile {tile}: {len(part['lod0'])} + {len(b['lod0'])} LoD2.2 surfaces, "
+                  f"up to {part['height']} m")
+            return
+    raise SystemExit(f"Infi's building {INFI['bag']} not found")
 
 
 # ---------------------------------------------------------------- roof colour
@@ -572,6 +642,7 @@ def main():
     OUT_TILES.mkdir(parents=True, exist_ok=True)
     unbuilt = {}
     buildings = load_buildings(unbuilt)
+    split_part(buildings)
     print(f"{sum(len(v) for v in buildings.values())} buildings in {len(buildings)} tiles, "
           f"{sum(len(v) for v in unbuilt.values())} footprints not drawn")
     terrain = Terrain(read_features(classify), [f for v in buildings.values() for b in v for f in b["foot"]])
@@ -593,8 +664,8 @@ def main():
             items, water, tb = load_ground(i, j, terrain)
             bl = buildings.get((i, j), [])
             ortho = load_ortho(i, j)
-            for b in bl:
-                b["roof_rgb"] = roof_colour(b["foot"], ortho)
+            for b in bl:  # a piece of a building (split_part) comes after it and takes its colour
+                b["roof_rgb"] = b["parent"]["roof_rgb"] if "parent" in b else roof_colour(b["foot"], ortho)
             near = [(i + di, j + dj) for di in (-1, 0, 1) for dj in (-1, 0, 1)]
             feet = [f for t in near for b in buildings.get(t, []) for f in b["foot"]]
             trees = plant(i, j, terrain, feet + [f for t in near for f in unbuilt.get(t, [])],
@@ -616,7 +687,7 @@ def main():
                         mb.add(v, f, cls, shade_of(f"{t['x']},{t['y']}"), len(bl) + k + 1)
                 if not mb.empty:
                     mb.write(TILES_OUT / f"{i}_{j}_{lod}.glb")
-            info = [[b["id"], b["year"], b["height"], b["roof"]] for b in bl]
+            info = [[b["id"], b["year"], b["height"], b["roof"]] + ([b["part"]] if "part" in b else []) for b in bl]
             info += [["t", (r := t["rec"] or {}).get("nr"), r.get("year"), t["h"], r.get("nl"), r.get("sci"),
                       area_of.get((r.get("buurt"), r.get("wijk")))]
                      for t in trees]
