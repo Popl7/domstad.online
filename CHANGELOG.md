@@ -1,0 +1,177 @@
+# Changelog
+
+Every finished ticket, newest first. Versions: a minor step per feature, a patch step per fix.
+Times are Europe/Amsterdam. Entries up to 0.30.1 were written afterwards from the git history and list
+their commits.
+
+## 0.30.1 · 2026-12-10 10:13
+
+**Tram stops get their own sign and board.** Tram platforms that lie apart from the bus stops of the same
+name (Station Vaartsche Rijn, Stadion Galgenwaard, 24 Oktoberplein-Zuid, Winkelc. Kanaleneiland) were
+hidden under one shared sign; now each part has its own sign where it is, with its own departure board.
+Tram-only stops get a tram pictogram, and boards and search say Tramhalte, Bus- en tramhalte, Halte or
+Station. Older `?s=` links open the largest part. fce4d09
+
+## 0.30.0 · 2026-12-10 10:01
+
+**Eco 2 for really slow devices.** On top of Eco: no anti-aliasing, pixel size 2, detailed tiles only
+within 600 m, nearer fog with nothing drawn beyond it, no fireworks, no headlight beams. The Eco button
+cycles Eco, Eco 2, off; auto-eco takes a second step when Eco still runs under 20 fps; `?eco=0|1|2`.
+Vehicles out of view no longer get their cars placed (at every level). fc05108
+
+## 0.29.0 · 2026-12-10 09:30
+
+**`?eco=` parameter.** Forces eco mode on or off for one visit (kiosks, demos) without remembering it. The
+README now lists every URL parameter. 91f4629
+
+## 0.28.1 · 2026-12-09 19:59
+
+**Thinner route line.** The selected vehicle's route line is half as wide again; stop discs keep their
+size. 8fc27fc
+
+## 0.28.0 · 2026-12-09 19:57
+
+**Search and mode chips.** A search box finds lines (then only that line is drawn) and stops (flies there,
+opens the board); the bus, tram and train chips toggle those modes. `?modes=`, `?line=`. 5490293
+
+## 0.27.0 · 2026-12-09 19:52
+
+**King's Day.** Bunting across the canals, the flag with the orange pennant on the Dom, the Dom lit orange
+at night, an orange title. a94833b
+
+## 0.26.0 · 2026-12-09 19:45
+
+**Idle pause and automatic eco mode.** After 5 minutes without input the live data and pigeons stop until
+the next input (`?kiosk` never idles); eco mode switches on by itself under 25 fps unless the button was
+ever pressed. 67c9214
+
+## 0.25.0 · 2026-12-09 19:37
+
+**Vehicle lights.** Head and tail lights on buses, trams and trains, with a beam on the road at night.
+a5f7b77
+
+## 0.24.0 · 2026-12-09 19:26
+
+**Other visitors as pigeons.** Everyone else looking at the city right now circles the Dom as a pigeon.
+1092909
+
+## 0.23.1 · 2026-12-09 19:17
+
+**Bigger Christmas tree.** The tree on Neude is three times bigger, 45 m. 62b8e4a
+
+## 0.23.0 · 2026-12-09 19:05
+
+**Vehicles at their real length.** Trains from their NS unit numbers (coupled train numbers drawn as one
+train), buses from their fleet number, trams as the usual coupled Urbos set of 75 m. 344b966, d14091d,
+8b54217
+
+## 0.22.0 · 2026-12-09 18:21
+
+**Keyboard controls and eco mode.** WASD/arrows, Q/E, R/F, +/−, Esc, Home; an Eco button for 30 fps, 1x
+resolution, no shadows and slower polling. 6d1e325
+
+## 0.21.0 · 2026-12-09 18:04
+
+**Domstad.online.** New title, description, Twitter tags, JSON-LD and share image. 2020584
+
+## 0.20.0 · 2026-12-09 16:24
+
+**The Dom lit at night.** Floodlit stone, glowing niches and the lantern. abc19c4
+
+## 0.19.0 · 2026-12-09 16:11
+
+**New Year's Eve fireworks** over the city, with smoke haze after midnight. 60e5f9a
+
+## 0.18.0 · 2026-12-09 16:03
+
+**December lights.** Lights along the canals and a Christmas tree on Neude; `?event=`. ee13fd9
+
+## 0.17.0 · 2026-12-09 15:48
+
+**Departure boards.** Every stop and station has a sign; a click opens its departures with live delays,
+cancellations and platforms. `?s=`. c567f8a
+
+## 0.16.0 · 2026-12-09 15:41
+
+**Late marker and x-ray.** An orange "!" floats over vehicles 3+ min late; the selected vehicle shows
+through roofs and buildings and can be clicked through them. 73193c5
+
+## 0.15.0 · 2026-12-09 15:25
+
+**English interface.** Follows the browser language; NL/EN toggle; `?lang=`. 2953d90
+
+## 0.14.1 · 2026-12-09 15:17
+
+**Vehicles on the ground.** Vehicles follow the smoothed ground, without riding on decks or pitching up
+and down. 0121b57
+
+## 0.14.0 · 2026-12-09 15:09
+
+**Real liveries.** Buses, trams and trains in their operator's colours. 3e1b2b3
+
+## 0.13.0 · 2026-12-09 15:02
+
+**Route and next stops.** The selected vehicle shows its route line with stop discs and its next stops
+with expected times; picking hits moving vehicles and the whole length of a train. 3d1cb6f, 385c0f2,
+39ca83f, 6b02a89
+
+## 0.12.0 · 2026-12-09 14:53
+
+**Shareable selection.** Selected buildings and trees go into the link (`?b=`, `?t=`). 2af4c51
+
+## 0.11.0 · 2026-12-09 14:46
+
+**Trees.** 74,000 trees at their real place and size from the municipal register and AHN6, with species,
+planting year and a Wikipedia link; terrain moved to AHN6. 4f4efff, b363146
+
+## 0.10.0 · 2026-12-09 14:32
+
+**Share links.** The address follows the view (`?cam=`, `?v=`, `?hour=`) and a Deel button shares it;
+no polling in a hidden tab. 5aaf884
+
+## 0.9.0 · 2026-12-09 13:28
+
+**Detailed Dom tower.** The 3DBAG Dom is replaced with Infi's detailed model. a82042c
+
+## 0.8.0 · 2026-12-09 13:16
+
+**NDOV relay.** Buses and trains move every few seconds instead of every few minutes, from KV6 and the NS
+position feed via a relay on a VM. e4f3194
+
+## 0.7.1 · 2026-12-09 12:51
+
+**OVapi rate limits.** No more 429s: requests spaced by time and fetched at most every 2 minutes,
+conditionally. 6f96a77, a6ff1bc, ef83a88
+
+## 0.7.0 · 2026-12-09 09:57
+
+**Real roof colours** from the PDOK aerial photo. b6db891
+
+## 0.6.0 · 2026-12-09 09:27
+
+**Window letters** on the Infi office facade, as seen from the train. 3ae43b2
+
+## 0.5.0 · 2026-12-09 08:44
+
+**Real terrain.** Ground, bridges and viaducts at their measured AHN height; each canal at its own water
+level. 7a83b1a
+
+## 0.4.0 · 2026-12-09 08:10
+
+**Fresher live positions.** The cron refreshes three times a minute from OVapi's fresher feed and the
+client polls every 10 s; trains are matched to their timetable trip by train number and driven by it.
+ff1ea13
+
+## 0.3.0 · 2026-12-08 16:29
+
+**SEO, icon and a simpler panel.** Share tags, favicon, the Dom tower icon, a simpler controls panel and
+new screenshots. e040532, c4648c6, 14a53ab, caf1f14
+
+## 0.2.0 · 2026-12-08 15:42
+
+**Live data.** Vehicles from a cron Worker and R2, driven by the timetable. 9cddd5b
+
+## 0.1.0 · 2026-12-08 14:45
+
+**First version.** Utrecht in 3D (3DBAG buildings and BGT ground in 100 tiles around the Dom), with live
+buses, trams and trains. 449f1b6
