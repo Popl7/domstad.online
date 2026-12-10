@@ -175,7 +175,7 @@
                 <span class="sub">{T.running(h.running)}</span>
               {:else}
                 <span class="stop-name">{stopName(h.name)}</span>
-                <span class="sub">{T.stopKind(h.rail)}</span>
+                <span class="sub">{T.stopKind(h.modes)}</span>
               {/if}
             </button>
           </li>
@@ -276,7 +276,7 @@
       {@render sharePick()}
     {:else if ui.selection.kind === 'stop'}
       {#if stopGroup}
-        <h2>{stopName(stopGroup.name)} <span class="kind">{T.stopKind(stopGroup.rail)}</span></h2>
+        <h2>{stopName(stopGroup.name)} <span class="kind">{T.stopKind(stopGroup.modes)}</span></h2>
         <h3>{T.departures}</h3>
         {#if departures.length}
           <ol class="deps">

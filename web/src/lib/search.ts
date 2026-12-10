@@ -1,9 +1,10 @@
 // The search box: lines (a route's short name: "12", "22", "Intercity") and stops or stations by name.
 import type { Mode } from './state.svelte';
 import type { VehicleManager } from './live/vehicles';
+import type { StopMode } from './live/transit';
 
 export interface LineHit { kind: 'line'; name: string; mode: Mode; running: number }
-export interface StopHit { kind: 'stop'; key: string; name: string; rail: boolean }
+export interface StopHit { kind: 'stop'; key: string; name: string; rail: boolean; modes: StopMode[] }
 export type Hit = LineHit | StopHit;
 
 const MAX_LINES = 5;
@@ -48,7 +49,7 @@ export function search(query: string, vm: VehicleManager | undefined): Hit[] {
     .sort((a, b) => Number(!wordStart(a.n)) - Number(!wordStart(b.n)) || Number(b.g.rail) - Number(a.g.rail)
       || a.n.localeCompare(b.n, 'nl'))
     .slice(0, MAX_STOPS)
-    .map(({ g }): StopHit => ({ kind: 'stop', key: g.key, name: g.name, rail: g.rail }));
+    .map(({ g }): StopHit => ({ kind: 'stop', key: g.key, name: g.name, rail: g.rail, modes: g.modes }));
 
   return [...lineHits, ...stopHits];
 }

@@ -4,6 +4,8 @@
  * ?lang=nl|en works like the toggle and is then removed from the address, so a shared link never
  * forces a language on whoever opens it. Data (stop names, destinations, operators) stays as it is.
  */
+import type { StopMode } from './live/transit';
+
 export type Lang = 'nl' | 'en';
 const KEY = 'lang';
 const isLang = (v: unknown): v is Lang => v === 'nl' || v === 'en';
@@ -100,7 +102,9 @@ const nl = {
   moreStops: (n: number) => `en nog ${n} haltes`,
   platform: (train: boolean, p: string) => (train ? `spoor ${p}` : `perron ${p}`),
   follow: 'volgen',
-  stopKind: (station: boolean): string => (station ? 'Station' : 'Halte'),
+  stopKind: (modes: StopMode[]): string =>
+    modes.includes('train') ? 'Station' : modes.length === 1 && modes[0] === 'tram' ? 'Tramhalte'
+      : modes.includes('tram') ? 'Bus- en tramhalte' : 'Halte',
   departures: 'Vertrek',
   noDepartures: 'Geen vertrekken in het komende uur.',
   cancelled: 'rijdt niet',
@@ -186,7 +190,9 @@ const en: typeof nl = {
   moreStops: (n) => `and ${n} more ${n === 1 ? 'stop' : 'stops'}`,
   platform: (train, p) => (train ? `platform ${p}` : `stop ${p}`),
   follow: 'follow',
-  stopKind: (station) => (station ? 'Station' : 'Stop'),
+  stopKind: (modes) =>
+    modes.includes('train') ? 'Station' : modes.length === 1 && modes[0] === 'tram' ? 'Tram stop'
+      : modes.includes('tram') ? 'Bus and tram stop' : 'Stop',
   departures: 'Departures',
   noDepartures: 'No departures in the next hour.',
   cancelled: 'cancelled',

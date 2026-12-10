@@ -7,8 +7,13 @@ import type { StopGroup } from '../live/transit';
 const SHOW_WITHIN = 1800; // m camera distance: farther out the signs are hidden (clutter)
 const ASPECT = 1.6;       // sprite height / width: sign on top of a pole
 
-/** A stop sign on a pole (pole at the bottom centre), with a pictogram: a bus front or a train front. */
-function signTexture(kind: 'stop' | 'station') {
+type SignKind = 'stop' | 'tram' | 'station';
+const KINDS: SignKind[] = ['stop', 'tram', 'station'];
+/** stations: trains call; tram stops: only trams call; stops: the rest */
+const kindOf = (g: StopGroup): SignKind => (g.rail ? 'station' : g.modes.length === 1 && g.modes[0] === 'tram' ? 'tram' : 'stop');
+
+/** A stop sign on a pole (pole at the bottom centre), with a pictogram: a bus, tram or train front. */
+function signTexture(kind: SignKind) {
   const W = 64, H = W * ASPECT, c = document.createElement('canvas');
   c.width = W; c.height = H;
   const g = c.getContext('2d')!;
@@ -29,6 +34,15 @@ function signTexture(kind: 'stop' | 'station') {
     g.beginPath(); g.arc(25, 36, 2.4, 0, 7); g.arc(39, 36, 2.4, 0, 7); g.fill(); // lamps
     g.strokeStyle = '#ffffff'; g.lineWidth = 2.5;
     g.beginPath(); g.moveTo(22, 52); g.lineTo(17, 47); g.moveTo(42, 52); g.lineTo(47, 47); g.stroke(); // rails
+  } else if (kind === 'tram') {
+    g.strokeStyle = '#ffffff'; g.lineWidth = 2.5;
+    g.beginPath(); g.moveTo(24, 10); g.lineTo(32, 16); g.lineTo(40, 10); g.stroke(); // pantograph
+    round(19, 16, 26, 30, 5); g.fill();                     // tram front
+    g.fillStyle = '#26303b';
+    round(23, 20, 18, 12, 2); g.fill();                     // windscreen
+    g.beginPath(); g.arc(25, 40, 2.4, 0, 7); g.arc(39, 40, 2.4, 0, 7); g.fill(); // lamps
+    g.lineWidth = 2.5;
+    g.beginPath(); g.moveTo(22, 52); g.lineTo(42, 52); g.stroke(); // rail
   } else {
     round(18, 12, 28, 34, 6); g.fill();                     // bus front
     g.fillStyle = '#26303b';
@@ -46,7 +60,7 @@ function signTexture(kind: 'stop' | 'station') {
  *  departure board. Shown only when zoomed in. */
 export class StopLayer {
   readonly group = new Group();
-  private meshes: Record<'stop' | 'station', InstancedMesh>;
+  private meshes: Record<SignKind, InstancedMesh>;
   private groups: StopGroup[] = [];
   private ys: number[] = [];
   private m4 = new Matrix4();
@@ -60,23 +74,23 @@ export class StopLayer {
   constructor() {
     this.group.name = 'stops';
     const geo = new PlaneGeometry(1, ASPECT).translate(0, ASPECT / 2, 0); // origin at the foot of the pole
-    const mesh = (kind: 'stop' | 'station') => {
+    const mesh = (kind: SignKind) => {
       const m = new InstancedMesh(geo, new MeshBasicMaterial({ map: signTexture(kind), transparent: true, alphaTest: 0.1 }), 1);
       m.count = 0;
       m.frustumCulled = false;
       m.renderOrder = 3;
       return m;
     };
-    this.meshes = { stop: mesh('stop'), station: mesh('station') };
-    this.group.add(this.meshes.stop, this.meshes.station);
+    this.meshes = { stop: mesh('stop'), tram: mesh('tram'), station: mesh('station') };
+    this.group.add(this.meshes.stop, this.meshes.tram, this.meshes.station);
   }
 
   /** The stops of a (new day's) timetable, standing on the ground. */
   setGroups(groups: StopGroup[], ground: (x: number, z: number) => number) {
     this.groups = groups;
     this.ys = groups.map((g) => ground(g.x, g.z));
-    for (const kind of ['stop', 'station'] as const) {
-      const n = groups.filter((g) => g.rail === (kind === 'station')).length;
+    for (const kind of KINDS) {
+      const n = groups.filter((g) => kindOf(g) === kind).length;
       const old = this.meshes[kind];
       const m = new InstancedMesh(old.geometry, old.material, Math.max(1, n));
       m.instanceMatrix.setUsage(DynamicDrawUsage);
@@ -94,10 +108,10 @@ export class StopLayer {
   update(camQuat: Quaternion, viewDist: number, selected?: string) {
     this.visible = viewDist < SHOW_WITHIN && this.groups.length > 0;
     this.size = Math.max(5, 6 * (viewDist / 300) ** 0.6);
-    const n = { stop: 0, station: 0 };
+    const n = { stop: 0, tram: 0, station: 0 };
     if (this.visible) {
       this.groups.forEach((g, k) => {
-        const kind = g.rail ? 'station' : 'stop';
+        const kind = kindOf(g);
         const s = this.size * (g.rail ? 1.25 : 1) * (g.key === selected ? 1.3 : 1);
         this.m4.compose(this.v.set(g.x, this.ys[k], g.z), camQuat, this.sc.set(s, s, s));
         const m = this.meshes[kind];
@@ -106,7 +120,7 @@ export class StopLayer {
         n[kind]++;
       });
     }
-    for (const kind of ['stop', 'station'] as const) {
+    for (const kind of KINDS) {
       const m = this.meshes[kind];
       m.count = n[kind];
       m.instanceMatrix.needsUpdate = true;
@@ -134,5 +148,9 @@ export class StopLayer {
     return best as { group: StopGroup; dist: number } | null;
   }
 
-  byKey(key: string) { return this.groups.find((g) => g.key === key); }
+  /** A group by its key; a plain name that is split by mode (an older link) finds its largest part. */
+  byKey(key: string) {
+    return this.groups.find((g) => g.key === key)
+      ?? this.groups.filter((g) => g.name === key).sort((a, b) => b.stops.length - a.stops.length)[0];
+  }
 }

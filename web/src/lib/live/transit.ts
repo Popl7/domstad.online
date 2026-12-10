@@ -85,16 +85,25 @@ export interface Stop {
 /** m: the scene is a square this far around the Dom on each side (pipeline/config.py HALF) */
 export const SCENE_HALF = 2500;
 
+export type StopMode = 'bus' | 'tram' | 'train';
+
 /** The stops (platforms, bus bays) of one stop or station, by name: "Utrecht, CS Centrumzijde (A1)"
- *  and "(A4)" are one group. Only stops inside the scene. */
+ *  and "(A4)" are one group. A name whose stops lie apart in parts served by different modes (the tram
+ *  platforms of Station Vaartsche Rijn, 130 m from its bus bays) is a group per part, keyed
+ *  "<name> (tram)", "<name> (bus)": each gets its own sign where it is. Only stops inside the scene. */
 export interface StopGroup {
-  key: string;   // the shared name, also the ?s= link key
+  key: string;   // the shared name (with the modes when the name is split), also the ?s= link key
   name: string;
   x: number; z: number; // middle of its stops
   stops: Stop[];
+  /** the modes calling here, in bus, tram, train order */
+  modes: StopMode[];
   /** trains stop here */
   rail: boolean;
 }
+
+/** m: stops of one name closer than this (to any stop of a part) are one part */
+const PART_GAP = 80;
 
 export class Polyline {
   readonly pts: Float64Array;   // x0, z0, x1, z1, ...
@@ -337,20 +346,41 @@ function groupStops(trips: Map<string, Trip>) {
       if (list) list.push([t, i]); else visits.set(st, [[t, i]]);
     });
   }
-  const groups = new Map<string, StopGroup>();
+  const byName = new Map<string, Stop[]>();
+  const modesAt = new Map<Stop, Set<StopMode>>();
   for (const [st, list] of visits) {
     if (Math.abs(st.x) > SCENE_HALF || Math.abs(st.z) > SCENE_HALF) continue;
-    const key = stopGroupKey(st.name);
-    let g = groups.get(key);
-    if (!g) groups.set(key, (g = { key, name: key, x: 0, z: 0, stops: [], rail: false }));
-    g.stops.push(st);
-    if (list.some(([t]) => t.route.t === 2)) g.rail = true;
+    const name = stopGroupKey(st.name);
+    const same = byName.get(name);
+    if (same) same.push(st); else byName.set(name, [st]);
+    modesAt.set(st, new Set(list.map(([t]): StopMode => (t.route.t === 0 ? 'tram' : t.route.t === 2 ? 'train' : 'bus'))));
   }
-  for (const g of groups.values()) {
-    g.x = g.stops.reduce((a, st) => a + st.x, 0) / g.stops.length;
-    g.z = g.stops.reduce((a, st) => a + st.z, 0) / g.stops.length;
+  const ORDER: StopMode[] = ['bus', 'tram', 'train'];
+  const modesOf = (stops: Stop[]) => ORDER.filter((m) => stops.some((st) => modesAt.get(st)!.has(m)));
+  const groups: StopGroup[] = [];
+  for (const [name, stops] of byName) {
+    // parts: stops within PART_GAP of each other; parts with the same modes stay together (the bus stops
+    // on both sides of a road are one board)
+    let parts: Stop[][] = [];
+    for (const st of stops) {
+      const near = parts.filter((p) => p.some((o) => Math.hypot(o.x - st.x, o.z - st.z) <= PART_GAP));
+      parts = [...parts.filter((p) => !near.includes(p)), [st, ...near.flat()]];
+    }
+    const byModes = new Map<string, Stop[]>();
+    for (const p of parts) {
+      const k = modesOf(p).join(', ');
+      byModes.set(k, [...(byModes.get(k) ?? []), ...p]);
+    }
+    for (const [k, part] of byModes) {
+      const modes = modesOf(part);
+      groups.push({
+        key: byModes.size > 1 ? `${name} (${k})` : name, name, stops: part, modes, rail: modes.includes('train'),
+        x: part.reduce((a, st) => a + st.x, 0) / part.length,
+        z: part.reduce((a, st) => a + st.z, 0) / part.length,
+      });
+    }
   }
-  return { stopGroups: [...groups.values()], visits };
+  return { stopGroups: groups, visits };
 }
 
 export function fromDay(d: DayBundle): Network {
