@@ -4,6 +4,17 @@ Every finished ticket, newest first. Versions: a minor step per feature, a patch
 Times are Europe/Amsterdam. Entries up to 0.30.1 were written afterwards from the git history and list
 their commits.
 
+## 0.39.0 · 2026-12-10 14:10
+
+**NS's own delays, platforms and cut routes on the train boards.** The relay now also listens to NS's
+departure boards (NDOV InfoPlus DVS, the same port as the train positions) for Utrecht Centraal, Overvecht,
+Zuilen, Vaartsche Rijn and Lunetten. A train on a board shows NS's delay instead of our estimate from its
+GPS position, and it does so before the train is in view. A changed platform is shown in orange, a train
+NS has cut short reads "Eindigt in …", and a replacement bus reads "bus i.p.v. trein". Whole-train
+cancellations are not shown yet: none came through in 20 minutes of listening, so the relay logs any
+change code it does not know, with its cause, to learn that one from real data. Without the relay the
+boards keep using the timetable and our own delay.
+
 ## 0.38.3 · 2026-12-10 11:55
 
 **Trains, trams and buses ride on viaducts and bridges instead of the ground below them.** At Utrecht

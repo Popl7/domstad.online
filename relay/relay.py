@@ -1,7 +1,7 @@
 """Domstad Live relay: NDOV realtime -> vehicles.json, every few seconds.
 
 Subscribes to the NDOV best-effort ZeroMQ streams (KV6 bus/tram positions, KV17 cancellations,
-NS GPS train positions), adds OVapi GTFS-realtime every 2 minutes for operators KV6 misses
+NS GPS train positions, DVS departure boards of the scene's stations), adds OVapi GTFS-realtime every 2 minutes for operators KV6 misses
 (Keolis), keeps what is in the scene and writes vehicles.json, in the format the Worker writes:
 
     python relay/relay.py --local          # test: http://localhost:8788/vehicles.json (+ day-*.json)
@@ -37,6 +37,14 @@ NDOV = 'tcp://pubsub.besteffort.ndovloket.nl'
 BISON_PORT, INFOPLUS_PORT = 7658, 7664
 OWNERS = ['CXX', 'QBUZZ', 'KEOLIS', 'ARR', 'IVU']  # IVU = U-OV sneltram (silent so far)
 NS_ENVELOPE = '/RIG/NStreinpositiesInterface5'
+DVS_ENVELOPE = '/RIG/InfoPlusDVSInterface4'  # NS departure boards: live times, platforms, cut routes
+# DVS station codes of the stations in the scene (Maliebaan has no regular trains)
+DVS_STATIONS = {'UT', 'UTO', 'UTZL', 'UTVR', 'UTLN'}
+# DVS change codes understood so far; any other is logged once with its cause, to learn what it means
+DVS_KNOWN = {'10': 'delay', '20': 'platform', '22': 'platform', '32': 'route cut', '34': 'route cut',
+             '50': 'replacement bus', '51': 'replacement bus'}
+DVS_AHEAD_S = 5400   # keep departures up to this far ahead
+DVS_GONE_S = 600     # and this long after they left
 OVAPI = 'https://gtfs.ovapi.nl/nl/vehiclePositions.pb'
 DAY_BASE = 'https://data.domstad.online'
 UA = 'domstad-live relay (hobby 3D transit map)'
@@ -166,7 +174,9 @@ class Relay:
         self.ns: dict[str, dict] = {}    # train number -> vehicle
         self.ov: dict[str, dict] = {}    # realtime key -> vehicle (from OVapi)
         self.cancelled: dict[str, float] = {}  # trip_id -> when
-        self.src: dict[str, dict] = {'kv6': {}, 'ns': {}, 'ov': {}}
+        self.dvs: dict[tuple, dict] = {}  # (train number, station, planned departure) -> departure
+        self.dvs_codes: set[str] = set()  # unknown change codes already logged
+        self.src: dict[str, dict] = {'kv6': {}, 'ns': {}, 'ov': {}, 'dvs': {}}
         self.rt: dict[str, str] = {}
         self.trips: dict[str, list] = {}
         self.day = ''
@@ -308,6 +318,47 @@ class Relay:
                                'seen': recv}
             self.src['ns']['ok'] = int(recv)
 
+    def on_dvs(self, root, recv: float):
+        """A departure board message (InfoPlus DVS): one train at one station. Kept for the scene's
+        stations: planned and actual departure and platform, a changed end destination, a replacement bus."""
+        dvs = next((e for e in root.iter() if local(e.tag) == 'DynamischeVertrekStaat'), None)
+        if dvs is None:
+            return
+        st = next((e for e in dvs if local(e.tag) == 'RitStation'), None)
+        station = next((c.text for c in st if local(c.tag) == 'StationCode'), None) if st is not None else None
+        train = next((e for e in dvs if local(e.tag) == 'Trein'), None)
+        with self.lock:
+            self.src['dvs']['ok'] = int(recv)
+            if station not in DVS_STATIONS or train is None:
+                return
+
+            def by_status(tag: str) -> dict[str, ET.Element]:
+                return {e.get('InfoStatus'): e for e in train if local(e.tag) == tag}
+            times = {k: iso(e.text) for k, e in by_status('VertrekTijd').items() if e.text}
+            nr = next((e.text for e in train if local(e.tag) == 'TreinNummer'), None)
+            if not nr or 'Gepland' not in times:  # arrivals only (the train ends here) have no departure
+                return
+            plat = {k: next((c.text for c in e if local(c.tag) == 'SpoorNummer'), None)
+                    for k, e in by_status('TreinVertrekSpoor').items()}
+            dest = {k: next((c.text for c in e if local(c.tag) == 'LangeNaam'), None)
+                    for k, e in by_status('TreinEindBestemming').items()}
+            codes = {k: next((c.text for c in e if local(c.tag) == 'StationCode'), None)
+                     for k, e in by_status('TreinEindBestemming').items()}
+            changes = [(kids(w).get('WijzigingType'), kids(w).get('WijzigingOorzaakKort'))
+                       for w in train if local(w.tag) == 'Wijziging']
+            for code, cause in changes:
+                if code and code not in DVS_KNOWN and code not in self.dvs_codes:
+                    self.dvs_codes.add(code)
+                    log(f'DVS change code {code} (unknown) at {station}, train {nr}: cause {cause!r}, '
+                        f'status {kids(train).get("TreinStatus")}, soort {kids(train).get("TreinSoort")}')
+            a = times.get('Actueel', times['Gepland'])
+            d = {'n': nr, 's': station, 'p': int(times['Gepland']), 'a': int(a),
+                 'pp': plat.get('Gepland'), 'ap': plat.get('Actueel'),
+                 'bus': True if any(c in ('50', '51') for c, _ in changes) else None}
+            if codes.get('Actueel') and codes.get('Gepland') and codes['Actueel'] != codes['Gepland']:
+                d['de'] = dest.get('Actueel')  # the train now ends here instead
+            self.dvs[(nr, station, d['p'])] = {**d, 'seen': recv}
+
     # -- OVapi (fills in what KV6 misses, e.g. Keolis) ------------------------------------------------
     def poll_ovapi(self):
         now = time.time()
@@ -378,6 +429,9 @@ class Relay:
                     del d[k]
             for k in [k for k, t in self.cancelled.items() if now - t > 86400]:
                 del self.cancelled[k]
+            for k in [k for k, d in self.dvs.items() if now - d['a'] > DVS_GONE_S or d['p'] - now > DVS_AHEAD_S]:
+                del self.dvs[k]
+            departures = [{k: x for k, x in d.items() if k != 'seen' and x is not None} for d in self.dvs.values()]
             merged = dict(self.ov)
             for k, v in self.kv6.items():  # newest fix wins
                 if k not in merged or v['ts'] >= merged[k]['ts']:
@@ -389,13 +443,13 @@ class Relay:
         for name, st in src.items():
             if st.get('err'):
                 errors.append(f'{name}: {st["err"]}')
-            elif name != 'ov' and (not st.get('ok') or now - st['ok'] > SILENT_S):
+            elif name not in ('ov', 'dvs') and (not st.get('ok') or now - st['ok'] > SILENT_S):
                 errors.append(f'{name}: no data for {SILENT_S}+ s')
         ages = [now - v['ts'] for v in self.kv6.values()]
         if ages:
             src['kv6']['lag'] = int(sorted(ages)[len(ages) // 2])
         out_v = [{k: x for k, x in v.items() if k != 'seen' and x is not None} for v in vehicles]
-        return {'t': int(now), 'by': 'relay', 'v': out_v, 'x': cancelled, 'errors': errors, 'src': src}
+        return {'t': int(now), 'by': 'relay', 'v': out_v, 'x': cancelled, 'd': departures, 'errors': errors, 'src': src}
 
 
 # ---- sinks ----------------------------------------------------------------------------------------
@@ -472,7 +526,8 @@ def run(args):
 
     ctx = zmq.Context()
     bison_env = [f'/{o}/{d}' for o in OWNERS for d in ('KV6posinfo', 'KV17cvlinfo')]
-    streams = {'kv6': [BISON_PORT, bison_env, None, time.time()], 'ns': [INFOPLUS_PORT, [NS_ENVELOPE], None, time.time()]}
+    streams = {'kv6': [BISON_PORT, bison_env, None, time.time()],
+               'ns': [INFOPLUS_PORT, [NS_ENVELOPE, DVS_ENVELOPE], None, time.time()]}
 
     def connect(name):
         port, envs, old, _ = streams[name]
@@ -504,6 +559,8 @@ def run(args):
                     continue
                 if name == 'kv6':
                     relay.on_bison(parts[0].decode(errors='replace'), root, recv)
+                elif parts[0].decode(errors='replace') == DVS_ENVELOPE:
+                    relay.on_dvs(root, recv)
                 else:
                     relay.on_ns(root, recv)
             now = time.time()

@@ -377,11 +377,15 @@
                   onclick={() => d.vid && world.focusVehicle?.(d.vid)}>
                   <span class="time">{hhmm(d.time)}</span>
                   <span class="chip" style:background={ls.chip} style:color={ls.chipText}>{d.trip.route.n}</span>
-                  <span class="name">{d.trip.headsign}</span>
+                  <span class="name">{d.endsAt ? T.endsAt(d.endsAt) : d.trip.headsign}</span>
                   <span class="extra">
                     {#if d.cancelled}<span class="cancel">{T.cancelled}</span>
-                    {:else if d.delay != null && d.delay >= 60}<span class="late">+{Math.round(d.delay / 60)}</span>
-                    {:else}{d.stop.platform ?? ''}{/if}
+                    {:else}
+                      {#if d.bus}<span class="late">{T.busInstead}</span>{/if}
+                      {#if d.delay != null && d.delay >= 60}<span class="late">+{Math.round(d.delay / 60)}</span>{/if}
+                      {#if d.platform}<span class:late={d.platformChanged}>{d.platform}</span>
+                      {:else if !(d.delay != null && d.delay >= 60)}{d.stop.platform ?? ''}{/if}
+                    {/if}
                   </span>
                 </button>
               </li>

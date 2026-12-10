@@ -166,6 +166,7 @@ button.eco.on { background: #2f5a3c; border-color: #3f7a50; color: #c9f5d5; }
 .deps .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .deps .extra { font-size: 11px; color: var(--muted); }
 .deps .late { color: #ff8a1f; font-weight: 600; }
+.deps .extra span + span { margin-left: 0.5em; }
 .deps .cancel { color: #e8574a; }
 .deps button.cancelled .time, .deps button.cancelled .name { text-decoration: line-through; }
 .nye {

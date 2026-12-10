@@ -124,9 +124,36 @@ export interface Departure {
   /** s; null without realtime for this trip */
   delay: number | null;
   cancelled: boolean;
+  /** platform (track for trains) the train leaves from now: NS's, when it differs from the timetable's */
+  platform?: string;
+  platformChanged?: boolean;
+  /** NS has cut the train short: where it ends now */
+  endsAt?: string;
+  /** a replacement bus runs instead of the train */
+  bus?: boolean;
   /** the vehicle running it, when it is in view */
   vid?: string;
 }
+
+/** One departure from NS's departure boards (relay: DVS), at a station of the scene. */
+interface ApiDeparture {
+  n: string;   // train number
+  s: string;   // station code
+  p: number;   // planned departure, epoch s
+  a: number;   // actual (expected) departure, epoch s
+  pp?: string; // planned platform
+  ap?: string; // actual platform
+  de?: string; // end destination when it differs from the planned one
+  bus?: boolean;
+}
+
+/** DVS station codes of the stations in the scene, by the name of their rail stops */
+const STATION_CODE: Record<string, string> = {
+  'Utrecht Centraal': 'UT', 'Utrecht Overvecht': 'UTO', 'Utrecht Zuilen': 'UTZL',
+  'Utrecht Vaartsche Rijn': 'UTVR', 'Utrecht Lunetten': 'UTLN',
+};
+/** s: a DVS planned departure farther than this from the timetable's is another run of that number */
+const DVS_MATCH = 120;
 
 export const SPEC: Record<Mode, { cars: number; len: number; w: number; h: number }> = {
   bus: { cars: 1, len: 12, w: 2.55, h: 3.1 },
@@ -246,6 +273,7 @@ export class VehicleManager {
   private netDate = '';
   private everLive = new Set<string>(); // trip ids that had realtime this session
   private cancelled = new Set<string>(); // trip ids the operator cancelled (KV17, via the relay)
+  private dvs = new Map<string, ApiDeparture[]>(); // NS departure boards (via the relay), by "train@station"
   private timer?: ReturnType<typeof setInterval>;
   private pollMs = POLL_MS;
   private started = false;
@@ -453,24 +481,43 @@ export class VehicleManager {
       for (const [trip, i] of net.visits.get(stop) ?? []) {
         if (i === trip.s.length - 1) continue;
         const v = running.get(trip.id);
-        const delay = v?.live ? Math.round(v.delay) : null;
+        const board = this.board(trip, stop, trip.dep[i]);
+        // NS's own delay when its departure board has the train; else ours from its GPS position
+        const delay = board ? board.a - board.p : v?.live ? Math.round(v.delay) : null;
         const time = trip.dep[i] + (delay ?? 0);
         if (time < sec - 30 || time > sec + window) continue;
         const key = `${trip.id}`;
         if (seen.has(key)) continue; // a loop line calling twice: the first call only
         seen.add(key);
-        out.push({ trip, stop, time, delay, cancelled: this.cancelled.has(trip.id), vid: v?.visible ? v.id : undefined });
+        out.push({
+          trip, stop, time, delay, cancelled: this.cancelled.has(trip.id), vid: v?.visible ? v.id : undefined,
+          platform: board?.ap ?? undefined, platformChanged: !!board?.ap && !!board.pp && board.ap !== board.pp,
+          endsAt: board?.de, bus: board?.bus,
+        });
       }
     }
     return out.sort((a, b) => a.time - b.time).slice(0, max);
   }
 
+  /** NS's departure board entry for a train's call at a station of the scene: same train number and the
+   *  planned departure `dep` (s after midnight of the service day) it has in the timetable. */
+  private board(trip: Trip, stop: Stop, dep: number): ApiDeparture | undefined {
+    const code = STATION_CODE[stop.name];
+    if (!code || trip.route.t !== 2) return undefined;
+    return this.dvs.get(`${trip.number}@${code}`)?.find((d) => Math.abs(this.serviceSecAt(d.p * 1000) - dep) <= DVS_MATCH);
+  }
+
   private async poll() {
     try {
       if (amsClock().ymd !== this.netDate) await this.loadNetwork();
-      const body: { t: number; v: ApiVehicle[]; x?: string[]; errors?: string[] } =
+      const body: { t: number; v: ApiVehicle[]; x?: string[]; d?: ApiDeparture[]; errors?: string[] } =
         await (await fetchFirst('vehicles.json')).json();
       this.cancelled = new Set(body.x ?? []);
+      this.dvs = new Map();
+      for (const d of body.d ?? []) {
+        const key = `${d.n}@${d.s}`;
+        this.dvs.set(key, [...(this.dvs.get(key) ?? []), d]);
+      }
       const now = performance.now();
       for (const a of body.v) this.ingest(a, now);
       for (const [id, v] of this.vehicles) if (v.live && now - v.seen > VANISH_MS) this.vehicles.delete(id);
@@ -733,8 +780,10 @@ export class VehicleManager {
   }
 
   /** Seconds after midnight of the loaded service day (continues past 24h until the next day loads). */
-  private serviceSec() {
-    const c = amsClock();
+  private serviceSec() { return this.serviceSecAt(Date.now()); }
+
+  private serviceSecAt(epochMs: number) {
+    const c = amsClock(epochMs);
     return c.sec + (this.net?.date && c.ymd > this.net.date ? 86400 : 0);
   }
 

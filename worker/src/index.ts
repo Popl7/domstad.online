@@ -84,6 +84,7 @@ export interface VehiclesFile {
   by?: string;     // 'relay' when relay/relay.py (NDOV, on a VM) wrote it; absent when this Worker did
   v: OutVehicle[];
   x?: string[];    // cancelled trip ids (relay only)
+  d?: unknown[];   // NS departure boards of the scene's stations (DVS: live times, platforms; relay only)
   errors: string[];
   src: Record<string, SourceState>;
 }
