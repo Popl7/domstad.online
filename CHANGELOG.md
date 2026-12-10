@@ -4,6 +4,14 @@ Every finished ticket, newest first. Versions: a minor step per feature, a patch
 Times are Europe/Amsterdam. Entries up to 0.30.1 were written afterwards from the git history and list
 their commits.
 
+## 0.38.3 · 2026-12-10 11:55
+
+**Trains, trams and buses ride on viaducts and bridges instead of the ground below them.** At Utrecht
+Vaartsche Rijn the trains sank 4 to 6 m into the canal and roads under the station's viaduct, and buses
+dipped into the water on longer bridges. The height grid now also says, per mode, whether its track or road
+is on the ground or raised (from the BGT level of the surface it runs on), and a vehicle takes the deck
+height where its own surface is raised. A road under a railway viaduct stays on the ground.
+
 ## 0.38.2 · 2026-12-10 11:40
 
 **A train turning round is no longer shown as two coupled trains.** At its terminus a train carries on

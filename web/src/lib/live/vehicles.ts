@@ -12,7 +12,7 @@ import {
 } from './fleet';
 import { LIVERIES, PARTS, liveryColors, liveryIndex, liveryOf, liveryStyle, type Livery } from './livery';
 import {
-  HeightGrid, fromDay, fromStatic, Polyline, type Network, type RouteInfo, type Stop, type StopGroup, type Trip,
+  HeightGrid, fromDay, fromStatic, modeOf, Polyline, type Network, type RouteInfo, type Stop, type StopGroup, type Trip,
 } from './transit';
 import { VehicleLights } from './vehicleLights';
 
@@ -148,7 +148,6 @@ const pitchesOf = (v: LiveVehicle) => v.consist ?? DEFAULT_PITCHES[v.mode];
 /** how far a timetable-only vehicle is faded towards white */
 const SCHED_FADE = 0.5;
 const MAX_INSTANCES = { bus: 600, tram: 600, train: 800 };
-const modeOf = (r?: RouteInfo): Mode => (r?.t === 0 ? 'tram' : r?.t === 2 ? 'train' : 'bus');
 
 /** One car, built from the parts a livery colours (livery.ts PARTS); +z is the nose. */
 function carGeometry(len: number, w: number, h: number): BufferGeometry {

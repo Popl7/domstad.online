@@ -10,7 +10,8 @@ y = 0 stays at street level in the centre.
   water   one level per BGT waterdeel, from the lowest banks around it
 
 Also writes web/public/data/heights.bin.gz, a 4 m grid of ground and deck heights for the
-client, to drive vehicles over the terrain and onto bridges.
+client, to drive vehicles over the terrain and onto bridges. Which of the two a train, tram or
+bus rides at comes from the BGT level of the surfaces it runs on (see RIDES).
 """
 import gzip
 import json
@@ -38,6 +39,13 @@ WATER_BELOW = 0.4   # m: water level below the lowest banks around it
 SAME_WATER = 0.6    # m: touching water parts closer in level than this share one level
 DECK_MAX = 9.0      # m: highest a deck stands above the ground around it
 ROOF_ABOVE = 13.0   # m: DSM this far above the ground is a roof (the highest canal bridge: ~12 m)
+# the surfaces (classes, as build_tiles.classify names them) each mode rides on, in the order of
+# their two bits in the client grid: trams run on track bed and on public-transport lanes. Bare:
+# also a raised bridge deck with none of those on it (some bus bridges have no road of their own)
+RIDES = (("train", {"rail"}, False), ("tram", {"rail", "busway"}, False), ("bus", {"road", "busway"}, True))
+DOMINANT = 3        # in a client cell, a level covering this many times the other's area decides it
+BARE_CLEAR = 4      # px: a bare bridge deck counts this far from the mode's own surfaces
+DECK_EDGE = 2       # client cells: ground this close to a deck is mixed (BGT levels change before the abutment)
 
 
 def _mosaic(layer: str, source: str = "ahn6") -> np.ndarray:
@@ -139,9 +147,45 @@ class Terrain:
         deck = np.where(dist_a <= 3, fill_a, fill_b)
         del dist_a, fill_a, fill_b, a, b, dsm
         self.deck = self._cap_decks(deck, mask, valid).astype(np.float32)
+        self.rides = self._ride_levels(features)
 
         water = [(geom, k) for k, (cls, h, geom) in enumerate(features) if cls == "water" and h <= 0]
         self._water_levels([g for g, _ in water])
+
+    def _grid_shape(self):
+        f = int(GRID / RES)
+        nr, nc = self.ground.shape
+        return f, nr // f, nc // f
+
+    def _blocks(self, a):
+        """A raster as [client row][pixel row][client col][pixel col]."""
+        f, nz, nx = self._grid_shape()
+        return a[:nz * f, :nx * f].reshape(nz, f, nx, f)
+
+    def _ride_levels(self, features):
+        """Per client cell, two bits per mode (RIDES): the level its own surfaces lie at there.
+        0 none of them, 1 ground, 2 deck (raised: BGT level 1 or more, or on a bridge at street
+        level), 3 both, about evenly (a crossing), or ground within DECK_EDGE of a deck (the BGT
+        often puts the level change a few metres before the abutment, over the low ground below):
+        the client takes the height from the line just before and after."""
+        f, nz, nx = self._grid_shape()
+        out = np.zeros((nz, nx), np.uint8)
+        for k, (mode, kinds, bare) in enumerate(RIDES):
+            own = [(h, geom) for cls, h, geom in features if cls in kinds]
+            ground = self._rasterize([geom for h, geom in own if h <= 0])
+            up = self._rasterize([geom for h, geom in own if h >= 1])
+            if bare:  # clear of its own surfaces: not the viaduct over a road, seen from just beside that road
+                near = ndimage.binary_dilation(up | ground, iterations=BARE_CLEAR)
+                up |= self._rasterize([geom for cls, h, geom in features if cls == "bridge" and h >= 1]) & ~near
+            up |= ground & self.mask0
+            ground &= ~self.mask0
+            u = self._blocks(up).mean(axis=(1, 3))
+            g = self._blocks(ground).mean(axis=(1, 3))
+            lv = np.where(u > DOMINANT * g, 2, np.where(g > DOMINANT * u, 1, np.where(u + g > 0, 3, 0)))
+            lv[(lv == 1) & ndimage.binary_dilation(lv == 2, iterations=DECK_EDGE)] = 3
+            out |= (lv << (2 * k)).astype(np.uint8)
+            print(f"terrain: {mode}: {(lv == 1).sum()} ground, {(lv == 2).sum()} deck, {(lv == 3).sum()} mixed cells")
+        return out
 
     def _cap_decks(self, deck, mask, measured):
         """No deck stands more than DECK_MAX above the ground around it. Where the DSM is a roof
@@ -277,33 +321,34 @@ class Terrain:
 
     # ------------------------------------------------------------ client grid
     def write_grid(self, path=OUT_DATA / "heights.bin.gz"):
-        """Ground and deck heights every GRID metres (cell centres), in decimetres.
+        """Ground and deck heights every GRID metres (cell centres), in decimetres, and the
+        level each mode rides at (_ride_levels).
 
         Layout (little endian): int32 nx, int32 nz, float32 cell, float32 x0, float32 z0,
-        int32 0, then int16 ground[nz][nx] as differences along each row (the first value of
-        a row is absolute), then int16 deck[nz][nx] (-32768: no deck).
+        int32 version (2), then int16 ground[nz][nx] as differences along each row (the first
+        value of a row is absolute), then int16 deck[nz][nx] (-32768: no mode rides a deck
+        there), then uint8 rides[nz][nx] (two bits per mode, in RIDES order).
         Row k runs along scene x at z = z0 + (k + 0.5) * cell (north to south).
         """
-        f = int(GRID / RES)
-        nr, nc = self.ground.shape
-        nz, nx = nr // f, nc // f
-
-        def blocks(a):
-            return a[:nz * f, :nx * f].reshape(nz, f, nx, f)
-
-        ground = blocks(self.ground).mean(axis=(1, 3))
-        deckmask = blocks(self.mask0 | self.mask1)
-        deckvals = np.where(deckmask, blocks(self.deck), np.nan)
-        has = deckmask.mean(axis=(1, 3)) >= 0.25
-        with np.errstate(all="ignore"):
-            deck = np.nanmedian(deckvals, axis=(1, 3))
+        f, nz, nx = self._grid_shape()
+        ground = self._blocks(self.ground).mean(axis=(1, 3))
+        decks = self._blocks(self.deck)
+        deckmask = self._blocks(self.mask0 | self.mask1)
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", RuntimeWarning)  # cells without deck pixels: all NaN
+            # the deck's own pixels; a cell on the edge of a deck: the deck filled outward
+            deck = np.nanmedian(np.where(deckmask, decks, np.nan), axis=(1, 3))
+        deck = np.where(np.isfinite(deck), deck, decks.mean(axis=(1, 3)))
+        on_deck = np.zeros((nz, nx), bool)
+        for k in range(len(RIDES)):
+            on_deck |= (self.rides >> (2 * k)) & 3 == 2
         g = np.round(ground * 10).astype(np.int32)
-        d = np.where(has, np.round(np.nan_to_num(deck) * 10), -32768).astype(np.int32)
+        d = np.where(on_deck, np.round(deck * 10), -32768).astype(np.int32)
         # store each row as differences to its left neighbour: compresses much better
         g16 = np.diff(g, axis=1, prepend=0).astype("<i2")
         d16 = d.astype("<i2")
         x0, z0 = BBOX[0] - OX, -(BBOX[3] - OY)
-        head = struct.pack("<iifffi", nx, nz, GRID, x0, z0, 0)
+        head = struct.pack("<iifffi", nx, nz, GRID, x0, z0, 2)
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_bytes(gzip.compress(head + g16.tobytes() + d16.tobytes(), 9))
-        print(f"wrote {path} ({path.stat().st_size / 1e3:.0f} kB, {has.sum()} deck cells)")
+        path.write_bytes(gzip.compress(head + g16.tobytes() + d16.tobytes() + self.rides.tobytes(), 9))
+        print(f"wrote {path} ({path.stat().st_size / 1e3:.0f} kB, {on_deck.sum()} deck cells)")

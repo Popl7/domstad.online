@@ -32,12 +32,18 @@ interface DayBundle {
   rail: number[];
 }
 
-/** Ground heights on a coarse grid (pipeline/terrain.py, heights.bin.gz; its deck heights are not used). */
+/** Where each mode's two bits sit in the grid's ride levels (pipeline/terrain.py RIDES). */
+const RIDE_BIT: Record<StopMode, number> = { train: 0, tram: 2, bus: 4 };
+
+/** Ground and deck heights on a coarse grid, and per cell the level each mode rides at there
+ *  (pipeline/terrain.py, heights.bin.gz). A file from before the levels (version 0): ground only. */
 export class HeightGrid {
   private constructor(
     readonly nx: number, readonly nz: number, readonly cell: number,
     readonly x0: number, readonly z0: number,
     private g: Float32Array,
+    private d?: Int16Array,
+    private rides?: Uint8Array,
   ) {}
 
   static async load(url: string): Promise<HeightGrid> {
@@ -51,6 +57,7 @@ export class HeightGrid {
     const head = new DataView(buf, 0, 24);
     const nx = head.getInt32(0, true), nz = head.getInt32(4, true);
     const cell = head.getFloat32(8, true), x0 = head.getFloat32(12, true), z0 = head.getFloat32(16, true);
+    const version = head.getInt32(20, true);
     const n = nx * nz;
     const gd = new Int16Array(buf, 24, n);
     const g = new Float32Array(n);
@@ -58,7 +65,8 @@ export class HeightGrid {
       let acc = 0;
       for (let col = 0; col < nx; col++) { const k = row * nx + col; acc += gd[k]; g[k] = acc / 10; }
     }
-    return new HeightGrid(nx, nz, cell, x0, z0, g);
+    if (version < 2) return new HeightGrid(nx, nz, cell, x0, z0, g);
+    return new HeightGrid(nx, nz, cell, x0, z0, g, new Int16Array(buf, 24 + 2 * n, n), new Uint8Array(buf, 24 + 4 * n, n));
   }
 
   /** Ground height (bilinear between cell centres). */
@@ -69,10 +77,27 @@ export class HeightGrid {
     return (g[k] * (1 - u) + g[k + 1] * u) * (1 - v) + (g[k + this.nx] * (1 - u) + g[k + this.nx + 1] * u) * v;
   }
 
+  private cellAt(x: number, z: number) {
+    const i = Math.max(0, Math.min(this.nx - 1, Math.floor((x - this.x0) / this.cell)));
+    const j = Math.max(0, Math.min(this.nz - 1, Math.floor((z - this.z0) / this.cell)));
+    return j * this.nx + i;
+  }
+
+  /** The level this mode's surfaces lie at around (x, z), from the BGT: 0 none, 1 ground, 2 deck
+   *  (a bridge or viaduct), 3 mixed (a crossing, or just off a deck: take it from along the line). */
+  level(x: number, z: number, mode: StopMode) {
+    return this.rides ? (this.rides[this.cellAt(x, z)] >> RIDE_BIT[mode]) & 3 : 1;
+  }
+
+  /** Deck height of the cell holding (x, z), where level() says deck. */
+  deck(x: number, z: number) {
+    return (this.d?.[this.cellAt(x, z)] ?? 0) / 10;
+  }
 }
 
 const H_STEP = 2;    // m between samples of a line's height profile
 const H_SMOOTH = 5;  // samples each side averaged into a line's height (±10 m: smooth, yet close to the ground)
+const MIN_DECK = 8;  // m: a deck a line is on for less than this is one it passes under or beside
 
 export interface Stop {
   name: string;
@@ -111,6 +136,8 @@ export class Polyline {
   readonly length: number;
   /** Height every H_STEP metres along the line (unset: y = 0). */
   private ys?: Float32Array;
+  /** Which mode runs it, for the level it rides at (unset: on the ground). */
+  mode?: StopMode;
 
   constructor(flat: number[]) {
     this.pts = Float64Array.from(flat);
@@ -167,17 +194,43 @@ export class Polyline {
     return out;
   }
 
-  /** Height profile over the ground, averaged over a stretch so vehicles glide instead of
-   *  bumping over the coarse grid. Bridges and viaducts are ignored: vehicles stay at ground level. */
+  /** Height profile: on the deck where the BGT puts this mode's surface on a bridge or viaduct,
+   *  else on the ground; crossings (a road under a viaduct of its own kind) and the ends of decks
+   *  take their height from the line before and after. Averaged over a stretch so vehicles glide
+   *  instead of bumping over the coarse grid. */
   setHeights(grid: HeightGrid) {
     this.ys = undefined;
     const n = Math.max(2, Math.ceil(this.length / H_STEP) + 1);
     const p = { x: 0, z: 0, h: 0 };
-    const sum = new Float64Array(n + 1); // prefix sums of the ground heights
+    const y = new Float64Array(n); // NaN: from the line before and after
+    const ground = new Float64Array(n), onDeck = new Uint8Array(n);
     for (let k = 0; k < n; k++) {
       this.at(k * H_STEP, p);
-      sum[k + 1] = sum[k] + grid.ground(p.x, p.z);
+      ground[k] = grid.ground(p.x, p.z);
+      const lv = this.mode ? grid.level(p.x, p.z, this.mode) : 1;
+      onDeck[k] = lv === 2 ? 1 : 0;
+      y[k] = lv === 2 ? grid.deck(p.x, p.z) : lv === 3 ? NaN : ground[k];
     }
+    for (let k = 0; k < n;) { // a deck too short to be on: passing under or beside a viaduct
+      if (!onDeck[k]) { k++; continue; }
+      let e = k;
+      while (e < n && onDeck[e]) e++;
+      if ((e - k) * H_STEP < MIN_DECK) y.fill(NaN, k, e);
+      k = e;
+    }
+    for (let k = 0; k < n;) { // straight between the heights before and after
+      if (!Number.isNaN(y[k])) { k++; continue; }
+      let e = k;
+      while (e < n && Number.isNaN(y[e])) e++;
+      const a = k > 0 ? y[k - 1] : NaN, b = e < n ? y[e] : NaN;
+      for (let i = k; i < e; i++) {
+        y[i] = Number.isNaN(a) ? (Number.isNaN(b) ? ground[i] : b)
+          : Number.isNaN(b) ? a : a + ((b - a) * (i - k + 1)) / (e - k + 1);
+      }
+      k = e;
+    }
+    const sum = new Float64Array(n + 1); // prefix sums of the heights
+    for (let k = 0; k < n; k++) sum[k + 1] = sum[k] + y[k];
     const ys = new Float32Array(n);
     for (let k = 0; k < n; k++) {
       const lo = Math.max(0, k - H_SMOOTH), hi = Math.min(n, k + H_SMOOTH + 1);
@@ -316,6 +369,9 @@ export interface Network {
   toScene: (lat: number, lon: number) => { x: number; z: number };
 }
 
+/** The mode of a route, by its GTFS type. */
+export const modeOf = (r?: RouteInfo): StopMode => (r?.t === 0 ? 'tram' : r?.t === 2 ? 'train' : 'bus');
+
 function dedupeRail(lines: Polyline[], idx: number[]) {
   const seen = new Set<string>();
   const rail: Polyline[] = [];
@@ -395,9 +451,11 @@ export function fromDay(d: DayBundle): Network {
     const trip = new Trip(id, rid, route, dir, lines[si], d.heads[hi], flat);
     if (sidx?.length === trip.s.length && stops.length) trip.stops = sidx.map((k) => stops[k]);
     trips.set(id, trip);
+    lines[si].mode ??= modeOf(route);
     addLine(routeLines, rid, dir, lines[si]);
     if (!heads.has(`${rid}:${dir}`)) heads.set(`${rid}:${dir}`, d.heads[hi]);
   }
+  for (const k of d.rail) if (lines[k]) lines[k].mode = 'train';
   const trains = new Map<string, Trip[]>();
   for (const [nr, ids] of Object.entries(d.trains ?? {})) {
     const list = ids.map((id) => trips.get(id)).filter((t): t is Trip => !!t);
@@ -418,10 +476,11 @@ export function fromStatic(t: StaticTransit): Network {
   const heads = new Map<string, string>();
   for (const [rid, r] of Object.entries(t.routes)) {
     for (const [d, [idxs, head]] of Object.entries(r.dirs)) {
-      for (const k of idxs) addLine(routeLines, rid, Number(d), lines[k]);
+      for (const k of idxs) { lines[k].mode ??= modeOf(r); addLine(routeLines, rid, Number(d), lines[k]); }
       heads.set(`${rid}:${d}`, head);
     }
   }
+  for (const k of t.rail) if (lines[k]) lines[k].mode = 'train';
   return {
     routes: t.routes, lines, routeLines, heads, rail: dedupeRail(lines, t.rail),
     trips: new Map(), tripsByStart: [], trains: new Map(), toScene: makeGeo(t.geo),
