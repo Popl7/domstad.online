@@ -4,6 +4,12 @@ Every finished ticket, newest first. Versions: a minor step per feature, a patch
 Times are Europe/Amsterdam. Entries up to 0.30.1 were written afterwards from the git history and list
 their commits.
 
+## 0.40.3 · 2026-12-10 14:35
+
+**Coupled train units show their cabs.** Where two units of a train are coupled (a VIRM-4 + VIRM-4, an SLT-4 +
+SLT-6), the last car of one and the first car of the next now have sloped cab ends with a windscreen and a
+slightly wider gap, as the real trains do. The cars inside one unit stay straight.
+
 ## 0.40.2 · 2026-12-10 14:32
 
 **Trains with a sloped front and back.** The first and last car of a train now lean back towards the roof, like

@@ -8,7 +8,7 @@ import { passesFilter, stats, ui, type Mode, type Seat } from '../state.svelte';
 import { tr } from '../i18n.svelte';
 import { amsClock } from './clock';
 import {
-  MAX_CARS, TRAM_CONSIST, TRAM_MODEL, TRAM_SPLIT, busConsist, busText, busType, consistLength, consistOf,
+  MAX_CARS, TRAM_CONSIST, TRAM_MODEL, TRAM_SPLIT, busConsist, busText, busType, consistLength, consistOf, unitStarts,
 } from './fleet';
 import { LIVERIES, PARTS, liveryColors, liveryIndex, liveryOf, liveryStyle, type Livery } from './livery';
 import {
@@ -34,7 +34,9 @@ const CULL_MARGIN = 60;       // m around a vehicle that still counts as in view
 const EYE: Record<Mode, number> = { bus: 1.9, tram: 2.0, train: 2.5 };
 const LOOK_AHEAD = 12, LOOK_BEHIND = 2;
 const CAR_GAP = 0.8;          // m between two cars
-const COUPLER_GAP = 0.5;      // m extra between the two coupled trams (their cabs face each other)
+/** m extra where one unit or tram ends and the next begins (their cabs face each other) */
+const COUPLER_GAP: Record<Mode, number> = { bus: 0, tram: 0.5, train: 0.4 };
+const TRAM_BREAKS = [TRAM_SPLIT], NO_BREAKS: number[] = [];
 /** m a cab end leans back over the car's height: a tram's sloped nose and tail */
 const CAB_RAKE: Record<Mode, number> = { bus: 0, tram: 0.9, train: 1.6 };
 const SECTION_GAP = 0.3;      // m between the sections of an articulated bus or tram (the bellows)
@@ -101,6 +103,8 @@ export interface LiveVehicle {
   stock?: string[];
   /** car (or bus section) pitches in m, front first; undefined: SPEC */
   consist?: number[];
+  /** indices of the cars that start a new unit (or tram); undefined: a tram's usual set, else none */
+  breaks?: number[];
   /** other train numbers running in this train */
   coupled?: string[];
   /** id of the vehicle this train number is drawn with (it is coupled to it) */
@@ -696,10 +700,12 @@ export class VehicleManager {
       lead.coupled = rest.length ? rest.map((v) => v.label ?? '') : undefined;
       lead.stock = stock.length ? stock : undefined;
       // without units (Worker fallback) a coupled train is drawn twice as long
-      lead.consist = stock.length ? consistOf(stock) : rest.length ? consistOf(g.map(() => '')) : undefined;
+      const unitList = stock.length ? stock : rest.length ? g.map(() => '') : undefined;
+      lead.consist = unitList && consistOf(unitList);
+      lead.breaks = unitList && unitStarts(unitList);
       for (const v of rest) {
         v.partOf = lead.id;
-        v.coupled = v.stock = v.consist = undefined;
+        v.coupled = v.stock = v.consist = v.breaks = undefined;
         if (ui.selection?.kind === 'vehicle' && ui.selection.vid === v.id) ui.selection = { kind: 'vehicle', vid: lead.id };
       }
     }
@@ -708,7 +714,7 @@ export class VehicleManager {
       while (nextRun.has(next)) next = nextRun.get(next)!;
       const lead = next.partOf ?? next.id;
       v.partOf = lead;
-      v.coupled = v.stock = v.consist = undefined;
+      v.coupled = v.stock = v.consist = v.breaks = undefined;
       if (ui.selection?.kind === 'vehicle' && ui.selection.vid === v.id) ui.selection = { kind: 'vehicle', vid: lead };
     }
   }
@@ -964,14 +970,16 @@ export class VehicleManager {
       const sp = SPEC[v.mode];
       const mesh = this.meshes[v.mode];
       const lv = this.liveryAttr[v.mode], cb = this.cabAttr[v.mode];
+      const brk = v.breaks ?? (v.mode === 'tram' ? TRAM_BREAKS : NO_BREAKS);
       const li = liveryIndex(v.livery);
       let front = 0, mid0 = 0; // m from the nose to this car's front; to the first car's middle
       // pose of the first and last car drawn, for the lights: middle, heading towards the nose, length
       const nose = this.nose, tail = this.tail;
       for (let c = 0; c < pitches.length; c++) {
         if (counts[v.mode] >= MAX_INSTANCES[v.mode]) break;
-        // a tram's second set starts a new cab: the car before it is a little shorter, which opens the gap
-        const coupler = v.mode === 'tram' && c === TRAM_SPLIT - 1 ? COUPLER_GAP : 0;
+        // a new unit starts a new cab: the car before it is a little shorter, which opens the gap
+        const breakAfter = brk.includes(c + 1);
+        const coupler = breakAfter ? COUPLER_GAP[v.mode] : 0;
         const carLen = pitches[c] - gap - coupler, mid = front + carLen / 2;
         front += pitches[c];
         let x: number, z: number, h: number, y = 0;
@@ -997,10 +1005,10 @@ export class VehicleManager {
         this.m4.compose(this.pos.set(x, y + 0.05, z), this.q, this.carScale.set(1, 1, carLen / sp.len));
         mesh.setMatrixAt(counts[v.mode], this.m4);
         lv.setX(counts[v.mode], li);
-        // cabs: the nose of the vehicle's first car and the tail of its last, and where the trams couple
-        const split = v.mode === 'tram', cabOn = 1 + CAB_RAKE[v.mode];
-        cb.setXY(counts[v.mode], c === 0 || (split && c === TRAM_SPLIT) ? cabOn : 0,
-          c === pitches.length - 1 || (split && c === TRAM_SPLIT - 1) ? cabOn : 0);
+        // cabs: the nose of the vehicle's first car and the tail of its last, and where units couple
+        const cabOn = 1 + CAB_RAKE[v.mode];
+        cb.setXY(counts[v.mode], c === 0 || brk.includes(c) ? cabOn : 0,
+          c === pitches.length - 1 || breakAfter ? cabOn : 0);
         owners[v.mode].push(v.id);
         counts[v.mode]++;
         if (v.id === sel) { this.xray[v.mode].setMatrixAt(xrayCars++, this.m4); xrayMode = v.mode; }

@@ -50,6 +50,18 @@ export function consistOf(units: string[]): number[] {
   return out;
 }
 
+/** Indices of the cars where a new unit starts (not the first): a unit has a cab at each end, so
+ *  coupled units show a cab nose facing a cab tail there. Same cap as consistOf. */
+export function unitStarts(units: string[]): number[] {
+  const out: number[] = [];
+  let cars = 0;
+  for (const nr of units) {
+    if (cars > 0 && cars < MAX_CARS) out.push(cars);
+    cars += (nsUnit(nr) ?? UNKNOWN).cars;
+  }
+  return out;
+}
+
 /** m over buffers */
 export const consistLength = (units: string[]) => units.reduce((m, nr) => m + (nsUnit(nr) ?? UNKNOWN).len, 0);
 
