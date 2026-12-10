@@ -7,14 +7,19 @@ import type { Polyline } from '../live/transit';
 const STEP = 3;       // m between ribbon samples
 const LIFT = 0.6;     // m above the line, so the ribbon lies on top of the road
 const MAX_STOPS = 200;
+const DASH = 5;       // dash period in ribbon widths, so the pattern looks the same at every zoom
+const DASH_ON = 0.6;  // part of the period that is drawn
+const PASSED = 0.82;  // grey of the part already driven (linear), for the ribbon and its stops
 
 const vertexShader = /* glsl */ `
   attribute vec3 aSide;
   attribute float aS;
   uniform float uWidth;
   varying float vS;
+  varying float vDash;
   void main() {
     vS = aS;
+    vDash = aS / (uWidth * ${DASH.toFixed(1)});
     gl_Position = projectionMatrix * modelViewMatrix * vec4(position + aSide * (0.5 * uWidth), 1.0);
   }
 `;
@@ -23,9 +28,11 @@ const fragmentShader = /* glsl */ `
   uniform float uS;
   uniform float uDir;
   varying float vS;
+  varying float vDash;
   void main() {
+    if (fract(vDash) > ${DASH_ON.toFixed(2)}) discard;
     float ahead = step(0.0, (vS - uS) * uDir);
-    gl_FragColor = vec4(mix(vec3(0.82), uColor, ahead), mix(0.35, 0.9, ahead));
+    gl_FragColor = vec4(mix(vec3(${PASSED.toFixed(2)}), uColor, ahead), mix(0.35, 0.9, ahead));
     #ifdef XRAY
       gl_FragColor.a *= 0.3;
     #endif
@@ -33,8 +40,8 @@ const fragmentShader = /* glsl */ `
   }
 `;
 
-/** The route of the selected vehicle: a ribbon along its line (the part already driven faded) with
- *  a disc at every stop. Hidden parts (behind buildings) show faintly, like an x-ray. */
+/** The route of the selected vehicle: a dashed ribbon along its line (the part already driven faded)
+ *  with a disc in the same colours at every stop. Hidden parts (behind buildings) show faintly, like an x-ray. */
 export class RouteOverlay {
   readonly group = new Group();
   private line?: Polyline;
@@ -45,8 +52,7 @@ export class RouteOverlay {
   private ribbon?: Mesh;
   private xray?: Mesh;
   private discs: InstancedMesh;
-  private white = new Color('#ffffff');
-  private grey = new Color('#9aa0a6');
+  private passed = new Color().setRGB(PASSED, PASSED, PASSED);
   private m4 = new Matrix4();
   private q = new Quaternion();
   private v = new Vector3();
@@ -61,7 +67,7 @@ export class RouteOverlay {
     this.discs.count = 0;
     this.discs.frustumCulled = false;
     this.discs.renderOrder = 5;
-    for (let k = 0; k < MAX_STOPS; k++) this.discs.setColorAt(k, this.white);
+    for (let k = 0; k < MAX_STOPS; k++) this.discs.setColorAt(k, this.passed);
     this.group.add(this.discs);
   }
 
@@ -123,7 +129,7 @@ export class RouteOverlay {
       // seen from the street a thick disc reads as a block on the road: flat then
       this.m4.compose(this.v.set(p.x, (p.y ?? 0) + LIFT + (street ? 0.02 : 0.2), p.z), this.q, this.sc.set(r, street ? 0.04 : 0.4, r));
       this.discs.setMatrixAt(k, this.m4);
-      this.discs.setColorAt(k, ahead ? this.white : this.grey);
+      this.discs.setColorAt(k, ahead ? this.uniforms.uColor.value : this.passed);
     }
     this.discs.count = this.stops.length;
     this.discs.instanceMatrix.needsUpdate = true;

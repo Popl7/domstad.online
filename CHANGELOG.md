@@ -4,6 +4,12 @@ Every finished ticket, newest first. Versions: a minor step per feature, a patch
 Times are Europe/Amsterdam. Entries up to 0.30.1 were written afterwards from the git history and list
 their commits.
 
+## 0.32.1 · 2026-12-10 10:37
+
+**Dashed route line, stops in its colour.** The selected vehicle's route line is dashed, with the dashes
+scaled to the zoom so they look the same near and far. Its stop discs take the line's colour instead of
+white, and the faded grey of the line for stops already passed.
+
 ## 0.32.0 · 2026-12-10 10:36
 
 **Automatic eco level remembered.** The level eco mode switched itself to is kept for a week as a hint:
