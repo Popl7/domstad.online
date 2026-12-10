@@ -4,6 +4,11 @@ Every finished ticket, newest first. Versions: a minor step per feature, a patch
 Times are Europe/Amsterdam. Entries up to 0.30.1 were written afterwards from the git history and list
 their commits.
 
+## 0.40.2 · 2026-12-10 14:32
+
+**Trains with a sloped front and back.** The first and last car of a train now lean back towards the roof, like
+the tram's cab ends. The cars in between stay straight.
+
 ## 0.40.1 · 2026-12-10 14:30
 
 **Trams with proper cab ends.** Where the two coupled trams meet, and at the nose and tail of the set, a tram

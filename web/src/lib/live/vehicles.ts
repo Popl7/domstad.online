@@ -36,7 +36,7 @@ const LOOK_AHEAD = 12, LOOK_BEHIND = 2;
 const CAR_GAP = 0.8;          // m between two cars
 const COUPLER_GAP = 0.5;      // m extra between the two coupled trams (their cabs face each other)
 /** m a cab end leans back over the car's height: a tram's sloped nose and tail */
-const CAB_RAKE: Record<Mode, number> = { bus: 0, tram: 0.9, train: 0 };
+const CAB_RAKE: Record<Mode, number> = { bus: 0, tram: 0.9, train: 1.6 };
 const SECTION_GAP = 0.3;      // m between the sections of an articulated bus or tram (the bellows)
 const gapOf = (mode: Mode) => (mode === 'train' ? CAR_GAP : SECTION_GAP);
 // Two train numbers on one physical train, matched on position (when they share no unit): both moving
@@ -194,7 +194,7 @@ function carGeometry(mode: Mode, len: number, w: number, h: number): BufferGeome
   const bandPad = 0.15, paneInset = tram ? 0.25 : 0.2;
   const endLo = tram ? glassLo - 0.1 : floor;
   const screenLo = tram ? glassLo - 0.05 : glassLo, screenHi = tram ? h - 0.2 : glassHi;
-  return mergeGeometries([
+  const g = mergeGeometries([
     part(box(w, floor, skirtTop, len), 'skirt'),
     part(box(w, skirtTop, glassHi, len), 'body'),
     part(box(w + 0.03, glassLo - bandPad, glassHi + bandPad, len), 'band'),
@@ -206,6 +206,12 @@ function carGeometry(mode: Mode, len: number, w: number, h: number): BufferGeome
     part(box(w - 2 * paneInset, screenLo, screenHi, 0.1, len / 2 + 0.01), 'screen'),
     part(box(w - 2 * paneInset, screenLo, screenHi, 0.1, -len / 2 - 0.01), 'screen'),
   ])!;
+  // the vertices of the two end faces (not the roof, which stops short): they lean back on a cab end
+  const pos = g.getAttribute('position');
+  const end = new Float32Array(pos.count);
+  for (let i = 0; i < pos.count; i++) end[i] = Math.abs(pos.getZ(i)) > len * 0.4 ? 1 / (h - floor) : 0;
+  g.setAttribute('end', new Float32BufferAttribute(end, 1));
+  return g;
 }
 
 /** Lambert, with each vertex coloured by its part in the instance's livery. */
@@ -217,13 +223,14 @@ function liveryMaterial() {
     s.vertexShader = s.vertexShader
       .replace('#include <common>', `#include <common>
 attribute float part;
+attribute float end; // on the end faces: 1 / the car's height above the floor, else 0
 attribute float livery; // livery index
 attribute vec2 cab;     // 0, or 1 + the rake in m when this car has a cab at its nose / tail: only those get a windscreen and end colour, and lean back
 uniform vec3 uLivery[${n}];`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
   float rake = (position.z > 0.0 ? cab.x : cab.y) - 1.0;
-  if (rake > 0.0 && abs(position.z) > 7.0) { // the end faces of a cab: lean back towards the top
-    transformed.z -= sign(position.z) * rake / length(instanceMatrix[2].xyz) * clamp((position.y - 0.45) / 3.0, 0.0, 1.0);
+  if (rake > 0.0 && end > 0.0) { // the end faces of a cab: lean back towards the top
+    transformed.z -= sign(position.z) * rake / length(instanceMatrix[2].xyz) * clamp((position.y - 0.45) * end, 0.0, 1.0);
   }`)
       .replace('#include <color_vertex>', `float p = floor(part + 0.5);
   if ((p == ${PARTS.indexOf('ends')}.0 || p == ${PARTS.indexOf('screen')}.0) && (position.z > 0.0 ? cab.x : cab.y) < 0.5) p = ${PARTS.indexOf('body')}.0;
