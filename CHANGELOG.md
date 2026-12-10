@@ -4,6 +4,12 @@ Every finished ticket, newest first. Versions: a minor step per feature, a patch
 Times are Europe/Amsterdam. Entries up to 0.30.1 were written afterwards from the git history and list
 their commits.
 
+## 0.38.1 · 2026-12-10 11:32
+
+**Mode chips in three colours.** The bus, tram and train chips were all yellow and hard to tell apart.
+The bus stays U-OV yellow, the tram is U-OV grey with yellow text and the train is NS blue with NS
+yellow text and a thin yellow edge.
+
 ## 0.38.0 · 2026-12-10 11:26
 
 **Railway disruptions.** NS faults, engineering works and calamities around Utrecht come in about every 2

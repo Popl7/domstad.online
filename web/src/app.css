@@ -2,11 +2,13 @@
   --bg: rgba(18, 22, 30, 0.78);
   --fg: #eef1f5;
   --muted: #a7b0bd;
-  /* U-OV yellow (buses and trams), NS yellow and blue: see lib/live/livery.ts */
+  /* mode chips in the operators' colours, each a different one so they tell apart: U-OV yellow for the
+     bus, U-OV grey for the tram, NS blue with NS yellow for the train (see lib/live/livery.ts) */
   --bus: #fcd900;
-  --tram: #fcd900;
-  --train: #ffc917;
-  --ns-blue: #003082;
+  --tram: #55595e;
+  --train: #003082;
+  --uov-yellow: #fcd900;
+  --ns-yellow: #ffc917;
   font: 13px/1.4 ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
   color: var(--fg);
 }
@@ -63,8 +65,9 @@ html, body, #app { margin: 0; height: 100%; overflow: hidden; background: #0b132
 .muted { color: var(--muted); font-size: 12px; margin-top: 4px; }
 .chip { border-radius: 999px; padding: 1px 8px; font-size: 12px; font-weight: 600; color: #111; }
 .chip.bus { background: var(--bus); }
-.chip.tram { background: var(--tram); }
-.chip.train { background: var(--train); color: var(--ns-blue); }
+.chip.tram { background: var(--tram); color: var(--uov-yellow); }
+/* the thin yellow edge keeps the dark blue pill from sinking into the dark panel */
+.chip.train { background: var(--train); color: var(--ns-yellow); box-shadow: inset 0 0 0 1px var(--ns-yellow); }
 button.chip { border: 0; cursor: pointer; }
 button.chip.off { opacity: 0.35; text-decoration: line-through; }
 /* the line filter and the search box in the title panel */
