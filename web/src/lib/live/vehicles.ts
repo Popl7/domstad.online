@@ -560,7 +560,17 @@ export class VehicleManager {
   /** Group NS train numbers that are one physical train: they share a unit, or they move together
    *  (see COUPLE_SPEED). One number per group is drawn with all units; the others ride along (partOf). */
   private couple() {
-    const trains = [...this.vehicles.values()].filter((v) => v.live && v.fix);
+    let trains = [...this.vehicles.values()].filter((v) => v.live && v.fix);
+    // A train that turns round at its terminus reports under its next number, while NS keeps sending the
+    // number it arrived under for a minute or two with a frozen fix: same units, older fix. That number is
+    // the train's previous run, not a second train coupled to it: hidden, and not listed as coupled.
+    const nextRun = new Map<LiveVehicle, LiveVehicle>();
+    for (const v of trains) {
+      if (!v.units?.length) continue;
+      const w = trains.find((w) => w.fix!.ts > v.fix!.ts && v.units!.every((u) => w.units?.includes(u)));
+      if (w) nextRun.set(v, w);
+    }
+    trains = trains.filter((v) => !nextRun.has(v));
     const root = new Map<string, string>(trains.map((v) => [v.id, v.id]));
     const find = (id: string): string => {
       const r = root.get(id)!;
@@ -616,6 +626,14 @@ export class VehicleManager {
         v.coupled = v.stock = v.consist = undefined;
         if (ui.selection?.kind === 'vehicle' && ui.selection.vid === v.id) ui.selection = { kind: 'vehicle', vid: lead.id };
       }
+    }
+    for (const [v, w] of nextRun) {
+      let next = w;
+      while (nextRun.has(next)) next = nextRun.get(next)!;
+      const lead = next.partOf ?? next.id;
+      v.partOf = lead;
+      v.coupled = v.stock = v.consist = undefined;
+      if (ui.selection?.kind === 'vehicle' && ui.selection.vid === v.id) ui.selection = { kind: 'vehicle', vid: lead };
     }
   }
 

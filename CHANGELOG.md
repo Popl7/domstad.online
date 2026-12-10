@@ -4,6 +4,13 @@ Every finished ticket, newest first. Versions: a minor step per feature, a patch
 Times are Europe/Amsterdam. Entries up to 0.30.1 were written afterwards from the git history and list
 their commits.
 
+## 0.38.2 · 2026-12-10 11:40
+
+**A train turning round is no longer shown as two coupled trains.** At its terminus a train carries on
+under a new number, while NS keeps sending the old number for a minute or two. Both share the same train
+sets, so the panel read "4936 + 5735" as if two trains were coupled. The old number is now recognised as
+the train's previous run: it is hidden, and a link to it shows the train under its new number.
+
 ## 0.38.1 · 2026-12-10 11:32
 
 **Mode chips in three colours.** The bus, tram and train chips were all yellow and hard to tell apart.
