@@ -4,6 +4,14 @@ Every finished ticket, newest first. Versions: a minor step per feature, a patch
 Times are Europe/Amsterdam. Entries up to 0.30.1 were written afterwards from the git history and list
 their commits.
 
+## 0.45.0 · 2026-12-11 11:38
+
+**A message instead of a blank page without WebGL.** On a device or browser without WebGL (an old device, a blocked
+graphics card, some in-app browsers) the page stayed empty. It now says that the 3D map cannot be shown here and what
+to try (Dutch or English). If the browser takes the graphics away while you look (a tab that has been in the
+background for long, a busy GPU), a note asks to reload when the map does not come back by itself. Without JavaScript
+the page shows a one-line explanation too.
+
 ## 0.44.3 · 2026-12-11 11:24
 
 **Safer defaults for every page and file.** The site now tells browsers not to guess file types

@@ -17,6 +17,13 @@ html, body, #app { margin: 0; height: 100%; overflow: hidden; background: #0b132
 .stage { position: fixed; inset: 0; }
 .stage.pixel canvas { image-rendering: pixelated; }
 
+/* shown instead of the map when WebGL is missing (App.svelte) */
+.fallback { position: fixed; inset: 0; display: grid; align-content: center; justify-items: center; gap: 4px; padding: 24px; text-align: center; }
+.fallback h1 { margin: 0; font-size: 28px; letter-spacing: 0.02em; }
+.fallback h2 { margin: 0; font-size: 16px; }
+.fallback p { margin: 8px 0 0; max-width: 34em; color: var(--muted); font-size: 14px; }
+.graphics-lost { top: 50%; left: 50%; transform: translate(-50%, -50%); max-width: 22em; text-align: center; }
+
 .panel {
   position: fixed;
   background: var(--bg);
