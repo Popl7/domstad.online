@@ -403,6 +403,9 @@ def add_far_buildings(mb: MeshBuilder, bl, terrain: Terrain):
     for b in bl:
         if not b["foot"]:  # a piece of a building: its parent has the footprint
             continue
+        if b["id"] == DOM_BAG_ID:  # the model itself, not a 112 m block that the model would stand inside of
+            add_dom(mb, b, shade_of(b["id"]), 0)
+            continue
         poly = unary_union([make_valid(f) for f in b["foot"]])
         if poly.area < FAR_MIN:
             continue

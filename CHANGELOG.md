@@ -4,6 +4,12 @@ Every finished ticket, newest first. Versions: a minor step per feature, a patch
 Times are Europe/Amsterdam. Entries up to 0.30.1 were written afterwards from the git history and list
 their commits.
 
+## 0.43.3 · 2026-12-11 09:28
+
+**No more box around the Dom when you zoom out and back in.** The far view of the city drew the Dom as a plain
+112 m block of its footprint, and that block stayed on screen next to the detailed tower until every tile around
+it had loaded again. The far view now uses the tower model itself.
+
 ## 0.43.2 · 2026-12-11 13:00
 
 **The map runs lighter when you move around.** The simpler version of the city now takes over at 3 km instead of
