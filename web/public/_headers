@@ -18,3 +18,11 @@
 
 /data/*
   Cache-Control: public, max-age=3600, stale-while-revalidate=604800
+
+# Safe defaults for every response. The site uses no camera, microphone or location. (No CSP yet: it needs a
+# report-only trial first, see PRODUCTION-READINESS.md #52. HSTS and the http -> https redirect are switched
+# on in the Cloudflare dashboard, not here.)
+/*
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+  Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=()

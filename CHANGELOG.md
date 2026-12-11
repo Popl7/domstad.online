@@ -4,6 +4,12 @@ Every finished ticket, newest first. Versions: a minor step per feature, a patch
 Times are Europe/Amsterdam. Entries up to 0.30.1 were written afterwards from the git history and list
 their commits.
 
+## 0.44.3 · 2026-12-11 11:24
+
+**Safer defaults for every page and file.** The site now tells browsers not to guess file types
+(`X-Content-Type-Options: nosniff`), to send only the site's address as referrer to other sites, and that it uses
+no camera, microphone or location. Nothing changes for visitors.
+
 ## 0.44.2 · 2026-12-11 11:16
 
 **Files are asked for less often.** Static files were sent with `max-age=0, must-revalidate`, so the browser asked
