@@ -4,6 +4,12 @@ Every finished ticket, newest first. Versions: a minor step per feature, a patch
 Times are Europe/Amsterdam. Entries up to 0.30.1 were written afterwards from the git history and list
 their commits.
 
+## 0.43.6 · 2026-12-11 10:20
+
+**A smaller height file.** The ground heights that vehicles, stop signs and the lights are placed with are now
+rounded to 50 cm instead of 10 cm, which takes the file from 11 MB to 5 MB. Vehicles average their height over a
+stretch of line anyway, so the difference (20 cm at most along the lines) does not show.
+
 ## 0.43.5 · 2026-12-11 09:56
 
 **Less to download on the first visit.** The far view of the whole 20 x 20 km map was loaded in full (64 blocks,

@@ -35,6 +35,8 @@ logging.getLogger("tifffile").setLevel(logging.ERROR)
 
 RES = 1.0           # m per raster pixel (AHN6 0.5 m, averaged 2x2)
 GRID = 4.0          # m per cell of the client's height grid
+GROUND_STEP = 0.5   # m: the grid's ground heights are rounded to this (vehicles average over a stretch of line anyway:
+                    # the error, at most 25 cm, does not show; at 10 cm the file was 11 MB, at 50 cm it is 5)
 DECK_FILTER = 5     # px: min filter on the DSM over decks (removes vehicles, railings, wires)
 WATER_BELOW = 0.4   # m: water level below the lowest banks around it
 SAME_WATER = 0.6    # m: touching water parts closer in level than this share one level
@@ -407,7 +409,7 @@ class Terrain:
 
     # ------------------------------------------------------------ client grid
     def write_grid(self, path=OUT_DATA / "heights.bin.gz"):
-        """Ground and deck heights every GRID metres (cell centres), in decimetres, and the
+        """Ground (to GROUND_STEP) and deck heights every GRID metres (cell centres), in decimetres, and the
         level each mode rides at (_ride_levels).
 
         Layout (little endian): int32 nx, int32 nz, float32 cell, float32 x0, float32 z0,
@@ -434,7 +436,7 @@ class Terrain:
             on_deck = np.zeros((k1 - k0, nx), bool)
             for m in range(len(RIDES)):
                 on_deck |= (self.rides[k0:k1] >> (2 * m)) & 3 == 2
-            g[k0:k1] = np.round(ground * 10)
+            g[k0:k1] = np.round(ground / GROUND_STEP) * round(GROUND_STEP * 10)
             d[k0:k1] = np.where(on_deck, np.round(deck * 10), -32768)
         on_deck = d != -32768
         # store each row as differences to its left neighbour: compresses much better
