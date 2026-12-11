@@ -41,6 +41,13 @@ const LOD1_IN = 3000;  // load a tile's far version when the camera is closer th
 const LOD1_OUT = 4000; // and drop it again beyond this: beyond, the block's coarse mesh shows (the fog is thick there)
 const LEAN_LOD1_IN = 2200;
 const LEAN_LOD1_OUT = 3200;
+// A far-view block (2.5 km, 0.5-1.5 MB) is loaded when its nearest edge is closer than BLOCK_IN + BLOCK_UP x the
+// camera's height (looking down from high up, the view reaches further), and dropped again beyond BLOCK_OUT more:
+// the fog is already thick out there. Not all 64 at once: that was 52 MB; from the Dom view 27 blocks (25 MB) come in.
+const BLOCK_IN = 5000;
+const BLOCK_UP = 1.5;
+const BLOCK_OUT = 2000;
+const LEAN_BLOCK_IN = 4000;
 const BLOCK_SINK = 3;  // m: a block lies this far under the detailed tiles, so the two don't fight over the same pixels
 const MAX_PARALLEL = 4;
 const DOM_TILE = '19_20';   // the tile the Dom stands in (tiles keep their names whatever the map's size)
@@ -140,7 +147,9 @@ export class TileManager {
     for (const b of this.blocks) {
       const half = this.blockSize / 2;
       const flat = Math.hypot(Math.max(0, Math.abs(cam.x - b.x) - half), Math.max(0, Math.abs(cam.z - b.z) - half));
-      if (!b.mesh && !b.loading) want.push({ block: b, lod: 2, d: flat + 2500 });
+      const reach = (lean ? LEAN_BLOCK_IN : BLOCK_IN) + BLOCK_UP * cam.y;
+      if (!b.mesh && !b.loading && flat < reach) want.push({ block: b, lod: 2, d: flat + 2500 });
+      if (b.mesh && flat > reach + BLOCK_OUT) this.dropBlock(b);
       if (b.mesh) {
         // not drawn where every tile of it shows its own far version, or beyond Eco 2's fog
         const covered = b.tiles.length > 0 && b.tiles.every((t) => t.lod1?.visible || t.lod0?.visible);
@@ -240,6 +249,12 @@ export class TileManager {
       b.mesh = mesh;
       this.group.add(mesh);
     });
+  }
+
+  private dropBlock(b: Block) {
+    this.group.remove(b.mesh!);
+    (b.mesh!.geometry as BufferGeometry).dispose();
+    b.mesh = undefined;
   }
 
   private drop(t: Tile, lod: 0 | 1) {

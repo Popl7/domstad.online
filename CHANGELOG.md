@@ -4,6 +4,12 @@ Every finished ticket, newest first. Versions: a minor step per feature, a patch
 Times are Europe/Amsterdam. Entries up to 0.30.1 were written afterwards from the git history and list
 their commits.
 
+## 0.43.5 · 2026-12-11 09:56
+
+**Less to download on the first visit.** The far view of the whole 20 x 20 km map was loaded in full (64 blocks,
+52 MB) whether you looked at it or not. Now the blocks come in by distance: from the Dom view 27 of them (25 MB),
+more as you zoom out or move away, and the ones far behind you are let go again. A zoomed-out view still loads them all.
+
 ## 0.43.4 · 2026-12-11 09:51
 
 **The Dom tower is always the same model, at every distance.** It used to be part of the city's tiles, so zooming
