@@ -33,7 +33,7 @@ export interface Block {
 
 type Row = (string | number | null)[];
 
-// ?lod0=800, ?lod1=2500 and ?block=5000 (metres) try other radii: the "in" distances of the lines below; the "out" ones follow
+// ?lod0=800, ?lod1=2500 and ?block=3000 (metres) try other radii: the "in" distances of the lines below; the "out" ones follow
 const q = new URLSearchParams(location.search);
 const radius = (name: string, dflt: number) => { const v = Number(q.get(name)); return v >= 200 && v <= 8000 ? v : dflt; };
 const LOD0_IN = radius('lod0', 800);  // load detailed tile when camera (ground distance) is closer than this
@@ -46,11 +46,11 @@ const LEAN_LOD1_IN = 1500;
 const LEAN_LOD1_OUT = 2000;
 // A far-view block (2.5 km, 0.5-1.5 MB) is loaded when its nearest edge is closer than BLOCK_IN + BLOCK_UP x the
 // camera's height (looking down from high up, the view reaches further), and dropped again beyond BLOCK_OUT more:
-// the fog is already thick out there. Not all 64 at once: that was 52 MB; from the Dom view 27 blocks (25 MB) come in.
-const BLOCK_IN = radius('block', 5000);
+// the fog is already thick out there. Not all 64 at once: that was 52 MB; from the Dom view 15 blocks (15 MB) come in.
+const BLOCK_IN = radius('block', 3000);
 const BLOCK_UP = 1.5;
 const BLOCK_OUT = 2000;
-const LEAN_BLOCK_IN = 4000;
+const LEAN_BLOCK_IN = 2400;
 const BLOCK_SINK = 3;  // m: a block lies this far under the detailed tiles, so the two don't fight over the same pixels
 const MAX_PARALLEL = 4;
 const DOM_TILE = '19_20';   // the tile the Dom stands in (tiles keep their names whatever the map's size)

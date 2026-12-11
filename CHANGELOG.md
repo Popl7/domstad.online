@@ -4,6 +4,13 @@ Every finished ticket, newest first. Versions: a minor step per feature, a patch
 Times are Europe/Amsterdam. Entries up to 0.30.1 were written afterwards from the git history and list
 their commits.
 
+## 0.44.1 · 2026-12-11 10:52
+
+**A smaller first visit, part two.** The far-view blocks are now loaded within 3 km (was 5 km, which is where the
+fog is already thick): from the Dom view 15 blocks (15 MB) instead of 27 (25 MB). Together with the compression of
+0.43.8 a first visit is about 24 MB, down from 52 MB. Further out they come in as you zoom out or move away; `?block=5000`
+brings back the old reach. Eco 2 reaches 2.4 km (was 4 km, which would have been wider than the new default).
+
 ## 0.44.0 · 2026-12-11 10:48
 
 **`?block=` to try another reach for the far view.** Like `?lod0=` and `?lod1=`: the distance in metres within which
