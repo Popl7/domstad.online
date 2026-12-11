@@ -1,0 +1,5 @@
+# Cloudflare only compresses types on its list, and model/gltf-binary is not on it, so the tiles (about
+# 45 MB on a first visit) went out uncompressed. A listed binary type makes them gzip/brotli (about a third
+# smaller). The client reads them as bytes and ignores the type.
+/tiles/*
+  Content-Type: application/x-protobuf

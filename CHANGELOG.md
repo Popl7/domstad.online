@@ -4,6 +4,13 @@ Every finished ticket, newest first. Versions: a minor step per feature, a patch
 Times are Europe/Amsterdam. Entries up to 0.30.1 were written afterwards from the git history and list
 their commits.
 
+## 0.43.8 · 2026-12-11 10:44
+
+**A smaller first visit.** The tiles (about 45 MB of the 52 MB on a first visit) were sent uncompressed, because
+Cloudflare only compresses file types on its list and `model/gltf-binary` is not on it. A `_headers` file now
+serves `/tiles/*` as a type that is on it, so they travel compressed (brotli/zstd, about a third smaller: a first
+visit is about 36 MB). Visitors who already have the tiles cached keep them.
+
 ## 0.43.7 · 2026-12-11 10:27
 
 **No more kinks in the route lines.** Some operators draw their line with a small detour to every stop's own
