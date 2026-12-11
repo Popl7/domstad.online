@@ -4,6 +4,12 @@ Every finished ticket, newest first. Versions: a minor step per feature, a patch
 Times are Europe/Amsterdam. Entries up to 0.30.1 were written afterwards from the git history and list
 their commits.
 
+## 0.45.1 · 2026-12-11 11:52
+
+**The page can be zoomed again.** The viewport forbade pinch-zoom of the page, which people with poor eyesight need for the
+panels and text (the map itself still takes pinch for zooming the view). To keep iPhones from zooming in on the search
+box when it gets focus, the box is a little larger on touch screens.
+
 ## 0.45.0 · 2026-12-11 11:38
 
 **A message instead of a blank page without WebGL.** On a device or browser without WebGL (an old device, a blocked

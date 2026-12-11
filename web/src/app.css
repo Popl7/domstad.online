@@ -85,6 +85,8 @@ button.chip.off { opacity: 0.35; text-decoration: line-through; }
   background: #2a3140; border: 1px solid #3a4354; border-radius: 6px; padding: 3px 7px;
 }
 .search input::placeholder { color: var(--muted); }
+/* iPhones zoom the page in when a field under 16px gets focus (the viewport used to forbid zooming, which hid that) */
+@media (pointer: coarse) { .search input { font-size: 16px; } }
 .hits { list-style: none; margin: 4px 0 0; padding: 0; display: grid; gap: 2px; max-width: 260px; }
 .hits button {
   display: flex; align-items: center; gap: 6px; width: 100%; text-align: left; font-size: 12px;
