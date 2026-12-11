@@ -4,6 +4,11 @@ Every finished ticket, newest first. Versions: a minor step per feature, a patch
 Times are Europe/Amsterdam. Entries up to 0.30.1 were written afterwards from the git history and list
 their commits.
 
+## 0.45.2 · 2026-12-11 11:55
+
+**Housekeeping: a comment that still described the 10 km map.** The comment next to the map's bounding box in
+`worker/wrangler.jsonc` said 10 x 10 km; it now says 20 x 20 km (the value itself was already right). Nothing changes on the site.
+
 ## 0.45.1 · 2026-12-11 11:52
 
 **The page can be zoomed again.** The viewport forbade pinch-zoom of the page, which people with poor eyesight need for the

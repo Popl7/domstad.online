@@ -52,7 +52,7 @@
 	],
 	"vars": {
 		// lon/lat box of the scene + 400 m (printed by pipeline/build_transit.py, = transit.json geo.bbox).
-		// This is the 10 x 10 km map (UTRECHT_HALF=5000); the 5 x 5 km one was "5.0789,52.0644,5.1638,52.1168".
+		// This is the 20 x 20 km map (UTRECHT_HALF=10000); the 10 x 10 km one was "5.0422,52.0419,5.2003,52.1393".
 		// The same box is in relay/relay.py (BBOX): change both together.
 		"BBOX": "4.9687,51.9967,5.2733,52.1843",
 		// vehicles.json refreshes per cron run (1-6). Each costs about 5 ms CPU; the Workers free
