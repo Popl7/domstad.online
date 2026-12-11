@@ -134,7 +134,42 @@ def clip_shape(p, xmin, ymin, xmax, ymax, span=False):
         runs.append((start, len(inside)))
     a, b = (runs[0][0], runs[-1][1]) if span else max(runs, key=lambda r: r[1] - r[0])
     a, b = max(a - 1, 0), min(b + 1, len(x))
-    return np.column_stack([x[a:b] - OX, -(y[a:b] - OY)]).round(1).reshape(-1).tolist()
+    x, y = remove_hooks(x[a:b], y[a:b])
+    return np.column_stack([x - OX, -(y - OY)]).round(1).reshape(-1).tolist()
+
+
+HOOK_TURN = 120.0  # degrees: a turn sharper than this, between a short leg, is a hook rather than a bend
+MIN_GAP = 1.5      # m: points closer than this are merged
+HOOK_LEG = 12.0    # m: the shorter of the two legs at a hook
+
+
+def remove_hooks(x, y):
+    """Drop repeated points and the tips of small hooks. Operators draw some shapes with a detour to
+    the stop's own coordinates (a few metres off the road and straight back), which shows as a kink in
+    the route line and makes vehicles wiggle sideways. The sharpest tip goes first; the ends stay."""
+    def merge(pts):  # the source has 1 m resolution: points closer than that are the same point
+        last, kept = pts[-1], [pts[0]]
+        for q in pts[1:]:
+            if np.hypot(q[0] - kept[-1][0], q[1] - kept[-1][1]) > MIN_GAP:
+                kept.append(q)
+        if len(kept) > 1:
+            kept[-1] = last
+        return kept
+
+    pts = merge([(float(a), float(b)) for a, b in zip(x, y)])
+    while len(pts) > 2:
+        best, best_turn = None, HOOK_TURN
+        for k in range(1, len(pts) - 1):
+            ax, ay = pts[k][0] - pts[k - 1][0], pts[k][1] - pts[k - 1][1]
+            bx, by = pts[k + 1][0] - pts[k][0], pts[k + 1][1] - pts[k][1]
+            turn = abs(np.degrees(np.arctan2(ax * by - ay * bx, ax * bx + ay * by)))
+            if turn > best_turn and min(np.hypot(ax, ay), np.hypot(bx, by)) < HOOK_LEG:
+                best, best_turn = k, turn
+        if best is None:
+            break
+        del pts[best]
+        pts = merge(pts)  # a spike that returned to where it started leaves a repeated point
+    return np.array([q[0] for q in pts]), np.array([q[1] for q in pts])
 
 
 def geo_fit():

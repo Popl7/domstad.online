@@ -4,6 +4,13 @@ Every finished ticket, newest first. Versions: a minor step per feature, a patch
 Times are Europe/Amsterdam. Entries up to 0.30.1 were written afterwards from the git history and list
 their commits.
 
+## 0.43.7 · 2026-12-11 10:27
+
+**No more kinks in the route lines.** Some operators draw their line with a small detour to every stop's own
+coordinates: a few metres sideways off the road and straight back, which showed as a spike in the route line
+and made the bus wiggle there (seen at Zeist, Molenweg on line 350). Those hooks and the repeated points are now
+removed when the lines are built; about half of all lines had one or more. Rebuilt `transit.json` and the day files.
+
 ## 0.43.6 · 2026-12-11 10:20
 
 **A smaller height file.** The ground heights that vehicles, stop signs and the lights are placed with are now
