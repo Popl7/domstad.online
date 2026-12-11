@@ -28,12 +28,23 @@
     }
   })();
   let failed = $state(!hasWebgl); // no WebGL, or the renderer could not be made
+  const RELOAD_KEY = 'ctxReload';
   let lost = $state(false);       // the browser took the GPU context away (three.js restores it when it can)
   const T = $derived(tr());
 
   const createRenderer = (canvas: HTMLCanvasElement) => {
     canvas.addEventListener('webglcontextlost', () => (lost = true));
-    canvas.addEventListener('webglcontextrestored', () => (lost = false));
+    // three.js gets its own resources back, but the scene stays blank afterwards (tried by losing the context on
+    // purpose). The address bar holds the view, so a reload puts the visitor back where they were. At most once
+    // a minute, and not at all when sessionStorage is blocked, so a bad GPU cannot make it loop.
+    canvas.addEventListener('webglcontextrestored', () => {
+      try {
+        const last = Number(sessionStorage.getItem(RELOAD_KEY) ?? 0);
+        if (Date.now() - last < 60_000) return; // reloaded just now: keep the note, the visitor decides
+        sessionStorage.setItem(RELOAD_KEY, String(Date.now()));
+        location.reload();
+      } catch { /* no sessionStorage: leave the note up */ }
+    });
     try {
       return new WebGLRenderer({ canvas, powerPreference: 'high-performance', antialias, alpha: true });
     } catch (e) {

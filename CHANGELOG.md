@@ -4,6 +4,13 @@ Every finished ticket, newest first. Versions: a minor step per feature, a patch
 Times are Europe/Amsterdam. Entries up to 0.30.1 were written afterwards from the git history and list
 their commits.
 
+## 0.45.3 · 2026-12-11 12:05
+
+**The map comes back after the browser took the graphics away.** When a browser drops the GPU (a tab left in the
+background, a busy graphics card) and gives it back, the map stayed blank while the panels kept working (tried by
+losing the graphics on purpose). The page now reloads itself once the graphics are back, on the same view, at most once
+a minute; until then the note says what is going on.
+
 ## 0.45.2 · 2026-12-11 11:55
 
 **Housekeeping: a comment that still described the 10 km map.** The comment next to the map's bounding box in
