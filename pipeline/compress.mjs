@@ -10,8 +10,8 @@ import { weld, meshopt } from '@gltf-transform/functions';
 import { MeshoptEncoder } from 'meshoptimizer';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-// 10 x 10 km (UTRECHT_HALF=5000) by default; another size has folders of its own (see config.py)
-const suffix = (process.env.UTRECHT_HALF ?? '5000') === '5000' ? '' : `-${Math.round(2 * Number(process.env.UTRECHT_HALF) / 1000)}km`;
+// 20 x 20 km (UTRECHT_HALF=10000) by default; another size has folders of its own (see config.py)
+const suffix = (process.env.UTRECHT_HALF ?? '10000') === '10000' ? '' : `-${Math.round(2 * Number(process.env.UTRECHT_HALF) / 1000)}km`;
 const SRC = path.join(root, `data/build${suffix}/tiles`);
 const DST = path.join(root, `web/public/tiles${suffix}`);
 

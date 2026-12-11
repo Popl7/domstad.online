@@ -294,6 +294,8 @@ class Terrain:
         """(rows, cols) of the pixels whose centre lies inside a geometry. frame: (x0, y1, rows, cols) of a
         window of the raster (default: the whole of it)."""
         x0, y1, nr, nc = frame or (self.x0, self.y1, *self.shape)
+        if geom.is_empty:  # e.g. water ringed only by other water
+            return np.empty(0, int), np.empty(0, int)
         minx, miny, maxx, maxy = geom.bounds
         c0, c1 = max(int((minx - x0) / RES), 0), min(int((maxx - x0) / RES) + 1, nc)
         r0, r1 = max(int((y1 - maxy) / RES), 0), min(int((y1 - miny) / RES) + 1, nr)
@@ -350,16 +352,17 @@ class Terrain:
     # ------------------------------------------------------------ water
     def _water_levels(self, geoms):
         geoms = [g for g in geoms if not g.is_empty]
-        union = unary_union(geoms)
+        tree = STRtree(geoms)
         levels = []
         for g in geoms:
-            ring = g.buffer(2.5, quad_segs=2).difference(union)
+            # the banks: a strip around the part, minus the water there (only the parts that reach the strip count)
+            around = g.buffer(2.5, quad_segs=2)
+            ring = around.difference(unary_union([geoms[n] for n in tree.query(around)]))
             vals = self.dtm[self._cells(ring)]
             vals = vals[np.isfinite(vals)]
             levels.append(np.percentile(vals, 10) - WATER_BELOW if len(vals) >= 8 else np.nan)
         levels = np.asarray(levels)
         # water without banks of its own (open water, under bridges) takes its neighbours' level
-        tree = STRtree(geoms)
         for _ in range(20):
             todo = np.flatnonzero(np.isnan(levels))
             if not len(todo):

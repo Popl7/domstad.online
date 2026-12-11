@@ -4,6 +4,15 @@ Every finished ticket, newest first. Versions: a minor step per feature, a patch
 Times are Europe/Amsterdam. Entries up to 0.30.1 were written afterwards from the git history and list
 their commits.
 
+## 0.43.0 · 2026-12-11 09:30
+
+**The map is four times as big again: 20 × 20 km around the Dom.** Now 10 km out on every side, so Zeist, Nieuwegein,
+De Bilt, Maarssen and Houten are on it, with the land between: 1,600 tiles, about 330,000 buildings and 844,000 trees.
+Zoomed out you see the whole area; the detailed tiles load as you move over it. The far view got lighter too
+(terraced rows become one block, small sheds and low trees are left out), so zooming out over the whole map is
+about as heavy as it was over 10 km. Live vehicles cover the whole area once the Worker and the relay have the wider
+box, and visitors' pigeons can fly out to 15 km. The first load is about 57 MB.
+
 ## 0.42.2 · 2026-12-10 17:45
 
 **Infi's office is just the office.** The squarish rooftop plant above the top floor is no longer orange or

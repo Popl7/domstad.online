@@ -13,7 +13,7 @@ import { DurableObject } from 'cloudflare:workers';
 const MAX_SOCKETS = 300;       // more visitors than this: no pigeon for the newcomer (503)
 const MAX_MESSAGE = 120;       // chars; a camera is ~40
 const MIN_GAP_MS = 800;        // a visitor sending faster than this is ignored in between
-const LIMIT = { xz: 8000, yMin: -50, yMax: 9000 };
+const LIMIT = { xz: 15000, yMin: -50, yMax: 9000 };
 
 interface Seat { id: string; cam: number[] | null; at: number }
 

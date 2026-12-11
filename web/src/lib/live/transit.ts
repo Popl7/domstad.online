@@ -42,7 +42,8 @@ export class HeightGrid {
   private constructor(
     readonly nx: number, readonly nz: number, readonly cell: number,
     readonly x0: number, readonly z0: number,
-    private g: Float32Array,
+    /** ground heights in decimetres (decoded on lookup: Int16 is half the memory of Float32, 125 MB less at 20 km) */
+    private g: Int16Array,
     private d?: Int16Array,
     private rides?: Uint8Array,
   ) {}
@@ -61,13 +62,14 @@ export class HeightGrid {
     const version = head.getInt32(20, true);
     const n = nx * nz;
     const gd = new Int16Array(buf, 24, n);
-    const g = new Float32Array(n);
+    const g = new Int16Array(n);
     for (let row = 0; row < nz; row++) { // ground is stored as differences along each row
       let acc = 0;
-      for (let col = 0; col < nx; col++) { const k = row * nx + col; acc += gd[k]; g[k] = acc / 10; }
+      for (let col = 0; col < nx; col++) { const k = row * nx + col; acc += gd[k]; g[k] = acc; }
     }
     if (version < 2) return new HeightGrid(nx, nz, cell, x0, z0, g);
-    return new HeightGrid(nx, nz, cell, x0, z0, g, new Int16Array(buf, 24 + 2 * n, n), new Uint8Array(buf, 24 + 4 * n, n));
+    // copies, so the whole file's buffer can go
+    return new HeightGrid(nx, nz, cell, x0, z0, g, new Int16Array(buf, 24 + 2 * n, n).slice(), new Uint8Array(buf, 24 + 4 * n, n).slice());
   }
 
   /** Ground height (bilinear between cell centres). */
@@ -75,7 +77,7 @@ export class HeightGrid {
     const fx = Math.max(0, Math.min(this.nx - 1.001, (x - this.x0) / this.cell - 0.5));
     const fz = Math.max(0, Math.min(this.nz - 1.001, (z - this.z0) / this.cell - 0.5));
     const i = Math.floor(fx), j = Math.floor(fz), u = fx - i, v = fz - j, k = j * this.nx + i, g = this.g;
-    return (g[k] * (1 - u) + g[k + 1] * u) * (1 - v) + (g[k + this.nx] * (1 - u) + g[k + this.nx + 1] * u) * v;
+    return ((g[k] * (1 - u) + g[k + 1] * u) * (1 - v) + (g[k + this.nx] * (1 - u) + g[k + this.nx + 1] * u) * v) / 10;
   }
 
   private cellAt(x: number, z: number) {

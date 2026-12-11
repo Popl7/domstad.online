@@ -7,7 +7,7 @@ web/public/tiles/
 web/public/data/
 web/public/tiles-*/
 web/public/data-*/
-backup_5km/
+backups/
 worker/.dev.vars
 worker/.wrangler/
 .DS_Store

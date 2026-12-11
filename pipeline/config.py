@@ -12,12 +12,12 @@ RAW = ROOT / "data" / "raw"
 # Scene origin: Domtoren (RD New)
 OX, OY = 136780.0, 455850.0
 
-# Covered area: a square centred on the Dom, 2 * HALF on a side: 10 x 10 km by default. Another size
-# (UTRECHT_HALF=2500 for 5 x 5 km, 10000 for 20 x 20 km) builds into folders of its own (data/build-5km,
-# web/public/tiles-5km, web/public/data-5km, data/out-5km), next to the default ones; move them into
-# web/public to show them (the client reads /tiles and /data). The raw downloads are shared: they are
-# named by tile.
-DEFAULT_HALF = 5000.0
+# Covered area: a square centred on the Dom, 2 * HALF on a side: 20 x 20 km by default (the most there is:
+# MAX_HALF). Another size (UTRECHT_HALF=5000 for 10 x 10 km, 2500 for 5 x 5 km) builds into folders of its
+# own (data/build-10km, web/public/tiles-10km, web/public/data-10km, data/out-10km), next to the default
+# ones; move them into web/public to show them (the client reads /tiles and /data). The raw downloads are
+# shared: they are named by tile.
+DEFAULT_HALF = 10000.0
 HALF = float(os.environ.get("UTRECHT_HALF", DEFAULT_HALF))
 BBOX = (OX - HALF, OY - HALF, OX + HALF, OY + HALF)  # xmin, ymin, xmax, ymax
 SUFFIX = "" if HALF == DEFAULT_HALF else f"-{round(2 * HALF / 1000)}km"
@@ -26,7 +26,7 @@ OUT_TILES = ROOT / "web" / "public" / f"tiles{SUFFIX}"
 OUT_DATA = ROOT / "web" / "public" / f"data{SUFFIX}"
 
 TILE = 500.0
-BLOCK = 5  # tiles per side of a far-view block (LOD2): 2.5 km; 10 x 10 km is 4 x 4 blocks, 20 x 20 km 8 x 8
+BLOCK = 5  # tiles per side of a far-view block (LOD2): 2.5 km; 20 x 20 km is 8 x 8 blocks
 # Tiles are numbered from a fixed corner, 10 km south-west of the Dom (the largest area planned: 20 x 20 km),
 # so a tile keeps its name whatever HALF is. Its edges lie on the Dom's 500 m grid.
 MAX_HALF = 10000.0
