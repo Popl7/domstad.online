@@ -12,7 +12,8 @@ Output (before compression, see compress.mjs):
   web/public/data/heights.bin.gz      ground and deck heights for the client (terrain.py)
 
 Roof colours come from the aerial photo per tile (fetch_ortho.py), one colour per building.
-The Dom tower's 3DBAG block is swapped for a detailed model (pipeline/assets/domtoren.stl).
+The Dom tower's 3DBAG block is swapped for a detailed model (pipeline/assets/domtoren.stl), baked as
+a mesh of its own: data/build/tiles/dom.glb (left out of the tiles and far blocks).
 Trees (trees.py) come after a tile's buildings, with ids following theirs.
 
   build_tiles.py [--only 4_5,5_5]   rebuild only these tiles (index.json is left alone)
@@ -363,8 +364,7 @@ def roof_colour(foot, ortho):
 
 def add_building(mb: MeshBuilder, b, lod: str, fid: int, ortho=None):
     shade = shade_of(b["id"])
-    if b["id"] == DOM_BAG_ID:
-        add_dom(mb, b, shade, fid)
+    if b["id"] == DOM_BAG_ID:  # the tower is its own mesh (dom.glb), drawn at every distance
         return
     for kind, rings in b[lod]:
         if not rings:
@@ -403,8 +403,7 @@ def add_far_buildings(mb: MeshBuilder, bl, terrain: Terrain):
     for b in bl:
         if not b["foot"]:  # a piece of a building: its parent has the footprint
             continue
-        if b["id"] == DOM_BAG_ID:  # the model itself, not a 112 m block that the model would stand inside of
-            add_dom(mb, b, shade_of(b["id"]), 0)
+        if b["id"] == DOM_BAG_ID:  # the tower is its own mesh (dom.glb), drawn at every distance
             continue
         poly = unary_union([make_valid(f) for f in b["foot"]])
         if poly.area < FAR_MIN:
@@ -493,7 +492,8 @@ def fit_dom(b) -> np.ndarray:
 
 
 def add_dom(mb: MeshBuilder, b, shade: int, fid: int):
-    """The same model at both LoDs: ~5k triangles, and its silhouette is the point from afar."""
+    """The tower model, ~5k triangles, as a mesh of its own (dom.glb): the client always draws it, so it never
+    switches between the tile's LoDs and the far block, and its silhouette stands from afar."""
     if "dom" not in b:
         b["dom"] = fit_dom(b)
     tris = b["dom"]
@@ -772,6 +772,11 @@ def build_tile(ij):
                 np.savez(BUILD / "lod2" / f"{i}_{j}.npz", *mb.arrays())
         elif not mb.empty:
             mb.write(TILES_OUT / f"{i}_{j}_{lod}.glb")
+    for k, b in enumerate(bl):  # the Dom tower: one mesh for every distance, with the feature id of its info row
+        if b["id"] == DOM_BAG_ID:
+            mb = MeshBuilder()
+            add_dom(mb, b, shade_of(b["id"]), k + 1)
+            mb.write(TILES_OUT / "dom.glb")
     info = [[b["id"], b["year"], b["height"], b["roof"]] + ([b["part"]] if "part" in b else []) for b in bl]
     info += [["t", (r := t["rec"] or {}).get("nr"), r.get("year"), t["h"], r.get("nl"), r.get("sci"),
               area_of.get((r.get("buurt"), r.get("wijk")))]

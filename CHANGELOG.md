@@ -4,6 +4,13 @@ Every finished ticket, newest first. Versions: a minor step per feature, a patch
 Times are Europe/Amsterdam. Entries up to 0.30.1 were written afterwards from the git history and list
 their commits.
 
+## 0.43.4 · 2026-12-11 09:51
+
+**The Dom tower is always the same model, at every distance.** It used to be part of the city's tiles, so zooming
+out and in swapped it between the detailed tile, the simpler tile and the far block (which drew it as a plain
+112 m box). It is now a mesh of its own (22 KB) that stays in place whatever the tiles do, and you can still click
+it to select the building. The box of 0.43.3 was in the wrong tile and changed nothing; this replaces it.
+
 ## 0.43.3 · 2026-12-11 09:28
 
 **No more box around the Dom when you zoom out and back in.** The far view of the city drew the Dom as a plain

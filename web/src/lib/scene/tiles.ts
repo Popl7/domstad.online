@@ -43,6 +43,8 @@ const LEAN_LOD1_IN = 2200;
 const LEAN_LOD1_OUT = 3200;
 const BLOCK_SINK = 3;  // m: a block lies this far under the detailed tiles, so the two don't fight over the same pixels
 const MAX_PARALLEL = 4;
+const DOM_TILE = '19_20';   // the tile the Dom stands in (tiles keep their names whatever the map's size)
+const DOM_REACH = 40;       // m: the tower's radius, for leaving it out beyond Eco 2's fog
 
 export class TileManager {
   group = new Group();
@@ -67,6 +69,11 @@ export class TileManager {
   far = Infinity;
   /** Neighbourhoods [buurt, wijk] of the register trees (index.json). */
   areas: [string, string][] = [];
+  /** The Dom tower: a mesh of its own (dom.glb), kept at every distance, so it doesn't change when the tile
+   *  switches between its detailed and far versions or the far block takes over. Its feature id is its row in
+   *  its tile's info file, so a click on it selects the building like any other. */
+  dom?: Mesh;
+  private domId = 0;
 
   constructor(private material: Material) {
     this.group.name = 'city';
@@ -87,7 +94,23 @@ export class TileManager {
         if (b) { b.tiles.push(t); t.block = b; }
       }
     }
+    this.loadDom().catch((e) => console.warn('Dom tower', e));
     return idx;
+  }
+
+  private async loadDom() {
+    const tile = this.tile(DOM_TILE);
+    const mesh = tile && (await this.mesh(tilesPath('dom.glb')));
+    if (!tile || !mesh) return; // (a map from before dom.glb has the tower in its tiles)
+    const attr = mesh.geometry.getAttribute('_attr') as BufferAttribute;
+    this.domId = attr.getZ(0) + attr.getW(0) * 256;
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    mesh.userData = { tile, lod: 0 };
+    await this.defer(() => {
+      this.dom = mesh;
+      this.group.add(mesh);
+    });
   }
 
   /** Call a few times per second with the camera position. */
@@ -113,6 +136,7 @@ export class TileManager {
       if (t.lod0) t.lod0.visible = near;
       if (t.lod1) t.lod1.visible = !(t.lod0 && near) && !fogged;
     }
+    if (this.dom) this.dom.visible = Math.hypot(cam.x, cam.z) - DOM_REACH <= this.far; // (the Dom is the origin)
     for (const b of this.blocks) {
       const half = this.blockSize / 2;
       const flat = Math.hypot(Math.max(0, Math.abs(cam.x - b.x) - half), Math.max(0, Math.abs(cam.z - b.z) - half));
@@ -263,8 +287,10 @@ export class TileManager {
     return null;
   }
 
-  /** The tile's mesh that is drawn now (the detailed one when both are loaded and it is near). */
-  shownMesh(t: Tile) {
+  /** The mesh that is drawn now for a tile (the detailed one when both are loaded and it is near), or for a
+   *  building in it when `id` is given: the Dom is not in the tile's meshes. */
+  shownMesh(t: Tile, id?: number) {
+    if (id !== undefined && this.dom && id === this.domId && t === this.dom.userData.tile) return this.dom;
     return t.lod0?.visible ? t.lod0 : t.lod1 ?? t.lod0;
   }
 

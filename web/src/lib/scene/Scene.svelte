@@ -236,7 +236,7 @@
   /** Every frame: (re)draw the highlight on the shown mesh, and fly to a shared link's building or tree. */
   function updateHighlight() {
     if (!hlWant) return;
-    const m = tiles.shownMesh(hlWant.tile);
+    const m = tiles.shownMesh(hlWant.tile, hlWant.mid);
     if (!m || m === hlSrc) return;
     const centre = highlightBuilding(m, hlWant.mid);
     if (!flyToPick) return;
