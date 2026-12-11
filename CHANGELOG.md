@@ -11,6 +11,13 @@ coordinates: a few metres sideways off the road and straight back, which showed 
 and made the bus wiggle there (seen at Zeist, Molenweg on line 350). Those hooks and the repeated points are now
 removed when the lines are built; about half of all lines had one or more. Rebuilt `transit.json` and the day files.
 
+## 0.43.7 · 2026-12-11 10:27
+
+**Less to load around you.** Houses with every roof detail now load within 800 m of the camera (was 1.1 km), and
+the simpler version of the city within 2 km (was 3 km); further out the coarse far view takes over. From the Dom
+view that is about 18 MB less to download at the start (the radii can be tried with `?lod0=` and `?lod1=` in metres).
+Eco 2 loads the simpler version within 1.5 km (was 2.2 km).
+
 ## 0.43.6 · 2026-12-11 10:20
 
 **A smaller height file.** The ground heights that vehicles, stop signs and the lights are placed with are now

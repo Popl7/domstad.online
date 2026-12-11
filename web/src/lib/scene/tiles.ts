@@ -33,14 +33,17 @@ export interface Block {
 
 type Row = (string | number | null)[];
 
-const LOD0_IN = 1100;  // load detailed tile when camera (ground distance) is closer than this
-const LOD0_OUT = 1700; // and drop it again beyond this (a little wide: panning back and forth doesn't reload the same tile)
+// ?lod0=800 and ?lod1=2500 (metres) try other radii: the "in" distances of the two lines below; the "out" ones follow
+const q = new URLSearchParams(location.search);
+const radius = (name: string, dflt: number) => { const v = Number(q.get(name)); return v >= 200 && v <= 8000 ? v : dflt; };
+const LOD0_IN = radius('lod0', 800);  // load detailed tile when camera (ground distance) is closer than this
+const LOD0_OUT = LOD0_IN * 1.55; // and drop it again beyond this (a little wide: panning back and forth doesn't reload the same tile)
 const LEAN_LOD0_IN = 600;  // the same in Eco 2
 const LEAN_LOD0_OUT = 850;
-const LOD1_IN = 3000;  // load a tile's far version when the camera is closer than this (3D distance to the tile)
-const LOD1_OUT = 4000; // and drop it again beyond this: beyond, the block's coarse mesh shows (the fog is thick there)
-const LEAN_LOD1_IN = 2200;
-const LEAN_LOD1_OUT = 3200;
+const LOD1_IN = radius('lod1', 2000);  // load a tile's far version when the camera is closer than this (3D distance to the tile)
+const LOD1_OUT = LOD1_IN * 4 / 3; // and drop it again beyond this: beyond, the block's coarse mesh shows (the fog is thick there)
+const LEAN_LOD1_IN = 1500;
+const LEAN_LOD1_OUT = 2000;
 // A far-view block (2.5 km, 0.5-1.5 MB) is loaded when its nearest edge is closer than BLOCK_IN + BLOCK_UP x the
 // camera's height (looking down from high up, the view reaches further), and dropped again beyond BLOCK_OUT more:
 // the fog is already thick out there. Not all 64 at once: that was 52 MB; from the Dom view 27 blocks (25 MB) come in.
