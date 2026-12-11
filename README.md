@@ -187,6 +187,10 @@ The production build reads the live data from `VITE_DATA_BASE` (`https://data.do
 `web/.env.production`), straight from R2 with no Worker requests. If that fails, it falls back to the
 Worker's `/api/` routes.
 
+`web/public/_headers` sets the headers of the static files: hashed `/assets/*` cached for a year, tiles and data for an hour
+(then stale-while-revalidate), and the tiles as `application/x-protobuf` (Cloudflare only compresses types on its list;
+`model/gltf-binary` is not on it). Rules that match the same path add up instead of overriding each other.
+
 Free-plan budget: the cron uses 1,440 Worker runs a day (about 3–8 ms CPU each). Visitor traffic
 goes to static assets and R2. The relay writes `vehicles.json` every 5 s: about 520k R2 Class A
 operations a month (the free tier has 1M).

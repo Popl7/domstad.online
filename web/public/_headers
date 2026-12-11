@@ -1,5 +1,20 @@
 # Cloudflare only compresses types on its list, and model/gltf-binary is not on it, so the tiles (about
 # 45 MB on a first visit) went out uncompressed. A listed binary type makes them gzip/brotli (about a third
 # smaller). The client reads them as bytes and ignores the type.
+#
+# Caching: Cloudflare's default for static files is max-age=0, must-revalidate, which makes the browser ask
+# again for every file on every visit (a request per tile, hundreds when zoomed out).
+#  - /assets/* has a hash in its name, so it never changes under the same name.
+#  - Tiles and data keep their names across a rebuild: an hour without asking, then the old copy is shown
+#    straight away for up to a week while a fresh one is fetched in the background (so a rebuild reaches a
+#    returning visitor within an hour plus one visit). Rules that match the same path add their values to
+#    each other instead of overriding, so the paths below must not overlap.
+/assets/*
+  Cache-Control: public, max-age=31536000, immutable
+
 /tiles/*
   Content-Type: application/x-protobuf
+  Cache-Control: public, max-age=3600, stale-while-revalidate=604800
+
+/data/*
+  Cache-Control: public, max-age=3600, stale-while-revalidate=604800

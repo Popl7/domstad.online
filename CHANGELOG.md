@@ -4,6 +4,13 @@ Every finished ticket, newest first. Versions: a minor step per feature, a patch
 Times are Europe/Amsterdam. Entries up to 0.30.1 were written afterwards from the git history and list
 their commits.
 
+## 0.44.2 · 2026-12-11 11:16
+
+**Files are asked for less often.** Static files were sent with `max-age=0, must-revalidate`, so the browser asked
+again for every file on every visit: a request per tile, hundreds when zoomed out. The hashed files in `/assets/` are
+now cached for a year, and tiles and data for an hour, after which the old copy is shown straight away while a fresh
+one is fetched in the background. A rebuilt map reaches a returning visitor within an hour plus one visit.
+
 ## 0.44.1 · 2026-12-11 10:52
 
 **A smaller first visit, part two.** The far-view blocks are now loaded within 3 km (was 5 km, which is where the
