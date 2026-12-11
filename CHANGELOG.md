@@ -4,6 +4,12 @@ Every finished ticket, newest first. Versions: a minor step per feature, a patch
 Times are Europe/Amsterdam. Entries up to 0.30.1 were written afterwards from the git history and list
 their commits.
 
+## 0.44.0 · 2026-12-11 10:48
+
+**`?block=` to try another reach for the far view.** Like `?lod0=` and `?lod1=`: the distance in metres within which
+the far-view blocks are loaded (default 5000, which brings in 27 blocks, 25 MB, at the Dom view). `?block=3000`
+loads 15 (15 MB) and `?block=2000` 9 (10 MB). The default is unchanged.
+
 ## 0.43.8 · 2026-12-11 10:44
 
 **A smaller first visit.** The tiles (about 45 MB of the 52 MB on a first visit) were sent uncompressed, because
