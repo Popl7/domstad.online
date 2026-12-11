@@ -34,13 +34,13 @@ export interface Block {
 type Row = (string | number | null)[];
 
 const LOD0_IN = 1100;  // load detailed tile when camera (ground distance) is closer than this
-const LOD0_OUT = 1500; // and drop it again beyond this
+const LOD0_OUT = 1700; // and drop it again beyond this (a little wide: panning back and forth doesn't reload the same tile)
 const LEAN_LOD0_IN = 600;  // the same in Eco 2
 const LEAN_LOD0_OUT = 850;
-const LOD1_IN = 4500;  // load a tile's far version when the camera is closer than this (3D distance to the tile)
-const LOD1_OUT = 6000; // and drop it again beyond this: beyond, the block's coarse mesh shows
-const LEAN_LOD1_IN = 3000;
-const LEAN_LOD1_OUT = 4200;
+const LOD1_IN = 3000;  // load a tile's far version when the camera is closer than this (3D distance to the tile)
+const LOD1_OUT = 4000; // and drop it again beyond this: beyond, the block's coarse mesh shows (the fog is thick there)
+const LEAN_LOD1_IN = 2200;
+const LEAN_LOD1_OUT = 3200;
 const BLOCK_SINK = 3;  // m: a block lies this far under the detailed tiles, so the two don't fight over the same pixels
 const MAX_PARALLEL = 4;
 
@@ -51,6 +51,9 @@ export class TileManager {
   private blocks: Block[] = [];
   private queue: ({ tile: Tile; lod: 0 | 1; d: number } | { block: Block; lod: 2; d: number })[] = [];
   private active = 0;
+  /** Parsed meshes waiting to go into the scene, one or two a frame (flush): the GPU upload of a tile's buffers
+   *  happens when it is first drawn, and four tiles arriving together would stall that frame. */
+  private ready: (() => void)[] = [];
   private activeNear = 0; // of those, the tiles (not the far blocks)
   private tileSize = 500;
   private blockSize = 2500;
@@ -171,12 +174,26 @@ export class TileManager {
   private async load(t: Tile, lod: 0 | 1) {
     const mesh = await this.mesh(tilesPath(`${t.i}_${t.j}_lod${lod}.glb`));
     if (!mesh) return;
-    mesh.castShadow = true;
+    // only the detailed tiles cast shadows: the sun's frustum is 1.8 km at most, and what lies beyond the
+    // detailed tiles is far enough that its shadow hardly shows
+    mesh.castShadow = lod === 0;
     mesh.receiveShadow = true;
     mesh.userData = { tile: t, lod };
     mesh.visible = lod === 1 && !t.lod0;
-    if (lod === 0) t.lod0 = mesh; else t.lod1 = mesh;
-    this.group.add(mesh);
+    await this.defer(() => {
+      if (lod === 0) t.lod0 = mesh; else t.lod1 = mesh;
+      this.group.add(mesh);
+    });
+  }
+
+  /** Run `add` at a later frame (flush); resolves when it has run, so the tile stays "loading" until then. */
+  private defer(add: () => void) {
+    return new Promise<void>((resolve) => this.ready.push(() => { add(); resolve(); }));
+  }
+
+  /** Every frame: put the next waiting mesh into the scene (two when many are waiting). */
+  flush() {
+    for (let n = this.ready.length > 6 ? 2 : 1; n > 0 && this.ready.length; n--) this.ready.shift()!();
   }
 
   private async loadBlock(b: Block) {
@@ -195,8 +212,10 @@ export class TileManager {
     mesh.castShadow = false;
     mesh.receiveShadow = true;
     mesh.userData = { block: b, lod: 2 };
-    b.mesh = mesh;
-    this.group.add(mesh);
+    await this.defer(() => {
+      b.mesh = mesh;
+      this.group.add(mesh);
+    });
   }
 
   private drop(t: Tile, lod: 0 | 1) {

@@ -10,7 +10,7 @@
   // Eco mode renders at 1x (a quarter of the pixels on a phone) and only when the scene asks
   // (it caps the frame rate, see Scene.svelte); Eco 2 at pixel size 2.
   const pixel = $derived(Math.max(ui.pixel, ui.eco >= 2 ? 2 : 1));
-  const dpr = $derived(pixel > 1 ? 1 / pixel : ui.eco ? 1 : Math.min(window.devicePixelRatio, 2));
+  const dpr = $derived(pixel > 1 ? 1 / pixel : ui.eco ? 1 : Math.min(window.devicePixelRatio, 1.5));
   // Anti-aliasing is fixed when the renderer is made: off when the page opens in Eco 2 (a level switched
   // to during a visit gets it from the next one; the level is remembered).
   const antialias = ui.eco < 2;

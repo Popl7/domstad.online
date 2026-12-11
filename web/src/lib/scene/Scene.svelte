@@ -626,6 +626,7 @@
     if (rt && sel) route.update(sel.s, sel.trip ? 1 : sel.dir, vehicles.viewDist, ride.active);
     stopLayer.update(camera.quaternion, vehicles.viewDist, ui.selection?.kind === 'stop' ? ui.selection.key : undefined, ride.active);
 
+    tiles.flush();
     tileTimer -= dt;
     if (tileTimer <= 0) { tileTimer = 0.25; tiles.update(camera.position); }
 

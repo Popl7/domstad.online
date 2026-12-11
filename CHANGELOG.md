@@ -4,6 +4,13 @@ Every finished ticket, newest first. Versions: a minor step per feature, a patch
 Times are Europe/Amsterdam. Entries up to 0.30.1 were written afterwards from the git history and list
 their commits.
 
+## 0.43.2 · 2026-12-11 13:00
+
+**The map runs lighter when you move around.** The simpler version of the city now takes over at 3 km instead of
+4.5 km (it sits in the haze anyway), so about half as many pieces are drawn at once and the browser uses less
+memory. New tiles come in one at a time instead of several in one frame, only the detailed tiles cast shadows, and
+on a retina screen the picture is drawn at 1.5 times the pixels instead of 2.
+
 ## 0.43.1 · 2026-12-11 11:00
 
 **Old links to a building or tree open it again.** Links made on the first 5 × 5 km map (tile names like `4_3`) pointed
