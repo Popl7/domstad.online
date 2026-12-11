@@ -7,7 +7,9 @@
 //    keeps the file fresh, the cron leaves it alone and is only the fallback.
 //  - /api/vehicles.json and /api/day-YYYYMMDD.json: same data through the Worker (local dev,
 //    and fallback when the data domain is unreachable). Refreshes inline if the cron is idle.
-//  - /api/sky: WebSocket to the Sky Durable Object (other visitors as pigeons circling the Dom).
+//  - /api/sky: WebSocket to the Sky Durable Object (other visitors as pigeons circling the Dom). Only
+//    from pages of this site (Origin check), so other sites and scripts cannot fill its 300 seats.
+//  - Every /api/* request counts against a per-IP rate limit (API_LIMIT binding).
 //  - cron also fetches NS disruptions (faults, works, calamities) about every 2 minutes into
 //    disruptions.json, only those touching the scene or a station next to it; /api/disruptions.json
 //    serves it (and refreshes inline when stale, for local dev).
@@ -23,6 +25,7 @@ export interface Env {
   BBOX: string; // "minLon,minLat,maxLon,maxLat"
   REFRESHES_PER_MINUTE?: string;
   SKY: DurableObjectNamespace<Sky>;
+  API_LIMIT?: RateLimit; // per-IP limit on /api/* (wrangler.jsonc "ratelimits"); absent = no limit
 }
 
 const OVAPI = 'https://gtfs.ovapi.nl/nl/vehiclePositions.pb';
@@ -92,11 +95,33 @@ export interface VehiclesFile {
 // OVapi and NS). If the relay stops, the cron takes over within a minute.
 const RELAY_FRESH_S = 60;
 
+/** A request from a page of this site: Origin has the host of the request itself (the site, its workers.dev
+ *  address, or localhost on any port for development). Browsers always send Origin on a WebSocket. */
+function fromThisSite(req: Request): boolean {
+  const origin = req.headers.get('origin');
+  if (!origin) return false;
+  try {
+    const o = new URL(origin);
+    return o.host === new URL(req.url).host || o.hostname === 'localhost' || o.hostname === '127.0.0.1';
+  } catch {
+    return false;
+  }
+}
+
 export default {
   async fetch(req: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const { pathname } = new URL(req.url);
+    if (pathname.startsWith('/api/') && env.API_LIMIT) {
+      const ip = req.headers.get('cf-connecting-ip') ?? 'unknown';
+      if (!(await env.API_LIMIT.limit({ key: ip })).success) {
+        return new Response('too many requests', { status: 429, headers: { 'retry-after': '30', 'access-control-allow-origin': '*' } });
+      }
+    }
     if (pathname === '/api/vehicles.json' || pathname === '/api/vehicles') return serveVehicles(env, ctx);
-    if (pathname === '/api/sky') return env.SKY.get(env.SKY.idFromName('dom')).fetch(req);
+    if (pathname === '/api/sky') {
+      if (!fromThisSite(req)) return new Response('forbidden', { status: 403 });
+      return env.SKY.get(env.SKY.idFromName('dom')).fetch(req);
+    }
     if (pathname === '/api/disruptions.json') return serveDisruptions(env);
     const day = pathname.match(/^\/api\/(day-\d{8}\.json)$/);
     if (day) return serveDay(req, env, day[1]);

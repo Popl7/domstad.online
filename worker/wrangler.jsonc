@@ -50,6 +50,16 @@
 			]
 		}
 	],
+	// Per-IP limit on /api/* (the fallback routes and the sky): the Worker is billed per request and the free plan
+	// stops at 100k a day. 240 a minute is far above what one visitor needs (vehicles.json every 5 s = 12). The
+	// count is kept per Cloudflare location, so it is approximate.
+	"ratelimits": [
+		{
+			"name": "API_LIMIT",
+			"namespace_id": "1001",
+			"simple": { "limit": 240, "period": 60 }
+		}
+	],
 	"vars": {
 		// lon/lat box of the scene + 400 m (printed by pipeline/build_transit.py, = transit.json geo.bbox).
 		// This is the 20 x 20 km map (UTRECHT_HALF=10000); the 10 x 10 km one was "5.0422,52.0419,5.2003,52.1393".

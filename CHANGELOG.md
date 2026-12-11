@@ -4,6 +4,13 @@ Every finished ticket, newest first. Versions: a minor step per feature, a patch
 Times are Europe/Amsterdam. Entries up to 0.30.1 were written afterwards from the git history and list
 their commits.
 
+## 0.45.4 · 2026-12-11 12:40
+
+**The pigeons can no longer be crowded out from outside.** The sky (the pigeons circling the Dom) took a connection from any
+website or script, so someone could fill its 300 seats and leave everyone else without pigeons. It now only accepts
+connections from pages of this site. All `/api/*` requests also have a limit per IP address (240 a minute, a visitor needs
+about 12), so a flood cannot use up the Worker's daily quota. Nothing changes for visitors.
+
 ## 0.45.3 · 2026-12-11 12:05
 
 **The map comes back after the browser took the graphics away.** When a browser drops the GPU (a tab left in the
