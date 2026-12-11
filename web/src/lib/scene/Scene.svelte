@@ -472,13 +472,13 @@
   let pendingPick = initialPick;
   let flyToPick = !camFromUrl && !!initialPick;
   async function resolvePick() {
-    const p = pendingPick, tile = p && tiles.tile(p.tile);
-    const found = tile && p ? await tiles.find(tile, p.kind, p.key) : null;
+    const p = pendingPick;
+    const found = p ? await tiles.locate(p.tile, p.kind, p.key) : null;
     if (pendingPick !== p) return; // clicked something else meanwhile
     pendingPick = null;
-    if (!tile || !found) { flyToPick = false; return; } // gone since the link was made (or a rebake)
-    hlWant = { tile, mid: found.mid };
-    select(tile, found.mid, found.row);
+    if (!found) { flyToPick = false; return; } // gone since the link was made (or a rebake)
+    hlWant = { tile: found.tile, mid: found.mid };
+    select(found.tile, found.mid, found.row);
   }
 
   // A ?s= link names a stop or station: open its board once the timetable (and so the stops) is in.

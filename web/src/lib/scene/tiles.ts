@@ -225,12 +225,23 @@ export class TileManager {
     return [...this.tiles].sort((a, b) => Math.hypot(a.x - x, a.z - z) - Math.hypot(b.x - x, b.z - z)).slice(0, n);
   }
 
-  /** A tile by name ("24_25"). A link made on the first 5 x 5 km grid (names "4_5", numbered from its south-west
-   *  corner, 0 to 9) finds the same tile: the grid is now numbered from a corner 10 km out, 15 tiles further. */
+  /** A tile by name ("24_25"). */
   tile(name: string) {
-    const find = (n: string) => this.tiles.find((t) => `${t.i}_${t.j}` === n);
+    return this.tiles.find((t) => `${t.i}_${t.j}` === name);
+  }
+
+  /** The building or tree a link names: its tile and row. A link made on the first 5 x 5 km grid (names "4_5",
+   *  numbered from its south-west corner, 0 to 9) is for the tile 15 further on in each direction: the grid is
+   *  now numbered from a corner 10 km out. Those names are real tiles on the 20 x 20 km map too (far out in the
+   *  south-west), so the name as given is tried first, and the old grid's tile when the thing isn't there. */
+  async locate(name: string, kind: 'building' | 'tree', key: string) {
     const old = /^([0-9])_([0-9])$/.exec(name);
-    return find(name) ?? (old ? find(`${+old[1] + 15}_${+old[2] + 15}`) : undefined);
+    for (const n of old ? [name, `${+old[1] + 15}_${+old[2] + 15}`] : [name]) {
+      const tile = this.tile(n);
+      const found = tile && (await this.find(tile, kind, key));
+      if (tile && found) return { tile, ...found };
+    }
+    return null;
   }
 
   /** The tile's mesh that is drawn now (the detailed one when both are loaded and it is near). */

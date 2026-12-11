@@ -4,6 +4,12 @@ Every finished ticket, newest first. Versions: a minor step per feature, a patch
 Times are Europe/Amsterdam. Entries up to 0.30.1 were written afterwards from the git history and list
 their commits.
 
+## 0.43.1 · 2026-12-11 11:00
+
+**Old links to a building or tree open it again.** Links made on the first 5 × 5 km map (tile names like `4_3`) pointed
+at the wrong, far-away tile now that the map is 20 × 20 km. They look at the tile as named first and at the
+old map's tile when the building or tree isn't there.
+
 ## 0.43.0 · 2026-12-11 09:30
 
 **The map is four times as big again: 20 × 20 km around the Dom.** Now 10 km out on every side, so Zeist, Nieuwegein,
