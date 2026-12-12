@@ -4,6 +4,12 @@ Every finished ticket, newest first. Versions: a minor step per feature, a patch
 Times are Europe/Amsterdam. Entries up to 0.30.1 were written afterwards from the git history and list
 their commits.
 
+## 0.47.6 · 2026-12-12 21:10
+
+**A short story at the top of the README.** Where the project comes from (helsinki.catjam.fi, a proof of concept for Utrecht,
+built together with Claude Code) now opens the README, which also says plainly how much of the code was written with Claude.
+Nothing changes on the site.
+
 ## 0.47.5 · 2026-12-12 20:40
 
 **The ● live dot turns red when the live data is old.** It used to turn red only when the data could not be fetched or

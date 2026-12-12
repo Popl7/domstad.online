@@ -2,11 +2,15 @@
 
 **A low-poly 3D Utrecht with live buses, trams and trains — [domstad.online](https://domstad.online)**
 
+I saw [helsinki.catjam.fi](https://helsinki.catjam.fi), a live low-poly 3D Helsinki, and wondered whether I could make
+that for Utrecht. With Claude Code I built a proof of concept (3DBAG buildings and live buses and trains); it worked and
+looked good, and I could not find a similar map for a Dutch city, so I kept going. Almost all of the code was written
+with Claude, with me steering, testing and deciding.
+
 ![Utrecht Centraal with a live bus selected](docs/screenshot-bus.png)
 
 Every building in a 20 × 20 km square around the Dom tower (10 km out on each side: Utrecht, Zeist, Nieuwegein, De Bilt, Maarssen, Houten and the land between), rendered in a pixelated low-poly style,
-with public transport moving through it in (near) real time. Inspired by
-[helsinki.catjam.fi](https://helsinki.catjam.fi).
+with public transport moving through it in (near) real time.
 
 - **Live vehicles**: buses and trains at their realtime positions, smoothly interpolated along their
   route. Trips without realtime data (such as the U-OV trams) follow the timetable; their panel and the status line
