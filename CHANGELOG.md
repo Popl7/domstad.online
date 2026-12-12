@@ -4,6 +4,11 @@ Every finished ticket, newest first. Versions: a minor step per feature, a patch
 Times are Europe/Amsterdam. Entries up to 0.30.1 were written afterwards from the git history and list
 their commits.
 
+## 0.46.1 · 2026-12-12 17:27
+
+**The About text no longer says timetable vehicles are paler.** The info dialog (and the README) said that trips
+without live data are drawn paler; that stopped in 0.40.0. It now says their panel tells you instead.
+
 ## 0.46.0 · 2026-12-12 16:57
 
 **Fits on a phone, and an info button.** The credits line at the bottom is gone; an ⓘ button in the corner opens a

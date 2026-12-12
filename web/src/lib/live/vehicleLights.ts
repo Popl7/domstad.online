@@ -14,7 +14,7 @@ const LAMPS: Record<Mode, { front: number; rear: number; inset: number; halo: nu
   tram: { front: 1.05, rear: 1.15, inset: 0.45, halo: 2.4, beam: 26 },
   train: { front: 1.25, rear: 1.25, inset: 0.5, halo: 2.8, beam: 35 },
 };
-/** timetable-only vehicles (drawn faded) light up less */
+/** timetable-only vehicles light up less (their body is drawn like any other since 0.40.0) */
 const SCHED_DIM = 0.6;
 
 const lampVertex = /* glsl */ `

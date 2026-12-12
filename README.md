@@ -9,7 +9,8 @@ with public transport moving through it in (near) real time. Inspired by
 [helsinki.catjam.fi](https://helsinki.catjam.fi).
 
 - **Live vehicles**: buses and trains at their realtime positions, smoothly interpolated along their
-  route. Trips without realtime data (such as the U-OV trams) follow the timetable and are drawn paler.
+  route. Trips without realtime data (such as the U-OV trams) follow the timetable; their panel and the status line
+  say so, and their lamps are dimmer.
 - **Railway disruptions**: NS faults, engineering works and calamities around Utrecht. The affected
   track glows on the map (red for a fault, orange for works), and a line in the panel opens the list
   with what is going on, why and until when (`?debug=disruption` adds a test fault).
