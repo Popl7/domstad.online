@@ -61,7 +61,7 @@
     <p>{T.noWebgl}</p>
   </div>
 {:else}
-  <div class="stage" class:pixel={pixel > 1}>
+  <div class="stage" class:pixel={pixel > 1} role="img" aria-label={T.mapLabel}>
     <Canvas {dpr} {createRenderer} toneMapping={NoToneMapping} shadows={PCFShadowMap} renderMode={ui.eco ? 'manual' : 'always'}>
       <Scene />
     </Canvas>

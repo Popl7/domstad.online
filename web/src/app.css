@@ -1,5 +1,5 @@
 :root {
-  --bg: rgba(18, 22, 30, 0.78);
+  --bg: rgba(18, 22, 30, 0.88); /* 0.88: muted text stays at 4.5:1 or more even over snow or a pale roof */
   --fg: #eef1f5;
   --muted: #a7b0bd;
   /* mode chips in the operators' colours, each a different one so they tell apart: U-OV yellow for the
@@ -44,7 +44,7 @@ html, body, #app { margin: 0; height: 100%; overflow: hidden; background: #0b132
 button.fold { display: none; flex: none; margin-top: 2px; padding: 0 6px; font-size: 11px; line-height: 16px; color: var(--muted); }
 .title h1 { margin: 0 0 6px; font-size: 18px; letter-spacing: 0.02em; }
 .live { font-size: 11px; color: #5bd98a; vertical-align: middle; margin-left: 4px; }
-.live.off { color: #e06a5a; }
+.live.off { color: #f08577; }
 .live.paused { color: var(--muted); }
 .auto-eco { font-size: 11px; color: var(--muted); }
 .controls { top: var(--edge-t); right: var(--edge-r); display: grid; gap: 8px; width: 150px; }
@@ -183,7 +183,7 @@ button.get-off { padding: 1px 8px; font-size: 11px; }
 .deps .eta { font-size: 11px; text-align: right; font-variant-numeric: tabular-nums; }
 .deps .late { color: #ff8a1f; font-weight: 600; }
 .deps .extra span + span { margin-left: 0.5em; }
-.deps .cancel { color: #e8574a; }
+.deps .cancel { color: #f5857a; }
 .deps button.cancelled .time, .deps button.cancelled .name { text-decoration: line-through; }
 .nye {
   margin: 0 0 6px; font-size: 16px; font-weight: 700; letter-spacing: 0.02em;

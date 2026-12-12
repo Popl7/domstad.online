@@ -4,6 +4,14 @@ Every finished ticket, newest first. Versions: a minor step per feature, a patch
 Times are Europe/Amsterdam. Entries up to 0.30.1 were written afterwards from the git history and list
 their commits.
 
+## 0.47.2 · 2026-12-12 19:30
+
+**The map has a text alternative, and the panels are easier to read.** The 3D map was a bare canvas to a screen reader. It
+now announces itself as an image with a description (in Dutch or English: what it shows, and that the search box and the
+panels give the details). The panels are also a little less see-through (88% instead of 78% opaque), and the red "no live
+data" and cancelled-departure text is a lighter red, so the small grey and red text keeps a contrast of at least 4.5:1 even
+when a pale roof or snow lies under a panel. They look almost the same as before.
+
 ## 0.47.1 · 2026-12-12 18:40
 
 **Honest about accuracy, and identifiable to the data providers.** The About text now says that positions are approximate
