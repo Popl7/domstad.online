@@ -20,6 +20,9 @@ import { dataPath, tileIndex } from '../area';
 const POLL_MS = 5_000;         // the relay rewrites vehicles.json every 5 s (the Worker cron every 30 s)
 const ECO_POLL_MS = 15_000;    // in eco mode: about one fix per vehicle per poll (KV6 sends one ~every 15 s)
 const REFRESH_S = 15;          // s: usual gap between two fixes of one vehicle (KV6: ~15 s)
+// vehicles.json is rewritten every 5 s by the relay, every 30 s by the Worker cron: a file whose `t` has not changed
+// for this long means both are down (the file itself stays served, so the fetch succeeds)
+const STALE_S = 120;
 const VANISH_MS = 75_000;      // drop a live vehicle that has been missing from the feed this long
 const RECKON_AHEAD = 40;       // s: a train without timetable keeps going at its speed this long past its fix
 const RECKON_EASE = 8;         // s: dead-reckoning corrections are spread over this long
@@ -274,6 +277,8 @@ export class VehicleManager {
   private instanceOwner: Record<Mode, string[]> = { bus: [], tram: [], train: [] };
   private net?: Network;
   private netDate = '';
+  private lastT = 0;   // `t` of the last vehicles.json, and when (performance.now) it was first seen: clock-independent staleness
+  private lastTAt = 0;
   private everLive = new Set<string>(); // trip ids that had realtime this session
   private cancelled = new Set<string>(); // trip ids the operator cancelled (KV17, via the relay)
   private dvs = new Map<string, ApiDeparture[]>(); // NS departure boards (via the relay), by "train@station"
@@ -509,7 +514,11 @@ export class VehicleManager {
       this.couple();
       stats.updated = Date.now();
       stats.dataAge = Math.max(0, Math.round(Date.now() / 1000 - body.t));
-      stats.error = body.errors?.length ? body.errors.join('; ') : '';
+      if (body.t !== this.lastT) { this.lastT = body.t; this.lastTAt = now; }
+      // old data: the same file for STALE_S seconds, or (a first look) one that is minutes old by this clock
+      const frozen = Math.round((now - this.lastTAt) / 1000);
+      const stale = frozen > STALE_S || stats.dataAge > 5 * STALE_S;
+      stats.error = body.errors?.length ? body.errors.join('; ') : stale ? tr().stale(Math.max(frozen, stats.dataAge)) : '';
     } catch (e) {
       stats.error = tr().unreachable((e as Error).message);
     }

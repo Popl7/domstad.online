@@ -4,6 +4,15 @@ Every finished ticket, newest first. Versions: a minor step per feature, a patch
 Times are Europe/Amsterdam. Entries up to 0.30.1 were written afterwards from the git history and list
 their commits.
 
+## 0.47.5 · 2026-12-12 20:40
+
+**The ● live dot turns red when the live data is old.** It used to turn red only when the data could not be fetched or
+the feed reported an error. If the relay and the fallback both stopped, the old `vehicles.json` stayed online, the dot
+stayed green and only the small "data 540s old" in the status line gave it away. Now the dot turns red and the status line
+says "live data is out of date (N min old)" when the file has not changed for two minutes, or is more than ten minutes old
+by the visitor's clock (a first look during an outage). The two-minute check does not depend on the visitor's clock.
+The vehicles themselves still stay where they were last seen.
+
 ## 0.47.4 · 2026-12-12 20:10
 
 **The fold buttons really are 24 px now.** 0.47.3 made them 24 px, but a negative margin let the search box overlap the top
