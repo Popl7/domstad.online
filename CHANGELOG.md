@@ -4,6 +4,14 @@ Every finished ticket, newest first. Versions: a minor step per feature, a patch
 Times are Europe/Amsterdam. Entries up to 0.30.1 were written afterwards from the git history and list
 their commits.
 
+## 0.46.2 · 2026-12-12 17:36
+
+**A Content-Security-Policy, first in report-only mode.** The site now sends a policy that lists what the page may load
+and connect to: its own files, the live data, the address search at PDOK and the pigeons' connection, nothing else (no
+other scripts, frames or plug-ins). For now it only reports: a browser logs "[Report Only] Refused to ..." in the console
+and blocks nothing, so nothing can break. Tried against the production build with the policy enforcing (tiles, live
+data, search, address lookup, the info dialog, riding along): no violations. Nothing changes for visitors.
+
 ## 0.46.1 · 2026-12-12 17:27
 
 **The About text no longer says timetable vehicles are paler.** The info dialog (and the README) said that trips

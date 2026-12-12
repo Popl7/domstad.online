@@ -19,10 +19,21 @@
 /data/*
   Cache-Control: public, max-age=3600, stale-while-revalidate=604800
 
-# Safe defaults for every response. The site uses no camera, microphone or location. (No CSP yet: it needs a
-# report-only trial first, see PRODUCTION-READINESS.md #52. HSTS and the http -> https redirect are switched
-# on in the Cloudflare dashboard, not here.)
+# Safe defaults for every response. The site uses no camera, microphone or location. HSTS and the http -> https
+# redirect are switched on in the Cloudflare dashboard, not here.
+#
+# Content-Security-Policy, still REPORT-ONLY (#52): the browser logs what it would block in the console ("[Report
+# Only] Refused to ...") and blocks nothing. Once a few days of normal use show no violations, rename the header
+# to Content-Security-Policy. What the page needs:
+#  - script 'self' (the one bundle) and 'wasm-unsafe-eval': the meshopt tile decoder is WebAssembly (not eval).
+#  - worker-src blob: the meshopt decoder starts its workers from a blob URL.
+#  - style 'unsafe-inline': Svelte's style attributes and the <noscript> note; inline styles cannot run code.
+#  - img data: blob: for textures drawn on canvases and decoded glTF images.
+#  - connect: the live data (data.domstad.online), the address search and lookups (PDOK) and the pigeons' WebSocket
+#    on this host (wss: spelled out, Safari before 15.4 does not count 'self' for WebSockets).
+#  - everything else off: no plugins, no framing, no <base>, no form posts elsewhere.
 /*
   X-Content-Type-Options: nosniff
   Referrer-Policy: strict-origin-when-cross-origin
   Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=()
+  Content-Security-Policy-Report-Only: default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' https://data.domstad.online https://service.pdok.nl https://api.pdok.nl wss://domstad.online; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
