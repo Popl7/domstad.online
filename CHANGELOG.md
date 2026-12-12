@@ -4,6 +4,12 @@ Every finished ticket, newest first. Versions: a minor step per feature, a patch
 Times are Europe/Amsterdam. Entries up to 0.30.1 were written afterwards from the git history and list
 their commits.
 
+## 0.45.5 · 2026-12-12 16:15
+
+**Search engines get something to read.** The page was empty without JavaScript. It now carries a short intro in plain HTML
+(what the site is, where the data comes from, a link to the code), in Dutch and English, which also shows when JavaScript is
+off. There is a `sitemap.xml` too, and `robots.txt` points to it. Nothing changes on screen for visitors with JavaScript.
+
 ## 0.45.4 · 2026-12-11 12:40
 
 **The pigeons can no longer be crowded out from outside.** The sky (the pigeons circling the Dom) took a connection from any

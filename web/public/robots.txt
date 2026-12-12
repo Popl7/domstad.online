@@ -1,2 +1,4 @@
 User-agent: *
 Allow: /
+
+Sitemap: https://domstad.online/sitemap.xml
