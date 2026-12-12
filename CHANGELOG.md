@@ -4,6 +4,13 @@ Every finished ticket, newest first. Versions: a minor step per feature, a patch
 Times are Europe/Amsterdam. Entries up to 0.30.1 were written afterwards from the git history and list
 their commits.
 
+## 0.47.1 · 2026-12-12 18:40
+
+**Honest about accuracy, and identifiable to the data providers.** The About text now says that positions are approximate
+and not meant for planning a journey (the data is interpolated, and some trips follow the timetable). The Worker and
+the relay also put the site's address in their User-Agent, so OVapi can reach the owner as its usage rules ask. Nothing
+else changes.
+
 ## 0.47.0 · 2026-12-12 18:10
 
 **An alert when the live data stops.** A check runs every 15 minutes on GitHub (`tools/check_live.py`, workflow

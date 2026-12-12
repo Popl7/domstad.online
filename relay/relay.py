@@ -47,7 +47,7 @@ DVS_AHEAD_S = 5400   # keep departures up to this far ahead
 DVS_GONE_S = 600     # and this long after they left
 OVAPI = 'https://gtfs.ovapi.nl/nl/vehiclePositions.pb'
 DAY_BASE = 'https://data.domstad.online'
-UA = 'domstad-live relay (hobby 3D transit map)'
+UA = 'domstad-live relay (hobby 3D transit map; https://domstad.online)'
 BBOX = '4.9687,51.9967,5.2733,52.1843'  # = worker/wrangler.jsonc BBOX (scene + 400 m; the 20 x 20 km map, was 5.0422,52.0419,5.2003,52.1393 for 10 x 10 km)
 
 WRITE_S = 5          # write vehicles.json this often
