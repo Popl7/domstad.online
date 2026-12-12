@@ -4,6 +4,13 @@ Every finished ticket, newest first. Versions: a minor step per feature, a patch
 Times are Europe/Amsterdam. Entries up to 0.30.1 were written afterwards from the git history and list
 their commits.
 
+## 0.46.3 · 2026-12-12 17:58
+
+**The code now has a licence.** The repository had none, which by default means nobody may reuse it. It is now MIT
+licensed (`LICENSE`, and a License section in the README), with the Dom tower model (CC BY-NC-SA) and the data (their
+sources' licences) named as exceptions. The README also no longer says timetable vehicles have dimmer lamps; that stopped
+in 0.40.0. Nothing changes on the site.
+
 ## 0.46.2 · 2026-12-12 17:36
 
 **A Content-Security-Policy, first in report-only mode.** The site now sends a policy that lists what the page may load

@@ -10,7 +10,7 @@ with public transport moving through it in (near) real time. Inspired by
 
 - **Live vehicles**: buses and trains at their realtime positions, smoothly interpolated along their
   route. Trips without realtime data (such as the U-OV trams) follow the timetable; their panel and the status line
-  say so, and their lamps are dimmer.
+  say so.
 - **Railway disruptions**: NS faults, engineering works and calamities around Utrecht. The affected
   track glows on the map (red for a fault, orange for works), and a line in the panel opens the list
   with what is going on, why and until when (`?debug=disruption` adds a test fault).
@@ -246,3 +246,8 @@ Rollback: `sudo systemctl stop domstad-relay`; the Worker cron takes over within
 - Addresses: BAG (Kadaster) via the [PDOK](https://www.pdok.nl) BAG WFS and Locatieserver, looked up live (CC0)
 - Buses, trams and trains (realtime): [NDOV Loket](https://ndovloket.nl) best-effort streams (CC0) and [OVapi](https://ovapi.nl)
 - Trains: [NS API](https://apiportal.ns.nl)
+
+## License
+
+The code is MIT licensed, see [LICENSE](LICENSE). The Dom tower model (`pipeline/assets/domtoren.stl`) is CC BY-NC-SA, and
+the data has the licences listed above.
