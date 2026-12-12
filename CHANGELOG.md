@@ -4,6 +4,15 @@ Every finished ticket, newest first. Versions: a minor step per feature, a patch
 Times are Europe/Amsterdam. Entries up to 0.30.1 were written afterwards from the git history and list
 their commits.
 
+## 0.46.0 · 2026-12-12 16:57
+
+**Fits on a phone, and an info button.** The credits line at the bottom is gone; an ⓘ button in the corner opens a
+window with what the site is and how your data is handled (About), how to move around with touch, mouse and keys
+(Controls, also under the `?` key) and all the open data it is made of (Sources). On phones the panels no longer cover
+each other: a stop, vehicle or building opens as a sheet under the title panel (a column on the right when the phone
+is turned), the title's extra status lines fold away behind a ▾, and riding along shrinks to a bar on the dashboard
+with a Get off button, so the view is free. Panels keep clear of a notch and the home bar.
+
 ## 0.45.5 · 2026-12-12 16:15
 
 **Search engines get something to read.** The page was empty without JavaScript. It now carries a short intro in plain HTML

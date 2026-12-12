@@ -5,6 +5,9 @@ export type Mode = 'bus' | 'tram' | 'train';
 /** Where you sit when riding along in the front car: the driver's seat, or a window seat on either side. */
 export type Seat = 'driver' | 'left' | 'right';
 export const SEATS: Seat[] = ['left', 'driver', 'right'];
+/** The tabs of the info dialog. */
+export type InfoTab = 'about' | 'controls' | 'sources';
+export const INFO_TABS: InfoTab[] = ['about', 'controls', 'sources'];
 
 export interface BuildingSel {
   kind: 'building';
@@ -121,6 +124,8 @@ export const ui = $state({
   show: { bus: true, tram: true, train: true } as Record<Mode, boolean>,
   /** only this line is drawn (a route's short name: "12", "22", "Intercity"); null: all lines */
   line: null as string | null,
+  /** the info dialog (InfoDialog.svelte) open on this tab; null: closed */
+  info: null as InfoTab | null,
 });
 
 // shareable view settings: ?hour=21.5&season=snow&pixel=1&cam=x,y,z,tx,tz&v=<vehicle id>&b=..&t=..&s=..

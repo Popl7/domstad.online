@@ -9,6 +9,12 @@
   --train: #003082;
   --uov-yellow: #fcd900;
   --ns-yellow: #ffc917;
+  /* the gap between the panels and the screen's edges, clear of a notch and the home bar (viewport-fit=cover) */
+  --gap: 12px;
+  --edge-t: calc(var(--gap) + env(safe-area-inset-top));
+  --edge-r: calc(var(--gap) + env(safe-area-inset-right));
+  --edge-b: calc(var(--gap) + env(safe-area-inset-bottom));
+  --edge-l: calc(var(--gap) + env(safe-area-inset-left));
   font: 13px/1.4 ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
   color: var(--fg);
 }
@@ -32,19 +38,27 @@ html, body, #app { margin: 0; height: 100%; overflow: hidden; background: #0b132
   padding: 10px 12px;
   box-shadow: 0 4px 18px rgba(0, 0, 0, 0.25);
 }
-.title { top: 12px; left: 12px; min-width: 210px; }
+.title { top: var(--edge-t); left: var(--edge-l); min-width: 210px; max-width: calc(100vw - var(--edge-l) - var(--edge-r)); box-sizing: border-box; }
+.title .status { align-items: flex-start; }
+/* a small ▾/▴ that folds lines away on phones (the title's extra status lines, the ride bar) */
+button.fold { display: none; flex: none; margin-top: 2px; padding: 0 6px; font-size: 11px; line-height: 16px; color: var(--muted); }
 .title h1 { margin: 0 0 6px; font-size: 18px; letter-spacing: 0.02em; }
 .live { font-size: 11px; color: #5bd98a; vertical-align: middle; margin-left: 4px; }
 .live.off { color: #e06a5a; }
 .live.paused { color: var(--muted); }
 .auto-eco { font-size: 11px; color: var(--muted); }
-.controls { top: 12px; right: 12px; display: grid; gap: 8px; width: 150px; }
+.controls { top: var(--edge-t); right: var(--edge-r); display: grid; gap: 8px; width: 150px; }
 /* compass rose: hangs just outside the panel (below it; above it on phones), so it follows its height */
-.controls .compass {
-  position: absolute; top: 100%; right: 0; margin-top: 8px; width: 34px; height: 34px; padding: 0;
+/* a round 34px button in the panels' look: the compass and the ⓘ in the corner */
+.controls .compass, .icon-btn {
+  width: 34px; height: 34px; padding: 0; color: var(--fg);
   border: 0; border-radius: 50%; background: var(--bg); backdrop-filter: blur(6px);
   box-shadow: 0 4px 18px rgba(0, 0, 0, 0.25); display: grid; place-items: center; cursor: pointer;
 }
+.controls .compass { position: absolute; top: 100%; right: 0; margin-top: 8px; }
+.info-btn { position: fixed; left: var(--edge-l); bottom: var(--edge-b); }
+.info-btn svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8px; stroke-linecap: round; stroke-linejoin: round; }
+.info-btn svg circle { fill: currentColor; stroke: none; }
 .controls .compass svg { width: 26px; height: 26px; transition: transform 0.08s linear; }
 .controls .compass .n { fill: #e0533d; }
 .controls .compass .s { fill: var(--fg); opacity: 0.55; }
@@ -53,8 +67,11 @@ html, body, #app { margin: 0; height: 100%; overflow: hidden; background: #0b132
 .controls label { display: grid; gap: 2px; color: var(--muted); }
 .controls label.row { display: flex; align-items: center; gap: 6px; color: var(--fg); }
 .clock { font-size: 22px; line-height: 1.1; font-variant-numeric: tabular-nums; }
-.inspect { left: 12px; bottom: 36px; width: 250px; }
-.inspect.scroll { max-height: calc(100vh - 60px); overflow-y: auto; }
+/* above the ⓘ button; never taller than the room under the title panel (--title-h, measured in Hud.svelte) */
+.inspect {
+  left: var(--edge-l); bottom: calc(var(--edge-b) + 42px); width: 250px; overflow-y: auto; overscroll-behavior: contain;
+  max-height: calc(100dvh - var(--edge-t) - var(--title-h, 0px) - 8px - var(--edge-b) - 42px - 20px);
+}
 .inspect h2 { margin: 0 0 6px; font-size: 15px; }
 .inspect dl { display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; margin: 0 0 6px; }
 .inspect dt { color: var(--muted); }
@@ -109,19 +126,6 @@ button.dom svg path { vector-effect: non-scaling-stroke; }
 button.share { display: inline-flex; align-items: center; justify-content: center; gap: 5px; }
 button.share svg { width: 11px; height: 13px; fill: none; stroke: currentColor; stroke-width: 1.25px; stroke-linecap: round; stroke-linejoin: round; }
 button.share svg path { vector-effect: non-scaling-stroke; }
-.attribution {
-  position: fixed; bottom: 0; left: 0; right: 0;
-  padding: 4px 10px; font-size: 11px; color: var(--muted);
-  background: linear-gradient(transparent, rgba(0, 0, 0, 0.45));
-  text-align: right;
-}
-@media (max-width: 640px) {
-  .controls { top: auto; bottom: 36px; right: 12px; }
-  .controls .compass { top: auto; bottom: 100%; margin: 0 0 8px; }
-  .inspect { bottom: auto; top: 120px; }
-  .inspect.scroll { max-height: calc(100vh - 340px); } /* the controls panel and compass sit below */
-  .attribution { text-align: left; }
-}
 .disruption-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--c); box-shadow: 0 0 5px var(--c); margin-right: 6px; vertical-align: middle; }
 .inspect .disruption { padding: 6px 0 8px; border-top: 1px solid rgba(255, 255, 255, 0.08); }
 .inspect .disruption p { margin: 4px 0; }
@@ -144,8 +148,6 @@ button.plain { background: none; border: 0; padding: 0; color: inherit; text-ali
 button.eco { display: inline-flex; align-items: center; gap: 4px; padding: 1px 7px; font-size: 11px; color: var(--muted); }
 button.eco svg { width: 11px; height: 11px; fill: none; stroke: currentColor; stroke-width: 1.25px; stroke-linecap: round; stroke-linejoin: round; }
 button.eco.on { background: #2f5a3c; border-color: #3f7a50; color: #c9f5d5; }
-.attribution .keys { cursor: help; }
-@media (pointer: coarse) { .attribution .keys { display: none; } }
 .lang button { padding: 1px 7px; font-size: 11px; color: var(--muted); }
 .lang button:first-child { border-radius: 6px 0 0 6px; }
 .lang button:last-child { border-radius: 0 6px 6px 0; border-left: 0; }
@@ -159,6 +161,10 @@ button.eco.on { background: #2f5a3c; border-color: #3f7a50; color: #c9f5d5; }
 .inspect .ride { margin-top: 6px; }
 .inspect .ride .muted { margin-top: 0; } /* .muted's top margin would put the label below the buttons' middle */
 .inspect .ride-hint { margin: 4px 0 0; font-size: 11px; }
+.ride-hint .touch { display: none; }
+@media (pointer: coarse) { .ride-hint .touch { display: inline; } .ride-hint .mouse { display: none; } }
+button.get-off { padding: 1px 8px; font-size: 11px; }
+.inspect .ride-sum, .inspect .ride-fold { display: none; }
 .inspect .ride-actions { margin-top: 8px; }
 .inspect.wide { width: 310px; }
 .inspect h2 .kind { font-size: 11px; font-weight: 400; color: var(--muted); margin-left: 4px; }
@@ -189,3 +195,70 @@ button.eco.on { background: #2f5a3c; border-color: #3f7a50; color: #c9f5d5; }
 /* King's Day: orange title and greeting */
 .title h1.oranje { color: #ff8a1f; }
 .nye.oranje { background-image: linear-gradient(90deg, #ffb347, #ff7a00, #ff5a1f, #ff7a00, #ffb347); }
+
+/* ---------------------------------------------------------------- phones ("compact")
+   Narrow (portrait) or low (landscape) screens. The controls go to the bottom right; a selection opens as a
+   sheet (portrait: along the bottom, under the title panel; landscape: a column on the right) and puts the
+   controls and the ⓘ away until it closes; riding along shrinks the vehicle panel to a bar on the dashboard. */
+@media (max-width: 640px), (max-height: 500px) {
+  :root { --gap: 8px; }
+  button.fold { display: block; }
+  .status-more:not(.open) { display: none; }
+  .controls { top: auto; bottom: var(--edge-b); }
+  .controls .compass { top: auto; bottom: 100%; margin: 0 0 8px; }
+  .controls.behind, .info-btn.behind { display: none; }
+  .inspect, .inspect.wide {
+    top: auto; bottom: var(--edge-b); left: var(--edge-l); right: var(--edge-r); width: auto;
+    max-height: min(60dvh, calc(100dvh - var(--edge-t) - var(--title-h, 0px) - 8px - var(--edge-b)));
+  }
+  .deps { max-height: none; } /* the sheet scrolls as a whole */
+  /* riding: only the view and a bar with the line, where it goes, the seats and Get off */
+  .title.riding, .controls.riding { display: none; }
+  .inspect.riding { max-height: 60dvh; }
+  .inspect.riding h2 { display: flex; align-items: center; gap: 8px; margin-right: 52px; min-width: 0; }
+  .inspect.riding .ride-sum { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; font-weight: 400; }
+  .inspect.riding .ride-fold { display: block; position: absolute; top: 9px; right: 30px; margin: 0; }
+  .inspect.riding .ride { margin-top: 0; }
+  .inspect.riding:not(.open) :is(.ride-full, .ride-hint, .ride-actions) { display: none; }
+}
+/* landscape phones: the sheet is a column on the right, next to the title panel */
+@media (max-height: 500px) and (min-width: 641px) {
+  .controls { top: var(--edge-t); bottom: auto; }
+  .controls .compass { top: 100%; bottom: auto; margin: 8px 0 0; }
+  .inspect, .inspect.wide { top: var(--edge-t); left: auto; width: min(340px, 45vw); max-height: none; }
+  .inspect.riding { top: auto; left: auto; width: min(400px, 60vw); max-height: calc(100dvh - var(--edge-t) - var(--edge-b)); }
+}
+
+/* ---------------------------------------------------------------- the info dialog (InfoDialog.svelte) */
+.info-dialog {
+  width: min(560px, calc(100vw - 32px)); max-height: min(80dvh, 720px); padding: 0; border: 0; border-radius: 10px;
+  color: var(--fg); background: rgba(18, 22, 30, 0.94); box-shadow: 0 8px 40px rgba(0, 0, 0, 0.5);
+}
+.info-dialog::backdrop { background: rgba(5, 8, 14, 0.55); backdrop-filter: blur(2px); }
+.info-box { display: flex; flex-direction: column; max-height: inherit; }
+.info-box header { position: relative; padding: 14px 16px 6px; }
+.info-box h2 { margin: 0; font-size: 18px; letter-spacing: 0.02em; }
+.info-box .close { top: 10px; right: 10px; font-size: 22px; }
+.info-dialog .tabs { display: flex; gap: 4px; padding: 4px 16px 0; border-bottom: 1px solid #2a3140; }
+.info-dialog .tabs button {
+  border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: none; padding: 6px 8px; color: var(--muted);
+}
+.info-dialog .tabs button.on { color: var(--fg); border-bottom-color: #9cc7ff; }
+.info-panel { overflow-y: auto; overscroll-behavior: contain; padding: 4px 16px 16px; font-size: 14px; line-height: 1.5; }
+.info-panel p { margin: 10px 0; }
+.info-panel h3 { margin: 16px 0 4px; font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); }
+.info-panel ul { margin: 0; padding-left: 18px; }
+.info-panel dl { display: grid; grid-template-columns: minmax(max-content, 11em) 1fr; gap: 3px 14px; margin: 0; }
+.info-panel dt { color: var(--muted); }
+.info-panel dd { margin: 0; }
+.info-panel .muted { font-size: 12px; }
+@media (max-width: 640px), (max-height: 500px) {
+  .info-dialog {
+    width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; border-radius: 0;
+    padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+    box-sizing: border-box;
+  }
+  .info-box { height: 100%; max-height: none; }
+  .info-panel dl { grid-template-columns: 1fr; gap: 0; }
+  .info-panel dd { margin-bottom: 6px; }
+}

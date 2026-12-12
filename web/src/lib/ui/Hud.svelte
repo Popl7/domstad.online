@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { disruptionState, photoRoofs, sceneDate, setEco, stats, ui, view } from '../state.svelte';
+  import { disruptionState, sceneDate, setEco, stats, ui, view } from '../state.svelte';
   import { disruptionColor } from '../scene/disruptionLayer';
   import { countdown, happyNewYear, kingsDay } from '../calendar';
   import { world } from '../world';
@@ -12,6 +12,7 @@
   import { search, type Hit } from '../search';
   import { SEATS, type Mode } from '../state.svelte';
   import { addressesOf, searchPlaces, summarize, type Address, type PlaceHit } from '../live/bag';
+  import InfoDialog from './InfoDialog.svelte';
 
   const T = $derived(tr());
   let now = $state(Date.now());
@@ -21,6 +22,14 @@
   });
 
   const total = $derived(stats.vehicles.bus + stats.vehicles.tram + stats.vehicles.train);
+
+  // Phones (app.css, the "compact" query) fold the title panel's extra status lines away behind a toggle,
+  // show the inspect panel as a sheet below the title panel (its height is measured for that), and shrink
+  // the vehicle panel to a bar while riding along, with a toggle for the rest.
+  let statusOpen = $state(false);
+  let rideOpen = $state(false);
+  $effect(() => { if (!ui.ride) rideOpen = false; });
+  let titleHeight = $state(0);
 
   // the mode chips toggle a mode; the search box finds a line (then only that line is drawn) or a stop
   const MODES: Mode[] = ['bus', 'tram', 'train'];
@@ -194,7 +203,7 @@
   </div>
 {/snippet}
 
-<header class="panel title">
+<header class="panel title" class:riding={!!ui.ride} bind:offsetHeight={titleHeight}>
   <h1 class:oranje={kd !== null}>Domstad <span class="live" class:off={!!stats.error} class:paused={stats.idle && !stats.error}>● live</span></h1>
   {#if nye}<div class="nye" class:oranje={kd !== null}>{nye}</div>{/if}
   <div class="row">
@@ -234,15 +243,28 @@
       </ul>
     {/if}
   </div>
-  <div class="muted">
-    {#if stats.error}{stats.error}{:else if stats.idle}{T.paused(total)}{:else if ago != null}{T.status(total, stats.dataAge + ago)}{:else}{T.connecting}{/if}
+  <div class="row between status">
+    <div class="muted">
+      {#if stats.error}{stats.error}{:else if stats.idle}{T.paused(total)}{:else if ago != null}{T.status(total, stats.dataAge + ago)}{:else}{T.connecting}{/if}
+    </div>
+    {#if stats.scheduled > 0 || stats.late > 0 || stats.others > 0}
+      <button class="fold" aria-expanded={statusOpen} aria-label={statusOpen ? T.lessStatus : T.moreStatus}
+        title={statusOpen ? T.lessStatus : T.moreStatus} onclick={() => (statusOpen = !statusOpen)}>{statusOpen ? '▴' : '▾'}</button>
+    {/if}
   </div>
-  {#if stats.scheduled > 0}
-    <div class="muted"><span class="sched-dot"></span>{T.scheduled(stats.scheduled)}</div>
-  {/if}
-  {#if stats.late > 0}
-    <div class="muted"><span class="late-dot"></span>{T.late(stats.late)}</div>
-  {/if}
+  <div class="status-more" class:open={statusOpen}>
+    {#if stats.scheduled > 0}
+      <div class="muted"><span class="sched-dot"></span>{T.scheduled(stats.scheduled)}</div>
+    {/if}
+    {#if stats.late > 0}
+      <div class="muted"><span class="late-dot"></span>{T.late(stats.late)}</div>
+    {/if}
+    {#if stats.others > 0}
+      <div class="muted">
+        <button class="plain" title={T.othersTitle} onclick={() => world.resetView?.()}><span class="pigeon-dot"></span>{T.others(stats.others)}</button>
+      </div>
+    {/if}
+  </div>
   {#if disruptionState.list.length}
     {@const faults = disruptionState.list.filter((d) => d.type !== 'MAINTENANCE').length}
     <div class="muted">
@@ -251,17 +273,12 @@
       </button>
     </div>
   {/if}
-  {#if stats.others > 0}
-    <div class="muted">
-      <button class="plain" title={T.othersTitle} onclick={() => world.resetView?.()}><span class="pigeon-dot"></span>{T.others(stats.others)}</button>
-    </div>
-  {/if}
   {#if stats.tilesLoading > 0}
     <div class="muted">{T.loadingCity} {stats.tilesLoaded}/{stats.tilesTotal}</div>
   {/if}
 </header>
 
-<section class="panel controls">
+<section class="panel controls" class:riding={!!ui.ride} class:behind={!!ui.selection}>
   <div class="row top">
     <div class="clock">{clock}</div>
     <label class="row">
@@ -311,7 +328,8 @@
 </section>
 
 {#if ui.selection}
-  <section class="panel inspect" class:wide={ui.selection.kind === 'stop'} class:scroll={ui.selection.kind === 'disruptions'}>
+  <section class="panel inspect" class:wide={ui.selection.kind === 'stop'} class:riding={!!ui.ride} class:open={rideOpen}
+    style:--title-h="{titleHeight}px">
     <button class="close" onclick={() => (ui.selection = null)} aria-label={T.close}>×</button>
     {#if ui.selection.kind === 'building' && ui.selection.part === 'infi'}
       <h2>Infi</h2>
@@ -421,40 +439,52 @@
     {:else if vehicle}
       <h2>
         <span class="chip" style:background={liveryStyle(vehicle.livery).chip} style:color={liveryStyle(vehicle.livery).chipText}>{T.modes[vehicle.mode]} {vehicle.route?.n ?? vehicle.trainType ?? ''}</span>
+        <!-- the ride bar on phones: where it goes and how late, the rest folded away -->
+        <span class="ride-sum">{vehicle.headsign ?? ''}{#if vehicle.live && vehicle.trip}{' · '}{delayText(vehicle.delay)}{/if}</span>
       </h2>
-      <dl>
-        {#if vehicle.headsign}<dt>{T.direction}</dt><dd>{vehicle.headsign}</dd>{/if}
-        {#if vehicle.mode === 'train'}
-          <dt>{T.trainNr}</dt><dd>{[vehicle.label, ...(vehicle.coupled ?? [])].join(' + ')}</dd>
-          {#if vehicle.stock}<dt>{T.stock}</dt><dd>{stockText(vehicle.stock)}</dd>{/if}
-          {#if vehicle.speed != null}<dt>{T.speed}</dt><dd>{vehicle.speed} {T.kmh}</dd>{/if}
-        {:else}
-          {#if vehicle.live}<dt>{T.vehicle}</dt><dd>{vehicle.label ?? '–'}</dd>{/if}
-          {#if vehicle.model}<dt>{T.model}</dt><dd>{vehicle.model}</dd>{/if}
-        {/if}
-        <dt>{T.operator}</dt><dd>{vehicle.operator}</dd>
-        {#if !vehicle.live}
-          <dt>{T.position}</dt><dd>{T.byTimetable}<br /><span class="muted">{T.noLiveTrip}</span></dd>
-        {:else}
-          {#if vehicle.trip}<dt>{T.delay}</dt><dd>{delayText(vehicle.delay)}</dd>{/if}
-          <dt>{T.lastFix}</dt><dd>{T.secondsOld(Math.max(0, Math.round(now / 1000 - vehicle.fixTs)))}</dd>
-        {/if}
-      </dl>
-      {#if nextStops.length}
-        <h3>{T.nextStops}</h3>
-        <ol class="stops">
-          {#each nextStops.slice(0, NEXT_SHOWN) as ns}
-            <li class:here={ns.here}>
-              <span class="time">{hhmm(ns.time)}</span>
-              <span class="name">{stopName(ns.stop.name)}{#if ns.here}<span class="muted">&nbsp;· {T.here}</span>{/if}</span>
-              {#if platformText(vehicle.mode, ns.stop.name, ns.stop.platform)}<span class="muted">{platformText(vehicle.mode, ns.stop.name, ns.stop.platform)}</span>{/if}
-            </li>
-          {/each}
-        </ol>
-        {#if nextStops.length > NEXT_SHOWN}<div class="muted">{T.moreStops(nextStops.length - NEXT_SHOWN)}</div>{/if}
+      {#if ui.ride}
+        <button class="fold ride-fold" aria-expanded={rideOpen} aria-label={rideOpen ? T.rideLess : T.rideMore}
+          title={rideOpen ? T.rideLess : T.rideMore} onclick={() => (rideOpen = !rideOpen)}>{rideOpen ? '▾' : '▴'}</button>
       {/if}
+      <div class="ride-full">
+        <dl>
+          {#if vehicle.headsign}<dt>{T.direction}</dt><dd>{vehicle.headsign}</dd>{/if}
+          {#if vehicle.mode === 'train'}
+            <dt>{T.trainNr}</dt><dd>{[vehicle.label, ...(vehicle.coupled ?? [])].join(' + ')}</dd>
+            {#if vehicle.stock}<dt>{T.stock}</dt><dd>{stockText(vehicle.stock)}</dd>{/if}
+            {#if vehicle.speed != null}<dt>{T.speed}</dt><dd>{vehicle.speed} {T.kmh}</dd>{/if}
+          {:else}
+            {#if vehicle.live}<dt>{T.vehicle}</dt><dd>{vehicle.label ?? '–'}</dd>{/if}
+            {#if vehicle.model}<dt>{T.model}</dt><dd>{vehicle.model}</dd>{/if}
+          {/if}
+          <dt>{T.operator}</dt><dd>{vehicle.operator}</dd>
+          {#if !vehicle.live}
+            <dt>{T.position}</dt><dd>{T.byTimetable}<br /><span class="muted">{T.noLiveTrip}</span></dd>
+          {:else}
+            {#if vehicle.trip}<dt>{T.delay}</dt><dd>{delayText(vehicle.delay)}</dd>{/if}
+            <dt>{T.lastFix}</dt><dd>{T.secondsOld(Math.max(0, Math.round(now / 1000 - vehicle.fixTs)))}</dd>
+          {/if}
+        </dl>
+        {#if nextStops.length}
+          <h3>{T.nextStops}</h3>
+          <ol class="stops">
+            {#each nextStops.slice(0, NEXT_SHOWN) as ns}
+              <li class:here={ns.here}>
+                <span class="time">{hhmm(ns.time)}</span>
+                <span class="name">{stopName(ns.stop.name)}{#if ns.here}<span class="muted">&nbsp;· {T.here}</span>{/if}</span>
+                {#if platformText(vehicle.mode, ns.stop.name, ns.stop.platform)}<span class="muted">{platformText(vehicle.mode, ns.stop.name, ns.stop.platform)}</span>{/if}
+              </li>
+            {/each}
+          </ol>
+          {#if nextStops.length > NEXT_SHOWN}<div class="muted">{T.moreStops(nextStops.length - NEXT_SHOWN)}</div>{/if}
+        {/if}
+      </div>
       <div class="row between ride">
-        <span class="muted">{T.rideAlong}</span>
+        {#if ui.ride}
+          <button class="get-off" onclick={() => (ui.ride = null)}>{T.getOff}</button>
+        {:else}
+          <span class="muted">{T.rideAlong}</span>
+        {/if}
         <div class="row seats" role="group" aria-label={T.rideAlong}>
           {#each SEATS as s (s)}
             <button class:on={ui.ride === s} aria-pressed={ui.ride === s} title={T.seatTitle[s]}
@@ -462,7 +492,7 @@
           {/each}
         </div>
       </div>
-      {#if ui.ride}<div class="muted ride-hint">{T.rideHint}</div>{/if}
+      {#if ui.ride}<div class="muted ride-hint"><span class="mouse">{T.rideHint}</span><span class="touch">{T.rideHintTouch}</span></div>{/if}
       <div class="row between ride-actions">
         {#if ui.ride}<span></span>{:else}<label class="row"><input type="checkbox" bind:checked={ui.follow} /> {T.follow}</label>{/if}
         <button class="share" onclick={() => share('vehicle')}>{@render shareIcon()}{shared === 'vehicle' ? sharedMsg : T.shareLink}</button>
@@ -473,12 +503,8 @@
   </section>
 {/if}
 
-<footer class="attribution">
-  {T.buildings} © <a href="https://3dbag.nl" target="_blank" rel="noopener">3DBAG</a> (CC BY 4.0) ·
-  BGT © <a href="https://www.pdok.nl" target="_blank" rel="noopener">PDOK/Kadaster</a> ·
-  {T.addressesCredit} <a href="https://www.kadaster.nl/zakelijk/registraties/basisregistraties/bag" target="_blank" rel="noopener">BAG</a> via PDOK ·
-  {#if photoRoofs}{T.roofPhoto} © <a href="https://www.beeldmateriaal.nl" target="_blank" rel="noopener">Beeldmateriaal Nederland</a> (CC BY 4.0) ·{/if}
-  {T.transit} <a href="https://ovapi.nl" target="_blank" rel="noopener">OVapi</a>/NDOV ·
-  {T.trains} © NS ·
-  {T.help}<span class="keys" title={T.keysTitle}> · {T.keys}: WASD QE RF +− Esc</span>
-</footer>
+<!-- about, controls and sources (the credits for the data live there) -->
+<button class="icon-btn info-btn" class:behind={!!ui.selection} aria-label={T.info} title={T.info} onclick={() => (ui.info = 'about')}>
+  <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="6.5" r="1.6" /><path d="M10 10.5h2.6V18M9.6 18h5.4" /></svg>
+</button>
+<InfoDialog />

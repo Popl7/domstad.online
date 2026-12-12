@@ -37,9 +37,9 @@
 <style>
   .ride-frame {
     position: fixed;
-    inset: 0;
-    width: 100vw;
-    height: 100vh;
+    inset: 0; /* the visible screen, also while a phone's address bar comes and goes (100vh did not) */
+    width: 100%;
+    height: 100%;
     pointer-events: none;
     opacity: 0.94;
     animation: in 0.8s ease-out;

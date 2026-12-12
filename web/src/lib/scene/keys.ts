@@ -55,6 +55,8 @@ export class KeyControls {
   private onDown = (e: KeyboardEvent) => {
     this.shift = e.shiftKey;
     if (e.ctrlKey || e.metaKey || e.altKey || typing(e.target, e.code)) return;
+    if (ui.info) return; // the info dialog is open: its own Esc closes it, nothing moves behind it
+    if (e.key === '?' || e.code === 'KeyI') { ui.info = e.key === '?' ? 'controls' : 'about'; e.preventDefault(); return; }
     if (e.key === 'Escape') {
       if (ui.ride) { ui.ride = null; e.preventDefault(); return; }
       if (ui.selection) { ui.selection = null; ui.follow = false; e.preventDefault(); }
