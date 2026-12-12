@@ -4,6 +4,14 @@ Every finished ticket, newest first. Versions: a minor step per feature, a patch
 Times are Europe/Amsterdam. Entries up to 0.30.1 were written afterwards from the git history and list
 their commits.
 
+## 0.47.0 · 2026-12-12 18:10
+
+**An alert when the live data stops.** A check runs every 15 minutes on GitHub (`tools/check_live.py`, workflow
+`monitor.yml`) and fails, which sends GitHub's usual failed-workflow email, when the site does not answer, when
+`vehicles.json` is older than 90 seconds or was written by the Worker cron instead of the relay, or when today's
+timetable (`day-YYYYMMDD.json`) is missing. It retries once after 20 seconds, so a single hiccup is not an alert.
+Nothing changes for visitors.
+
 ## 0.46.3 · 2026-12-12 17:58
 
 **The code now has a licence.** The repository had none, which by default means nobody may reuse it. It is now MIT

@@ -1,0 +1,22 @@
+# Checks the live site every 15 minutes (tools/check_live.py). A failed run sends GitHub's usual
+# "workflow failed" email: the site is down, vehicles.json is stale or not written by the relay,
+# or today's timetable (day-YYYYMMDD.json) is missing.
+# Scheduled runs are best effort (GitHub may delay them by several minutes) and are paused after
+# 60 days without repository activity.
+name: monitor
+
+on:
+  schedule:
+    - cron: "*/15 * * * *"
+  workflow_dispatch:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: python tools/check_live.py
