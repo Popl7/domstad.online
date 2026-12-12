@@ -7,8 +7,8 @@ their commits.
 ## 0.47.4 · 2026-12-12 20:10
 
 **The fold buttons really are 24 px now.** 0.47.3 made them 24 px, but a negative margin let the search box overlap the top
-of the ▾ in the title panel, so Lighthouse still counted it as 21 px. The margin is gone; the title panel is about 3 px
-taller on phones than in 0.47.3. Nothing else changes.
+of the ▾ in the title panel, so Lighthouse still counted it as 21 px. The margin is gone; the title panel is about 6 px
+taller on phones than before 0.47.3. Nothing else changes.
 
 ## 0.47.3 · 2026-12-12 19:55
 
