@@ -4,6 +4,12 @@ Every finished ticket, newest first. Versions: a minor step per feature, a patch
 Times are Europe/Amsterdam. Entries up to 0.30.1 were written afterwards from the git history and list
 their commits.
 
+## 0.47.3 · 2026-12-12 19:55
+
+**The small fold buttons on phones are easier to tap.** The ▾ that folds the title panel's status lines away, and the one on
+the ride bar, were 19 x 18 px, below the 24 x 24 px that accessibility guidelines (WCAG 2.2) ask for, and Lighthouse flagged
+it. They are now 24 px, with a negative margin so the panels keep the same height. Phones only; nothing changes elsewhere.
+
 ## 0.47.2 · 2026-12-12 19:30
 
 **The map has a text alternative, and the panels are easier to read.** The 3D map was a bare canvas to a screen reader. It
