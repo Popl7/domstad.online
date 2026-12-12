@@ -4,11 +4,17 @@ Every finished ticket, newest first. Versions: a minor step per feature, a patch
 Times are Europe/Amsterdam. Entries up to 0.30.1 were written afterwards from the git history and list
 their commits.
 
+## 0.47.4 · 2026-12-12 20:10
+
+**The fold buttons really are 24 px now.** 0.47.3 made them 24 px, but a negative margin let the search box overlap the top
+of the ▾ in the title panel, so Lighthouse still counted it as 21 px. The margin is gone; the title panel is about 3 px
+taller on phones than in 0.47.3. Nothing else changes.
+
 ## 0.47.3 · 2026-12-12 19:55
 
 **The small fold buttons on phones are easier to tap.** The ▾ that folds the title panel's status lines away, and the one on
 the ride bar, were 19 x 18 px, below the 24 x 24 px that accessibility guidelines (WCAG 2.2) ask for, and Lighthouse flagged
-it. They are now 24 px, with a negative margin so the panels keep the same height. Phones only; nothing changes elsewhere.
+it. They are now 24 px (the title panel is about 6 px taller on phones). Phones only; nothing changes elsewhere.
 
 ## 0.47.2 · 2026-12-12 19:30
 
