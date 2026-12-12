@@ -150,7 +150,7 @@ const nl = {
   info: 'Over deze kaart, bediening en bronnen',
   infoTabs: { about: 'Over', controls: 'Bediening', sources: 'Bronnen' } as Record<InfoTab, string>,
   aboutIntro: 'Utrecht in low-poly 3D met alle bussen, trams en treinen op hun live positie. Tik of klik op een voertuig, halte, gebouw of boom voor meer, of rijd mee op de stoel van de bestuurder.',
-  aboutLive: 'De posities worden elke paar seconden bijgewerkt. Ritten zonder live data rijden volgens de dienstregeling; het paneel van zo'n voertuig zegt dat erbij.',
+  aboutLive: 'De posities worden elke paar seconden bijgewerkt. Ritten zonder live data rijden volgens de dienstregeling; het paneel van zo\'n voertuig zegt dat erbij.',
   privacyTitle: 'Privacy',
   privacy: [
     'Geen cookies, geen advertenties en geen trackers.',
