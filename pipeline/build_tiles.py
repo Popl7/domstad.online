@@ -25,6 +25,7 @@ import gzip
 import json
 import zlib
 from collections import defaultdict
+from dataclasses import replace
 from pathlib import Path
 
 import imagecodecs
@@ -38,9 +39,11 @@ from shapely.ops import unary_union
 
 from config import (BBOX, BUILD, CELL_ORIGIN, BLOCK, CLS, DOM_BAG_ID, DOM_BLOCKS, DOM_EXTRA_HIDE, DOM_HEIGHT, DOM_MODEL,
                     DOM_ROT_OFFSET, DOMKERK_BAG_ID, CLOISTER_BUILT, CLOISTER_ID, GROUND_BASE, I0, J0, LANDMARKS,
-                    NAVE_BUILT, NAVE_ID, NAVE_TREES, NX, NY, OUT_DATA, OUT_TILES, OX, OY, RAW, TILE, TILES, tile_bbox, tile_of)
+                    NAVE_BUILT, NAVE_ID, NAVE_TREES, NX, NY, OUT_DATA, OUT_TILES, OX, OY, RAW, SPIRES, TILE, TILES, tile_bbox,
+                    tile_of)
 import church
 import dom_parts
+import spires
 from glb import MeshBuilder, write_glb_parts
 from terrain import Terrain, read_features
 from trees import LOD1_MIN, clean_names, plant, tree_parts
@@ -192,7 +195,7 @@ def load_buildings(unbuilt=None):
             if t is None:
                 continue
             seen.add(bid)
-            per_tile[t].append({
+            rec = {
                 "id": pid,
                 "ground": ground,
                 "year": a.get("oorspronkelijkbouwjaar"),
@@ -205,8 +208,37 @@ def load_buildings(unbuilt=None):
                 "lod0": surfaces22,
                 "lod1": list(iter_surfaces(geo12, V)),
                 "foot": _footprints(b, V),
-            })
+            }
+            if pid in SPIRES:
+                fit_spire(rec)
+            per_tile[t].append(rec)
     return per_tile
+
+
+def fit_spire(b):
+    """The tower or spire 3DBAG misses on this building (config.SPIRES), fitted to the AHN (spires.py); the
+    building's height becomes the tower's."""
+    opts = SPIRES[b["id"]]
+    top = max(r[:, 2].max() for _, rings in b["lod0"] for r in rings)
+    s = spires.fit(spires.footprint(b["foot"]), top, opts.get("sides", 4), opts.get("peak"), width=opts.get("width"))
+    if s is None:
+        print(f"warning: no tower fits {b['id']} ({opts.get('name', '')}): left as 3DBAG has it")
+        return
+    b["spire"] = s
+    b["height"] = round(max(b["height"], s.peak - b["ground"]), 1)
+
+
+def add_spire(mb: MeshBuilder, b, shade: int, fid: int, rgb, coarse: bool):
+    """The fitted tower of a building (fit_spire): shaft walls in the wall class, the spire in the roof class.
+    coarse: on the LoD1.2 block or the far view's, which stand at the typical roof height (lower than the
+    LoD2.2 tower): the shaft reaches down to it."""
+    s = b["spire"]
+    if coarse:
+        s = replace(s, base=min(s.base, b["ground"] + b["far_height"] - 1.0))
+    for kind, ring in spires.faces(s):
+        verts, tris = triangulate_3d([ring])
+        if len(tris):
+            mb.add(to_scene(verts, -GROUND_BASE), tris, CLS[kind], shade, fid, rgb if kind == "roof" else None)
 
 
 def iter_surfaces(geoms, V):
@@ -295,6 +327,8 @@ def add_building(mb: MeshBuilder, b, lod: str, fid: int, ortho=None):
             # reach a little into the ground, so sloping terrain shows no gap under the walls
             v[verts[:, 2] <= b["ground"] + 0.05, 1] -= WALL_SINK
         mb.add(v, tris, cls, shade, fid, roof)
+    if "spire" in b:
+        add_spire(mb, b, shade, fid, b.get("roof_rgb"), coarse=lod != "lod0")
 
 
 def add_far_buildings(mb: MeshBuilder, bl, terrain: Terrain):
@@ -322,6 +356,10 @@ def add_far_buildings(mb: MeshBuilder, bl, terrain: Terrain):
             if p.is_empty or p.area < FAR_MIN:
                 continue
             add_prism(mb, terrain, orient(p, 1.0), top, rgb)
+    # the towers 3DBAG misses stand out most from afar
+    for b in bl:
+        if "spire" in b and b["id"] not in LANDMARKS:
+            add_spire(mb, b, shade_of(b["id"]), 0, b.get("roof_rgb"), coarse=True)
 
 
 def add_prism(mb: MeshBuilder, terrain: Terrain, poly: Polygon, top_nap: float, rgb):

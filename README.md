@@ -60,8 +60,8 @@ to Home screen*): it then opens in its own window without browser bars. For a wa
 pipeline/   Python + Node bake: fetch_3dbag.py, fetch_bgt.py, fetch_ahn.py, fetch_ortho.py, terrain.py, build_tiles.py, compress.mjs,
             fetch_trees.py, trees.py, build_transit.py, build_day.py (daily timetable), build_lights.py (December canal lights),
             build_lamps.py (street lamps), build_dom.py (the Dom's lit windows),
-            dom_parts.py (the Dom's walls, windows, railings, spire and tip), church.py (the Domkerk, its cloister and nave);
-            settings in config.py
+            dom_parts.py (the Dom's walls, windows, railings, spire and tip), church.py (the Domkerk, its cloister and nave),
+            spires.py and find_spires.py (towers and spires 3DBAG misses, fitted to AHN6); settings in config.py
 web/        Svelte/Threlte app (static build -> web/dist)
 worker/     Cloudflare Worker: serves web/dist, cron -> R2 vehicles.json, /api/* fallback
 .github/    workflows/daily-timetable.yml: build_day.py -> R2, every night; monitor.yml: check_live.py every 15 minutes
@@ -89,6 +89,8 @@ cd pipeline
 ../.venv/bin/python fetch_ahn.py       # elevation: AHN6 (2026) at 0.5 m, gaps from AHN5, 3.8 GB
 ../.venv/bin/python fetch_trees.py     # the municipal tree register, 20 MB
 ../.venv/bin/python fetch_ortho.py     # aerial photo for roof colours, 0.9 GB
+../.venv/bin/python find_spires.py     # optional: review of the towers 3DBAG misses (data/build/spires/review.html);
+                                       #    the chosen ones go into SPIRES in config.py, before build_tiles.py
 ../.venv/bin/python build_tiles.py --jobs 6   # 6 tiles at a time; about 40 minutes (the terrain comes first, in 2.5 km chunks: 13 minutes)
 ../.venv/bin/python build_lights.py    # -> web/public/data/lights.json: December lights on the Oudegracht and Nieuwegracht
 ../.venv/bin/python build_lamps.py     # -> web/public/data/lamps.json: street lamps (BGT lamp posts, 1,600 requests, and

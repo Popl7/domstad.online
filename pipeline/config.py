@@ -98,6 +98,46 @@ CLOISTER_ID = "kloostergang"
 CLOISTER_BUILT = 1390
 # buildings drawn as meshes of their own, not in the tiles or the far blocks
 LANDMARKS = {DOM_BAG_ID, DOMKERK_BAG_ID}
+# Towers and spires 3DBAG misses (spires.py), chosen from find_spires.py's review (data/build/spires/review.html):
+# BAG id -> {"name": for the reader, "sides": 4 (a pyramid, the default) or 8 (an octagonal spire),
+# "peak": m NAP, where the AHN misses the top, "width": m, a slender mast to the peak instead of a fitted tower}.
+# build_tiles.py puts the tower fitted to the AHN on the building.
+SPIRES: dict[str, dict] = {
+    "0353100000007975": {"name": "Gerbrandytoren, IJsselstein", "width": 3.0},  # the steel mast on its concrete tower
+    "0331100000251904": {"name": "Nicolaaskerk, Benschop"},
+    "0331100000251263": {"name": "Sint-Victor, Benschop"},
+    "0310100000665469": {"name": "Oosterlichtkerk, Bilthoven"},
+    "0311100000002557": {"name": "Kasteel Nijenrode, its tower, Breukelen"},
+    "0311100000005695": {"name": "Pieterskerk, Breukelen"},
+    "0311100000006940": {"name": "Sint-Johanneskerk, Breukelen"},
+    "0311100000006979": {"name": "church, Straatweg, Breukelen"},
+    "0312100000005221": {"name": "church, Stationsweg, Bunnik"},
+    "0344100000061373": {"name": "Onze Lieve Vrouw ten Hemelopneming, De Meern"},
+    "0344100000019378": {"name": "chapel of Kasteel de Haar, Haarzuilens"},
+    "0321100000006826": {"name": "Onze Lieve Vrouw ten Hemelopneming, Houten"},
+    "0321100000006718": {"name": "Pleinkerk, Houten"},
+    "0353100000018336": {"name": "Sint-Nicolaasbasiliek, IJsselstein"},
+    "0333100000016928": {"name": "Maria-Hemelvaartkerk, Maarssen"},
+    "0333100000018737": {"name": "Sint-Pancratius, Maarssen"},
+    "0310100000660351": {"name": "church, Dorpsweg, Maartensdijk"},
+    "0356100000079618": {"name": "Hervormde Kerk, Nieuwegein"},
+    "0356100000083786": {"name": "Sint-Barbarakerk, Nieuwegein"},
+    "0356100000070858": {"name": "Sint-Nicolaaskerk, Nieuwegein"},
+    "0312100000004703": {"name": "Sint-Nicolaaskerk, Odijk"},
+    "0333100000017589": {"name": "church, Tienhoven"},
+    "0344100000054180": {"name": "Catharijnekerk, Utrecht"},
+    "0344100000060298": {"name": "Geertekerk, Utrecht"},
+    "0344100000012229": {"name": "Gertrudiskathedraal, Utrecht"},
+    "0344100000027479": {"name": "Jacobikerk, Utrecht"},
+    "0344100000003044": {"name": "Sint-Martinuskerk, Utrecht"},
+    "0344100000055150": {"name": "Wilhelminakerk, Utrecht"},
+    "0344100000008973": {"name": "Willibrordkerk, Utrecht"},
+    "0344100000021649": {"name": "former Monicakerk, Utrecht"},
+    "0344100000005128": {"name": "former church, Adelaarstraat, Utrecht"},
+    "0344100000022459": {"name": "Sint-Willibrordkerk, Vleuten"},
+    "0310100000670299": {"name": "Hervormde Kerk, Westbroek"},
+    "0355100000739989": {"name": "Oude Kerk, its tower, Zeist"},
+}
 
 PDOK_BGT = "https://api.pdok.nl/lv/bgt/ogc/v1"
 BGT_COLLECTIONS = [

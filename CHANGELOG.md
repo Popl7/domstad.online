@@ -4,6 +4,16 @@ Every finished ticket, newest first. Versions: a minor step per feature, a patch
 Times are Europe/Amsterdam. Entries up to 0.30.1 were written afterwards from the git history and list
 their commits.
 
+## 0.56.0 · 2026-12-14 15:52
+
+**Spires and towers 3DBAG left out (#63).** 3DBAG turns a church tower into a box and drops a narrow spire, so the
+Jacobikerk stopped at 42 m. The towers are now measured in the AHN6 height scan and drawn as a shaft with a pointed
+spire on top of their building: 34 in all, among them the Jacobikerk (now 64 m), the Willibrordkerk, the
+Catharijnekerk, the Geertekerk, the Martinuskerk and the Wilhelminakerk in Utrecht, the Sint-Nicolaasbasiliek in
+IJsselstein (72 m) and the village churches of Breukelen, Maarssen, Benschop, Houten and Nieuwegein, the chapel of
+Kasteel de Haar and the tower of Nijenrode, and the Gerbrandytoren's mast up to 365 m. They show from afar too, and
+clicking one gives its real height.
+
 ## 0.55.1 · 2026-12-14 15:42
 
 **The map's box is kept in one place (#59).** The lon/lat box that decides which vehicles are on the map was written
