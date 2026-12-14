@@ -9,6 +9,10 @@ export const SEATS: Seat[] = ['left', 'driver', 'right'];
 export type InfoTab = 'about' | 'controls' | 'sources';
 export const INFO_TABS: InfoTab[] = ['about', 'controls', 'sources'];
 
+/** The Domkerk's buildings, which get cards of their own: the tower and the church (BAG ids), the nave that
+ *  collapsed in 1674 and the cloister (info rows of their own, pipeline/config.py NAVE_ID and CLOISTER_ID). */
+export const DOMKERK = { tower: '0344100000039864', church: '0344100000069167', nave: 'schip', cloister: 'kloostergang' };
+
 export interface BuildingSel {
   kind: 'building';
   tile: string; // "4_5"
@@ -125,6 +129,8 @@ export const ui = $state({
   line: null as string | null,
   /** the info dialog (InfoDialog.svelte) open on this tab; null: closed */
   info: null as InfoTab | null,
+  /** the Domkerk's nave is shown (as it stood until 1674); ?nave=1 */
+  nave: false,
 });
 
 // shareable view settings: ?hour=21.5&season=snow&pixel=1&cam=x,y,z,tx,tz&v=<vehicle id>&b=..&t=..&s=..
@@ -139,6 +145,7 @@ if (q.has('modes')) {
   for (const m of ['bus', 'tram', 'train'] as Mode[]) ui.show[m] = on.has(m);
 }
 if (q.get('line')) ui.line = q.get('line');
+if (q.get('nave') === '1') ui.nave = true;
 /** Does a vehicle pass the mode and line filters? `show` and `line` are read from ui once per frame. */
 export function passesFilter(mode: Mode, routeName: string | undefined, show: Record<Mode, boolean>, line: string | null) {
   return show[mode] && (!line || routeName?.toLowerCase() === line.toLowerCase());

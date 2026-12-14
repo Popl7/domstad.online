@@ -4,6 +4,17 @@ Every finished ticket, newest first. Versions: a minor step per feature, a patch
 Times are Europe/Amsterdam. Entries up to 0.30.1 were written afterwards from the git history and list
 their commits.
 
+## 0.50.0 · 2026-12-14 12:13
+
+**The Domkerk modelled in detail, its cloister, and the nave as it stood until 1674.** The Domkerk was a rough block
+from the height data; now it is a model of its own (`pipeline/church.py`, measured from the Netherlands3D model of Utrecht
+and photos): the transept, the choir with its apse, aisles and ambulatory, buttresses with pinnacles and flying buttresses,
+dark windows and slate roofs. The cloister around the Pandhof, missing until now, stands around its garden with open
+pointed arches, gables, a parapet and pinnacles. The nave between the transept and the tower, which collapsed in the storm
+of 1 August 1674, can be shown again: a button in the cards of the Dom tower, the Domkerk and the nave, kept in the link
+(`?nave=1`); the trees on and near the Domplein make way for it (also for clicks and shadows). The tower, the church, the
+nave and the cloister each get a card of their own with a few lines about them.
+
 ## 0.49.0 · 2026-12-14 12:11
 
 **King's Day: the Dom lit red, white and blue, two flags on the spire, all-orange bunting.** On King's Day night the tower

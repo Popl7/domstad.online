@@ -1,8 +1,8 @@
-import { BufferAttribute, BufferGeometry, Group, Material, Mesh, Vector3 } from 'three';
+import { BufferAttribute, BufferGeometry, Group, Material, Mesh, Sphere, Vector3 } from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { stats } from '../state.svelte';
-import { tileIndex, tilesPath, type TileIndex } from '../area';
+import { tileIndex, tilesPath, type Landmark, type TileIndex } from '../area';
 
 export interface Tile {
   i: number;
@@ -55,7 +55,6 @@ const LEAN_BLOCK_IN = 2400;
 const BLOCK_SINK = 0.5;  // m: a block lies this far under the detailed tiles (it is hidden where they are drawn: this only covers the seams)
 const MAX_PARALLEL = 4;
 const DOM_TILE = '19_20';   // the tile the Dom stands in (tiles keep their names whatever the map's size)
-const DOM_REACH = 40;       // m: the tower's radius, for leaving it out beyond Eco 2's fog
 
 export class TileManager {
   group = new Group();
@@ -80,13 +79,16 @@ export class TileManager {
   far = Infinity;
   /** Neighbourhoods [buurt, wijk] of the register trees (index.json). */
   areas: [string, string][] = [];
-  /** The Dom tower: a mesh of its own (dom.glb), kept at every distance, so it doesn't change when the tile
-   *  switches between its detailed and far versions or the far block takes over. Its feature id is its row in
-   *  its tile's info file, so a click on it selects the building like any other. */
-  dom?: Mesh;
-  private domId = 0;
+  /** The Dom tower, the Domkerk and the Domkerk's nave (index.json "landmarks"): meshes of their own, kept at
+   *  every distance, so they don't change when the tile switches between its detailed and far versions or the far
+   *  block takes over. Each one's feature id is its row in its tile's info file, so a click on it selects it like
+   *  any building. The nave (toggle "nave") collapsed in 1674: it is shown only on request (setNave). The Domkerk's
+   *  cloister is one too. */
+  private landmarks: { mesh: Mesh; id: number; toggle?: string; reach: Sphere }[] = [];
+  private naveOn = false;
 
-  constructor(private material: Material) {
+  /** depth: the shadow pass's material for the detailed tiles (it leaves out the trees under the nave) */
+  constructor(private material: Material, private depth?: Material) {
     this.group.name = 'city';
   }
 
@@ -105,23 +107,34 @@ export class TileManager {
         if (b) { b.tiles.push(t); t.block = b; }
       }
     }
-    this.loadDom().catch((e) => console.warn('Dom tower', e));
+    // (an index from before the landmarks: only the tower is a mesh of its own)
+    for (const l of idx.landmarks ?? [{ file: 'dom.glb', tile: DOM_TILE }]) {
+      this.loadLandmark(l).catch((e) => console.warn(l.file, e));
+    }
     return idx;
   }
 
-  private async loadDom() {
-    const tile = this.tile(DOM_TILE);
-    const mesh = tile && (await this.mesh(tilesPath('dom.glb')));
+  private async loadLandmark(l: Landmark) {
+    const tile = this.tile(l.tile);
+    const mesh = tile && (await this.mesh(tilesPath(l.file)));
     if (!tile || !mesh) return; // (a map from before dom.glb has the tower in its tiles)
     const attr = mesh.geometry.getAttribute('_attr') as BufferAttribute;
-    this.domId = attr.getZ(0) + attr.getW(0) * 256;
     mesh.castShadow = true;
     mesh.receiveShadow = true;
     mesh.userData = { tile, lod: 0 };
+    mesh.geometry.computeBoundingSphere();
+    const reach = mesh.geometry.boundingSphere!.clone().applyMatrix4(mesh.matrix);
     await this.defer(() => {
-      this.dom = mesh;
+      mesh.visible = !l.toggle || this.naveOn;
+      this.landmarks.push({ mesh, id: attr.getZ(0) + attr.getW(0) * 256, toggle: l.toggle, reach });
       this.group.add(mesh);
     });
+  }
+
+  /** Show or hide the Domkerk's nave. */
+  setNave(on: boolean) {
+    this.naveOn = on;
+    for (const l of this.landmarks) if (l.toggle) l.mesh.visible = on;
   }
 
   /** Call a few times per second with the camera position. */
@@ -147,7 +160,10 @@ export class TileManager {
       if (t.lod0) t.lod0.visible = near;
       if (t.lod1) t.lod1.visible = !(t.lod0 && near) && !fogged;
     }
-    if (this.dom) this.dom.visible = Math.hypot(cam.x, cam.z) - DOM_REACH <= this.far; // (the Dom is the origin)
+    for (const l of this.landmarks) {
+      const c = l.reach.center;
+      l.mesh.visible = (!l.toggle || this.naveOn) && Math.hypot(cam.x - c.x, cam.z - c.z) - l.reach.radius <= this.far;
+    }
     for (const b of this.blocks) {
       const half = this.blockSize / 2;
       const flat = Math.hypot(Math.max(0, Math.abs(cam.x - b.x) - half), Math.max(0, Math.abs(cam.z - b.z) - half));
@@ -222,6 +238,7 @@ export class TileManager {
     // only the detailed tiles cast shadows: the sun's frustum is 1.8 km at most, and what lies beyond the
     // detailed tiles is far enough that its shadow hardly shows
     mesh.castShadow = lod === 0;
+    if (lod === 0 && this.depth) mesh.customDepthMaterial = this.depth;
     mesh.receiveShadow = true;
     mesh.userData = { tile: t, lod };
     mesh.visible = lod === 1 && !t.lod0;
@@ -319,9 +336,10 @@ export class TileManager {
   }
 
   /** The mesh that is drawn now for a tile (the detailed one when both are loaded and it is near), or for a
-   *  building in it when `id` is given: the Dom is not in the tile's meshes. */
+   *  building in it when `id` is given: the Dom tower, the Domkerk and its nave are not in the tile's meshes. */
   shownMesh(t: Tile, id?: number) {
-    if (id !== undefined && this.dom && id === this.domId && t === this.dom.userData.tile) return this.dom;
+    const own = id !== undefined && this.landmarks.find((l) => l.id === id && l.mesh.userData.tile === t);
+    if (own) return own.mesh;
     return t.lod0?.visible ? t.lod0 : t.lod1 ?? t.lod0;
   }
 

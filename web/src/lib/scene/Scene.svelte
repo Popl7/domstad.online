@@ -2,10 +2,10 @@
   import { T, useTask, useThrelte } from '@threlte/core';
   import {
     BufferAttribute, BufferGeometry, Color, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, PerspectiveCamera,
-    Raycaster, Vector2, Vector3,
+    Raycaster, Vector2, Vector3, type Intersection,
   } from 'three';
   import { MapControls } from 'three/examples/jsm/controls/MapControls.js';
-  import { onDestroy, onMount } from 'svelte';
+  import { onDestroy, onMount, untrack } from 'svelte';
   import { createCityMaterial } from './cityMaterial';
   import { palette } from './palette';
   import { TileManager, type Tile } from './tiles';
@@ -32,7 +32,7 @@
   import { decemberLights, fireworks, kingsDay, smoke } from '../calendar';
   import {
     autoEco, currentSeason, ecoChosen, noAutoEco, initialCam, initialPick, initialSeat, initialStop, initialVehicle, photoRoofs, pickKey,
-    disruptionState, sceneDate, stats, ui, view, type Mode, type Seat,
+    disruptionState, DOMKERK, sceneDate, stats, ui, view, type Mode, type Seat,
   } from '../state.svelte';
   import { watchIdle } from '../idle';
   import { writeView } from '../url';
@@ -67,8 +67,8 @@
   world.north = () => { flight.stop(); north.start(); };
   const ride = new RideCamera(camera, controls, renderer.domElement);
 
-  const { material: cityMat, uniforms } = createCityMaterial();
-  const tiles = new TileManager(cityMat);
+  const { material: cityMat, depth: cityDepth, uniforms } = createCityMaterial();
+  const tiles = new TileManager(cityMat, cityDepth);
   const canvasSize = new Vector2();
   const vehicles = new VehicleManager();
   const env = new Environment(scene);
@@ -179,6 +179,14 @@
     uniforms.uPhotoRoof.value = photoRoofs && currentSeason() !== 'snow' ? 1 : 0; // snow still covers them
   });
 
+  // the Domkerk's nave, as it stood until 1674: its mesh, and the trees where it stood hidden
+  $effect(() => {
+    tiles.setNave(ui.nave);
+    uniforms.uNave.value = ui.nave ? 1 : 0;
+    const s = untrack(() => ui.selection);
+    if (!ui.nave && s?.kind === 'building' && s.id === DOMKERK.nave) ui.selection = null;
+  });
+
   // ---------------------------------------------------------------- selection highlight
   const hlMat = new MeshBasicMaterial({
     color: '#ffe066', transparent: true, opacity: 0.55, depthWrite: false,
@@ -256,6 +264,12 @@
   }
 
   // ---------------------------------------------------------------- picking
+  /** Is this hit drawn? The trees where the nave stood (classes 24-26) are left out by the shader while it is shown. */
+  function drawn(h: Intersection) {
+    if (!ui.nave || !h.face) return true;
+    const attr = (h.object as Mesh).geometry.getAttribute('_attr') as BufferAttribute | undefined;
+    return !attr || attr.getX(h.face.a) < 24;
+  }
   const ray = new Raycaster();
   const ndc = new Vector2();
   let down: { x: number; y: number } | null = null;
@@ -276,7 +290,7 @@
     // against it before any instance: vehicles that have since driven out of it couldn't be hit
     for (const m of vehicleMeshes) m.computeBoundingSphere();
     const targets = [...vehicleMeshes, ...tiles.visibleMeshes()];
-    const hit = ray.intersectObjects(targets, false)[0];
+    const hit = ray.intersectObjects(targets, false).find(drawn);
     if (hit && (hit.object as InstancedMesh).isInstancedMesh && hit.instanceId != null) {
       const vid = vehicles.ownerOf(hit.object.userData.mode as Mode, hit.instanceId);
       if (vid) { ui.selection = { kind: 'vehicle', vid }; ui.follow = true; }
@@ -319,7 +333,7 @@
     const v = vehicles.vehicles.get(id);
     if (!v) return false;
     downRay.ray.origin.set(v.x, v.y + ROOF_PROBE, v.z);
-    const first = downRay.intersectObjects(tiles.visibleMeshes(), false)[0];
+    const first = downRay.intersectObjects(tiles.visibleMeshes(), false).find(drawn);
     return !!first && first.point.y > v.y + 4.6; // above the tallest vehicle
   }
 
@@ -471,6 +485,7 @@
     if (pendingPick !== p) return; // clicked something else meanwhile
     pendingPick = null;
     if (!found) { flyToPick = false; return; } // gone since the link was made (or a rebake)
+    if (found.row[0] === DOMKERK.nave) ui.nave = true; // a link to the nave shows it
     hlWant = { tile: found.tile, mid: found.mid };
     select(found.tile, found.mid, found.row);
   }
@@ -508,6 +523,7 @@
       modes: ui.show.bus && ui.show.tram && ui.show.train ? null
         : (['bus', 'tram', 'train'] as Mode[]).filter((m) => ui.show[m]).join(',') || 'none',
       line: ui.line,
+      nave: ui.nave ? '1' : null,
     });
   };
 

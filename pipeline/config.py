@@ -69,6 +69,11 @@ CLS = {
     "dom_rail": 21,   # its two balconies: lighter than the walls
     "dom_roof": 22,   # its spire: dark grey (and the cross)
     "dom_gold": 23,   # the ball on the spire
+    # trees where the Domkerk's nave stood (church.py): drawn as crown / conifer / trunk (cls - 7), hidden
+    # while the nave is shown
+    "crown_nave": 24,
+    "conifer_nave": 25,
+    "trunk_nave": 26,
 }
 
 # The Dom tower: its 3DBAG block is replaced by a detailed model (pipeline/assets/domtoren.stl,
@@ -82,6 +87,17 @@ DOM_ROT_OFFSET = 0.0   # degrees, on top of the fit; the model's passage (its y 
 # which stands at the 70th-percentile roof height
 DOM_EXTRA_HIDE = ["0344100000051237"]
 DOM_BLOCKS = ["0344100000005581", "0344100000039778"]
+# The Domkerk: its 3DBAG block is replaced by our own model (church.py, domkerk.glb), and the nave that
+# collapsed in 1674 is a mesh of its own (schip.glb), shown on request; its info row is NAVE_ID. The cloister
+# (kloostergang.glb, not in 3DBAG) is one too, with its own info row
+DOMKERK_BAG_ID = "0344100000069167"
+NAVE_ID = "schip"
+NAVE_BUILT = 1480
+NAVE_TREES = 5.0   # m: trees this close to the nave (crown edge to its outline) are hidden while it is shown
+CLOISTER_ID = "kloostergang"
+CLOISTER_BUILT = 1390
+# buildings drawn as meshes of their own, not in the tiles or the far blocks
+LANDMARKS = {DOM_BAG_ID, DOMKERK_BAG_ID}
 
 PDOK_BGT = "https://api.pdok.nl/lv/bgt/ogc/v1"
 BGT_COLLECTIONS = [

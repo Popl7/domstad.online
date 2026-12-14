@@ -10,7 +10,7 @@
   import type { RouteInfo } from '../live/transit';
   import { i18n, setLang, tr } from '../i18n.svelte';
   import { search, type Hit } from '../search';
-  import { SEATS, type Mode } from '../state.svelte';
+  import { DOMKERK, SEATS, type Mode } from '../state.svelte';
   import { addressesOf, searchPlaces, summarize, type Address, type PlaceHit } from '../live/bag';
   import InfoDialog from './InfoDialog.svelte';
 
@@ -93,7 +93,7 @@
   let addresses = $state<{ id: string; list: Address[] } | null>(null);
   $effect(() => {
     const s = ui.selection;
-    if (s?.kind !== 'building') return;
+    if (s?.kind !== 'building' || !/^\d+$/.test(s.id)) return; // (the nave and the cloister have no BAG id)
     const id = s.id;
     addressesOf(id).then((list) => { addresses = { id, list }; }).catch(() => {});
   });
@@ -157,7 +157,7 @@
   function titleOf(v: typeof vehicle, s: typeof ui.selection) {
     return v
       ? `${T.vehicleTitle(`${T.modes[v.mode]} ${v.route?.n ?? v.trainType ?? ''}`, v.headsign)} · ${BRAND}`
-      : s?.kind === 'building' ? `${T.buildingTitle(s.year)} · ${BRAND}`
+      : s?.kind === 'building' ? `${domkerkCard(s.id)?.title ?? T.buildingTitle(s.year)} · ${BRAND}`
       : s?.kind === 'tree' ? `${treeName(s) ?? T.tree} · ${BRAND}`
       : s?.kind === 'stop' ? `${stopName(stopGroup?.name ?? s.key)} · ${BRAND}`
       : s?.kind === 'disruptions' ? `${T.disruptionsTitle} · ${BRAND}`
@@ -183,6 +183,15 @@
   const delayText = (d: number) => T.delayText(Math.round(d / 60));
   const ageText = (year: number) => T.age(new Date(now).getFullYear() - year);
   /** In English the scientific name leads (the register only has Dutch and scientific names). */
+  /** The Dom tower, the Domkerk and its nave get a card of their own: a name and a few lines about them. */
+  function domkerkCard(id: string) {
+    const D = T.domkerk;
+    return id === DOMKERK.tower ? { title: D.tower, text: D.towerText, nave: true }
+      : id === DOMKERK.church ? { title: D.church, text: D.churchText, nave: true }
+      : id === DOMKERK.nave ? { title: D.nave, text: D.naveText, nave: true }
+      : id === DOMKERK.cloister ? { title: D.cloister, text: D.cloisterText, nave: false }
+      : null;
+  }
   const treeName = (t: { species: string | null; sci?: string | null }) =>
     (i18n.lang === 'en' ? t.sci ?? t.species : t.species ?? t.sci) ?? null;
   // the species without its cultivar ("Acer campestre 'Elsrijk'" -> "Acer campestre"); Wikipedia's
@@ -332,7 +341,11 @@
     style:--title-h="{titleHeight}px">
     <button class="close" onclick={() => (ui.selection = null)} aria-label={T.close}>×</button>
     {#if ui.selection.kind === 'building'}
-      <h2>{T.building}</h2>
+      {@const dk = domkerkCard(ui.selection.id)}
+      {@const nave = ui.selection.id === DOMKERK.nave}
+      {@const cloister = ui.selection.id === DOMKERK.cloister}
+      <h2>{dk?.title ?? T.building}</h2>
+      {#if dk}<p class="about">{dk.text}</p>{/if}
       {#if addressLines?.total}
         <div class="addresses">
           {#if addressLines.searched}<div class="searched">{addressLines.searched}</div>{/if}
@@ -342,13 +355,31 @@
           {/if}
         </div>
       {/if}
-      <dl>
-        <dt>{T.built}</dt><dd>{ui.selection.year ?? '–'}</dd>
-        <dt>{T.height}</dt><dd>{ui.selection.height} m</dd>
-        <dt>{T.roof}</dt><dd>{T.roofs[ui.selection.roof ?? ''] ?? ui.selection.roof ?? '–'}</dd>
-        <dt>{T.bagId}</dt>
-        <dd><a href={`https://bagviewer.kadaster.nl/lvbag/bag-viewer/?objectId=${ui.selection.id}`} target="_blank" rel="noopener">{ui.selection.id}</a></dd>
-      </dl>
+      {#if nave}
+        <dl>
+          <dt>{T.built}</dt><dd>{T.domkerk.naveBuilt}</dd>
+          <dt>{T.domkerk.naveFell}</dt><dd>{T.domkerk.naveFellDate}</dd>
+          <dt>{T.height}</dt><dd>± {Math.round(ui.selection.height)} m</dd>
+        </dl>
+      {:else if cloister}
+        <dl>
+          <dt>{T.built}</dt><dd>{T.domkerk.cloisterBuilt}</dd>
+          <dt>{T.height}</dt><dd>± {Math.round(ui.selection.height)} m</dd>
+        </dl>
+      {:else}
+        <dl>
+          <dt>{T.built}</dt><dd>{ui.selection.year ?? '–'}</dd>
+          <dt>{T.height}</dt><dd>{ui.selection.height} m</dd>
+          <dt>{T.roof}</dt><dd>{T.roofs[ui.selection.roof ?? ''] ?? ui.selection.roof ?? '–'}</dd>
+          <dt>{T.bagId}</dt>
+          <dd><a href={`https://bagviewer.kadaster.nl/lvbag/bag-viewer/?objectId=${ui.selection.id}`} target="_blank" rel="noopener">{ui.selection.id}</a></dd>
+        </dl>
+      {/if}
+      {#if dk?.nave}
+        <button class="nave" class:on={ui.nave} aria-pressed={ui.nave} onclick={() => (ui.nave = !ui.nave)}>
+          {ui.nave ? T.domkerk.hideNave : T.domkerk.showNave}
+        </button>
+      {/if}
       {@render sharePick()}
     {:else if ui.selection.kind === 'tree'}
       {@const t = ui.selection}

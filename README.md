@@ -82,6 +82,7 @@ cd pipeline
 ../.venv/bin/python build_dom.py       # -> web/public/data/dom.json: the Dom tower's window niches and lantern, lit at night
 node compress.mjs                      # -> web/public/tiles
 # only the Dom tower mesh again: build_tiles.py --dom-only, then node compress.mjs dom.glb
+#   (it also bakes the Domkerk and its nave, church.py: node compress.mjs domkerk.glb schip.glb)
 # one tile again: build_tiles.py --only 19_20, then node compress.mjs 19_20_lod0.glb 19_20_lod1.glb b3_4.glb (b3_4 is the far block of 5 × 5 tiles it is in)
 # only the far-view blocks again: build_tiles.py --far-only --jobs 4, then node compress.mjs $(ls ../data/build/tiles | grep '^b.*glb')
 ../.venv/bin/python build_transit.py   # -> web/public/data/transit.json (prints the Worker BBOX)
@@ -248,6 +249,8 @@ Rollback: `sudo systemctl stop domstad-relay`; the Worker cron takes over within
 - Heights: [AHN](https://www.ahn.nl) (Rijkswaterstaat / Het Waterschapshuis, open data), AHN6 and AHN5 via the [AHN dataroom](https://www.ahn.nl/dataroom)
 - Trees: [Gemeente Utrecht bomenkaart](https://data.overheid.nl/dataset/utrecht-utrecht-geo-bomenkaart-2026) (CC BY 4.0)
 - Dom tower model: [Domtoren / Dom Tower (Utrecht, The Netherlands)](https://www.thingiverse.com/thing:1868604) by [Infi](https://www.thingiverse.com/infi/about) (CC BY-NC-SA), see `pipeline/assets/README.md`
+- Domkerk and its nave (as it stood until 1674, `?nave=1`): our own model (`pipeline/church.py`), measured from
+  the [Netherlands3D](https://netherlands3d.eu) Utrecht model and photos
 - Ground: BGT © [PDOK](https://www.pdok.nl) / Kadaster (CC0)
 - Addresses: BAG (Kadaster) via the [PDOK](https://www.pdok.nl) BAG WFS and Locatieserver, looked up live (CC0)
 - Buses, trams and trains (realtime): [NDOV Loket](https://ndovloket.nl) best-effort streams (CC0) and [OVapi](https://ovapi.nl)

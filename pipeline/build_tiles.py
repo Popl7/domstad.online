@@ -13,7 +13,9 @@ Output (before compression, see compress.mjs):
 
 Roof colours come from the aerial photo per tile (fetch_ortho.py), one colour per building.
 The Dom tower's 3DBAG block is swapped for a detailed model (pipeline/assets/domtoren.stl), baked as
-a mesh of its own: data/build/tiles/dom.glb (left out of the tiles and far blocks).
+a mesh of its own: data/build/tiles/dom.glb (left out of the tiles and far blocks). The Domkerk is our own
+model (church.py): domkerk.glb, its nave that collapsed in 1674 schip.glb and its cloister kloostergang.glb
+(index.json "landmarks"; the nave and the cloister have info rows of their own, after the tile's trees).
 Trees (trees.py) come after a tile's buildings, with ids following theirs.
 
   build_tiles.py [--only 4_5,5_5]   rebuild only these tiles (index.json is left alone)
@@ -35,8 +37,9 @@ from shapely.geometry.polygon import orient
 from shapely.ops import unary_union
 
 from config import (BBOX, BUILD, CELL_ORIGIN, BLOCK, CLS, DOM_BAG_ID, DOM_BLOCKS, DOM_EXTRA_HIDE, DOM_HEIGHT, DOM_MODEL,
-                    DOM_ROT_OFFSET, GROUND_BASE, I0, J0, NX, NY, OUT_DATA, OUT_TILES, OX, OY, RAW, TILE, TILES, tile_bbox,
-                    tile_of)
+                    DOM_ROT_OFFSET, DOMKERK_BAG_ID, CLOISTER_BUILT, CLOISTER_ID, GROUND_BASE, I0, J0, LANDMARKS,
+                    NAVE_BUILT, NAVE_ID, NAVE_TREES, NX, NY, OUT_DATA, OUT_TILES, OX, OY, RAW, TILE, TILES, tile_bbox, tile_of)
+import church
 import dom_parts
 from glb import MeshBuilder, write_glb_parts
 from terrain import Terrain, read_features
@@ -265,7 +268,7 @@ def roof_colour(foot, ortho):
 
 def add_building(mb: MeshBuilder, b, lod: str, fid: int, ortho=None):
     shade = shade_of(b["id"])
-    if b["id"] == DOM_BAG_ID:  # the tower is its own mesh (dom.glb), drawn at every distance
+    if b["id"] in LANDMARKS:  # the Dom tower and the Domkerk are meshes of their own, drawn at every distance
         return
     for kind, rings in b[lod]:
         if not rings:
@@ -300,7 +303,7 @@ def add_far_buildings(mb: MeshBuilder, bl, terrain: Terrain):
     the band's mean roof height: one flat roof in the mean colour of the photo, and single-sided walls."""
     groups = defaultdict(list)
     for b in bl:
-        if b["id"] == DOM_BAG_ID:  # the tower is its own mesh (dom.glb), drawn at every distance
+        if b["id"] in LANDMARKS:  # the Dom tower and the Domkerk are meshes of their own, drawn at every distance
             continue
         poly = unary_union([make_valid(f) for f in b["foot"]])
         if poly.area < FAR_MIN:
@@ -415,6 +418,94 @@ def add_dom(mb: MeshBuilder, b, shade: int, fid: int):
     for (v, f), cls in ((ball, "dom_gold"), (cross, "dom_roof")):
         mb.add(to_scene(v, -GROUND_BASE), f, CLS[cls], shade, fid)
     print("Dom parts:", stats, flush=True)
+
+
+# ---------------------------------------------------------------- the Domkerk and its nave (church.py)
+NAVE_FOOT = church.nave_footprint()
+CLOISTER_FOOT = church.cloister_footprint()
+NAVE_TREE = {CLS["crown"]: CLS["crown_nave"], CLS["conifer"]: CLS["conifer_nave"], CLS["trunk"]: CLS["trunk_nave"]}
+
+
+def add_church_parts(mb: MeshBuilder, parts: church.Parts, shade: int, fid: int):
+    tris, cls = church.rd_tris(parts)
+    for name in sorted(set(cls)):
+        rd = tris[cls == name].reshape(-1, 3)
+        mb.add(to_scene(rd, -GROUND_BASE), np.arange(len(rd), dtype=np.uint32).reshape(-1, 3), CLS[name], shade, fid)
+
+
+def add_domkerk(mb: MeshBuilder, b, fid: int):
+    """The Domkerk (our model, domkerk.glb): a mesh of its own, like the tower, picked as its 3DBAG building."""
+    foot = unary_union([make_valid(f) for f in b["foot"]])
+    model = church.church_footprint()
+    print(f"Domkerk: footprint {model.intersection(foot).area / foot.area:.0%} of 3DBAG's covered, "
+          f"{model.difference(foot).area:.0f} m2 outside it", flush=True)
+    add_church_parts(mb, church.domkerk(b["ground"]), shade_of(b["id"]), fid)
+
+
+def add_nave(mb: MeshBuilder, ground: float, fid: int):
+    """The nave as it stood until 1674 (schip.glb), with the info row extra_rows()[0]."""
+    add_church_parts(mb, church.nave(ground), shade_of(NAVE_ID), fid)
+
+
+def add_cloister(mb: MeshBuilder, ground: float, fid: int):
+    """The cloister around the Pandhof (kloostergang.glb), with the info row extra_rows()[1]."""
+    add_church_parts(mb, church.cloister(ground), shade_of(CLOISTER_ID), fid)
+
+
+def extra_rows(ground: float):
+    """The info rows of the nave and the cloister (no BAG ids), after the trees of the church's tile."""
+    return [[NAVE_ID, NAVE_BUILT, round(church.RIDGE - ground, 1), None],
+            [CLOISTER_ID, CLOISTER_BUILT, round(church.CLOISTER_EAVE[1] - ground, 1), None]]
+
+
+def under_nave(t) -> bool:
+    """Is this tree (RD x, y, crown radius r) in the nave or close to it (NAVE_TREES)?"""
+    return NAVE_FOOT.distance(shapely.Point(t["x"], t["y"])) < t["r"] + NAVE_TREES
+
+
+def landmarks(buildings):
+    """index.json's "landmarks": the meshes of their own, with the tile whose info file has their row."""
+    tile = {b["id"]: f"{i}_{j}" for (i, j), bl in buildings.items() for b in bl if b["id"] in LANDMARKS}
+    out = []
+    if DOM_BAG_ID in tile:
+        out.append({"file": "dom.glb", "tile": tile[DOM_BAG_ID]})
+    if DOMKERK_BAG_ID in tile:
+        out += [{"file": "domkerk.glb", "tile": tile[DOMKERK_BAG_ID]},
+                {"file": "schip.glb", "tile": tile[DOMKERK_BAG_ID], "toggle": "nave"},
+                {"file": "kloostergang.glb", "tile": tile[DOMKERK_BAG_ID]}]
+    return out
+
+
+def bake_extras(ground: float, fid: int):
+    """schip.glb with feature id fid, kloostergang.glb with fid + 1."""
+    for add, name, f in ((add_nave, "schip.glb", fid), (add_cloister, "kloostergang.glb", fid + 1)):
+        mb = MeshBuilder()
+        add(mb, ground, f)
+        mb.write(TILES_OUT / name)
+
+
+def bake_church(buildings):
+    """--dom-only: domkerk.glb, schip.glb and kloostergang.glb, the rows of the nave and the cloister in their tile's
+    info file, "landmarks" in index.json.
+    (Trees under the nave get their classes when their tiles are built.)"""
+    for (i, j), bl in buildings.items():
+        for k, b in enumerate(bl):
+            if b["id"] != DOMKERK_BAG_ID:
+                continue
+            mb = MeshBuilder()
+            add_domkerk(mb, b, k + 1)
+            mb.write(TILES_OUT / "domkerk.glb")
+            info_path = OUT_TILES / f"{i}_{j}.json"
+            info = json.loads(info_path.read_text())
+            info = [r for r in info if r[0] not in (NAVE_ID, CLOISTER_ID)] + extra_rows(b["ground"])
+            info_path.write_text(json.dumps(info, separators=(",", ":")))
+            bake_extras(b["ground"], len(info) - 1)
+            print(f"-> domkerk.glb, schip.glb, kloostergang.glb; rows {len(info) - 1}, {len(info)} of {info_path}")
+    index_path = OUT_TILES / "index.json"
+    if index_path.exists():
+        index = json.loads(index_path.read_text())
+        index["landmarks"] = landmarks(buildings)
+        index_path.write_text(json.dumps(index, separators=(",", ":")))
 
 
 # ---------------------------------------------------------------- ground
@@ -654,13 +745,14 @@ def build_tile(ij):
         b["roof_rgb"] = roof_colour(b["foot"], ortho)
     near = [(i + di, j + dj) for di in (-1, 0, 1) for dj in (-1, 0, 1)]
     feet = [f for t in near for b in buildings.get(t, []) for f in b["foot"]]
-    trees = plant(i, j, terrain, feet + [f for t in near for f in unbuilt.get(t, [])],
+    trees = plant(i, j, terrain, feet + [f for t in near for f in unbuilt.get(t, [])] + [CLOISTER_FOOT],
                   [r for t in near for r in register.get(t, [])])
     if trees:
         xy = np.array([[t["x"], t["y"]] for t in trees])
         for t, g in zip(trees, terrain.ground_at(xy)):
             t["sx"], t["sz"], t["ground"] = t["x"] - OX, -(t["y"] - OY), float(g)
-    assert len(bl) + len(trees) < 65536, "ids are 16 bit"
+            t["nave"] = under_nave(t)
+    assert len(bl) + len(trees) + 2 < 65536, "ids are 16 bit"
     far_only = CTX.get("far_only", False)  # --far-only: only the far-view parts of the blocks (b*.glb) change
     for lod, simp in (("lod0", 0.0), ("lod1", 0.8), ("lod2", 4.0)):
         if far_only and lod != "lod2":
@@ -677,6 +769,8 @@ def build_tile(ij):
             if lod != "lod0" and t["h"] < (LOD2_MIN if far else LOD1_MIN):
                 continue
             for cls, v, f in tree_parts(t, t["ground"], "lod0" if lod == "lod0" else "lod1"):
+                if t["nave"]:
+                    cls = NAVE_TREE.get(cls, cls)
                 mb.add(v, f, cls, shade_of(f"{t['x']},{t['y']}"), 0 if far else len(bl) + k + 1)
         if far:  # merged into a block of tiles afterwards (build_blocks)
             if not mb.empty:
@@ -688,6 +782,14 @@ def build_tile(ij):
             mb = MeshBuilder()
             add_dom(mb, b, shade_of(b["id"]), k + 1)
             mb.write(TILES_OUT / "dom.glb")
+    extra = []
+    for k, b in enumerate(bl):  # the Domkerk, and its nave and cloister: their rows after the trees
+        if b["id"] == DOMKERK_BAG_ID and not far_only:
+            mb = MeshBuilder()
+            add_domkerk(mb, b, k + 1)
+            mb.write(TILES_OUT / "domkerk.glb")
+            extra = extra_rows(b["ground"])
+            bake_extras(b["ground"], len(bl) + len(trees) + 1)
     x0, y0, x1, y1 = tile_bbox(i, j)
     entry = {"i": i, "j": j, "x": (x0 + x1) / 2 - OX, "z": -((y0 + y1) / 2 - OY), "n": len(bl)}
     if far_only:
@@ -696,6 +798,7 @@ def build_tile(ij):
     info += [["t", (r := t["rec"] or {}).get("nr"), r.get("year"), t["h"], r.get("nl"), r.get("sci"),
               area_of.get((r.get("buurt"), r.get("wijk")))]
              for t in trees]
+    info += extra
     (OUT_TILES / f"{i}_{j}.json").write_text(json.dumps(info, separators=(",", ":")))
     n_reg = sum(t["rec"] is not None for t in trees)
     return entry, f"tile {i}_{j}: {len(bl)} buildings, {n_reg} + {len(trees) - n_reg} trees, {len(items)} ground polys"
@@ -732,7 +835,9 @@ def main():
     only = set(args.only.split(",")) if args.only else None
     TILES_OUT.mkdir(parents=True, exist_ok=True)
     if args.dom_only:
-        for bl in load_buildings().values():
+        buildings = load_buildings()
+        bake_church(buildings)
+        for bl in buildings.values():
             for k, b in enumerate(bl):  # (k + 1: its row in its tile's info file, the id the client picks it by)
                 if b["id"] == DOM_BAG_ID:
                     mb = MeshBuilder()
@@ -780,6 +885,7 @@ def main():
     (OUT_TILES / "index.json").write_text(json.dumps({
         "tile": TILE, "nx": NX, "ny": NY, "i0": I0, "j0": J0, "origin_rd": [OX, OY],
         "bbox_rd": BBOX, "classes": CLS, "areas": areas, "tiles": index, "block": BLOCK, "blocks": blocks,
+        "landmarks": landmarks(buildings),
     }, indent=1))
 
 

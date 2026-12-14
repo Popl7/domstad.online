@@ -1,4 +1,4 @@
-import { Color, MeshLambertMaterial } from 'three';
+import { Color, MeshDepthMaterial, MeshLambertMaterial, RGBADepthPacking } from 'three';
 import { CLASSES } from './palette';
 import { BANDS, CHURCH_FROM, DOM_AXIS } from './domLights';
 
@@ -16,6 +16,7 @@ export function createCityMaterial() {
     uWinColor: { value: new Color(1.0, 0.78, 0.45) },    // their light (December: warmer)
     uDomFlood: { value: [new Color(), new Color(), new Color(), new Color()] }, // floodlight on the Dom's stone at night: the tower's bands (domLights BANDS), the church
     uPhotoRoof: { value: 0 }, // 1: roofs take their colour from the aerial photo (_roof), as is
+    uNave: { value: 0 },      // 1: the Domkerk's nave is shown: the trees where it stood (classes 24-26) are not
   };
   const mat = new MeshLambertMaterial({ flatShading: true });
   mat.onBeforeCompile = (shader) => {
@@ -52,6 +53,7 @@ uniform float uLit;
 uniform vec3 uWinColor;
 uniform vec3 uDomFlood[4];
 uniform float uPhotoRoof;
+uniform float uNave;
 varying vec4 vRoof;
 varying float vCls;
 varying float vShade;
@@ -61,6 +63,7 @@ float h13(vec3 p) { p = fract(p * 0.1031); p += dot(p, p.yzx + 33.33); return fr
       .replace(
         'vec4 diffuseColor = vec4( diffuse, opacity );',
         `int cls = int(vCls + 0.5);
+if (cls >= 24) { if (uNave > 0.5) discard; cls -= 7; } // trees where the nave stood: crown, conifer, trunk
 vec3 base = uPalette[cls];
 if (cls == 9 && fract(vShade * 37.0) > 0.55) { cls = 15; base = uPalette[15]; }
 if (cls == 8 && fract(vShade * 53.0) > 0.6) base = mix(base, vec3(0.22, 0.23, 0.25), 0.7);
@@ -99,6 +102,19 @@ if (cls == 4) totalEmissiveRadiance += vec3(0.02, 0.05, 0.09) * (1.0 - uNight);`
       );
     }
   };
-  mat.customProgramCacheKey = () => 'utrecht-city-v6';
-  return { material: mat, uniforms };
+  mat.customProgramCacheKey = () => 'utrecht-city-v7';
+
+  // the shadow pass: the trees hidden under the nave cast no shadow either (for the detailed tiles, which cast them)
+  const depth = new MeshDepthMaterial({ depthPacking: RGBADepthPacking });
+  depth.onBeforeCompile = (shader) => {
+    shader.uniforms.uNave = uniforms.uNave;
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute vec4 _attr;\nvarying float vCls;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvCls = _attr.x;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform float uNave;\nvarying float vCls;')
+      .replace('void main() {', 'void main() {\n\tif (uNave > 0.5 && vCls > 23.5) discard;');
+  };
+  depth.customProgramCacheKey = () => 'utrecht-city-depth-v1';
+  return { material: mat, depth, uniforms };
 }

@@ -13,7 +13,13 @@ export interface TileIndex {
   /** Far-view blocks (LOD2) of `block` x `block` tiles: bx, by and the middle of the block (scene metres). */
   block?: number;
   blocks?: { bx: number; by: number; x: number; z: number }[];
+  /** Meshes of their own (the Dom tower, the Domkerk, its nave and cloister): the file, and the tile whose info file
+   *  has its row. */
+  landmarks?: Landmark[];
 }
+
+/** toggle "nave": the Domkerk's nave, shown only on request. */
+export interface Landmark { file: string; tile: string; toggle?: string }
 
 /** m: the scene is a square this far around the Dom on each side (index.json, from pipeline/config.py HALF).
  *  Until the index is in it is the 5 x 5 km default. */

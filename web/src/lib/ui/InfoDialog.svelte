@@ -42,6 +42,7 @@
     { what: T.src.timetable, by: [src('OVapi', 'https://gtfs.ovapi.nl')] },
     { what: T.src.trains, by: [src('NS', 'https://apiportal.ns.nl')] },
     { what: T.src.dom, by: [src('Infi', 'https://www.thingiverse.com/thing:1868604', 'CC BY-NC-SA')] },
+    { what: T.src.church, by: [src(T.src.churchBy, 'https://netherlands3d.eu')] },
   ]);
 </script>
 
