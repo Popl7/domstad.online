@@ -4,6 +4,14 @@ Every finished ticket, newest first. Versions: a minor step per feature, a patch
 Times are Europe/Amsterdam. Entries up to 0.30.1 were written afterwards from the git history and list
 their commits.
 
+## 0.54.0 · 2026-12-14 15:23
+
+**Checks before every deploy.** Every push to `develop` now runs on GitHub: type checks and a production build of the
+site, type checks and a dry-run bundle of the Worker, and new tests for the parts that would break without anyone
+noticing: decoding the GTFS-realtime feed (Worker and relay), the relay's reading of KV6 bus positions, KV17
+cancellations, NS train positions and departure boards, and share links. Nothing changes on the site itself, except
+that a link with an unreadable `?hour=` now opens at the current time instead of a broken one.
+
 ## 0.53.0 · 2026-12-14 15:16
 
 **Lamp masts along the motorways and canals.** The 4,100 lamp masts of Rijkswaterstaat now stand along the A2, A12,

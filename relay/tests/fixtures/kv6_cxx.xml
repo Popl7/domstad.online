@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Trimmed from a real NDOV KV6 message (CXX, prefixed namespace); the DELAY was moved to the same journey. -->
+<tmi8:VV_TM_PUSH xmlns:tmi8="http://bison.connekt.nl/tmi8/kv6/msg">
+<tmi8:SubscriberID>KV6OPG</tmi8:SubscriberID>
+<tmi8:Version>BISON 8.1.2.0</tmi8:Version>
+<tmi8:DossierName>KV6posinfo</tmi8:DossierName>
+<tmi8:Timestamp>2026-12-09T09:15:18+01:00</tmi8:Timestamp>
+<tmi8:KV6posinfo>
+<tmi8:ONROUTE>
+<tmi8:dataownercode>CXX</tmi8:dataownercode>
+<tmi8:lineplanningnumber>Z461</tmi8:lineplanningnumber>
+<tmi8:operatingday>2026-12-09</tmi8:operatingday>
+<tmi8:journeynumber>22</tmi8:journeynumber>
+<tmi8:reinforcementnumber>0</tmi8:reinforcementnumber>
+<tmi8:timestamp>2026-12-09T09:15:17+01:00</tmi8:timestamp>
+<tmi8:source>VEHICLE</tmi8:source>
+<tmi8:vehiclenumber>2132</tmi8:vehiclenumber>
+<tmi8:punctuality>183</tmi8:punctuality>
+<tmi8:rd-x>87440</tmi8:rd-x>
+<tmi8:rd-y>426999</tmi8:rd-y>
+</tmi8:ONROUTE>
+<tmi8:ONROUTE>
+<tmi8:dataownercode>CXX</tmi8:dataownercode>
+<tmi8:lineplanningnumber>U073</tmi8:lineplanningnumber>
+<tmi8:operatingday>2026-12-09</tmi8:operatingday>
+<tmi8:journeynumber>26</tmi8:journeynumber>
+<tmi8:reinforcementnumber>0</tmi8:reinforcementnumber>
+<tmi8:omloopnumber>80707</tmi8:omloopnumber>
+<tmi8:userstopcode>50000830</tmi8:userstopcode>
+<tmi8:passagesequencenumber>0</tmi8:passagesequencenumber>
+<tmi8:timestamp>2026-12-09T09:15:17+01:00</tmi8:timestamp>
+<tmi8:source>VEHICLE</tmi8:source>
+<tmi8:vehiclenumber>9638</tmi8:vehiclenumber>
+<tmi8:punctuality>77</tmi8:punctuality>
+<tmi8:distancesincelastuserstop>518</tmi8:distancesincelastuserstop>
+<tmi8:rd-x>134219</tmi8:rd-x>
+<tmi8:rd-y>456523</tmi8:rd-y>
+</tmi8:ONROUTE>
+<tmi8:DELAY>
+<tmi8:dataownercode>CXX</tmi8:dataownercode>
+<tmi8:lineplanningnumber>U073</tmi8:lineplanningnumber>
+<tmi8:operatingday>2026-12-09</tmi8:operatingday>
+<tmi8:journeynumber>26</tmi8:journeynumber>
+<tmi8:reinforcementnumber>0</tmi8:reinforcementnumber>
+<tmi8:timestamp>2026-12-09T09:15:18+01:00</tmi8:timestamp>
+<tmi8:source>SERVER</tmi8:source>
+<tmi8:punctuality>197</tmi8:punctuality>
+<tmi8:userstopcode>60003770</tmi8:userstopcode>
+</tmi8:DELAY>
+</tmi8:KV6posinfo>
+</tmi8:VV_TM_PUSH>

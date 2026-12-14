@@ -1,10 +1,9 @@
 import type { Disruption } from './live/disruptions';
+import { parseView, type Pick, type Seat } from './url';
 
 export type Season = 'spring' | 'summer' | 'autumn' | 'winter' | 'snow';
 export type Mode = 'bus' | 'tram' | 'train';
-/** Where you sit when riding along in the front car: the driver's seat, or a window seat on either side. */
-export type Seat = 'driver' | 'left' | 'right';
-export const SEATS: Seat[] = ['left', 'driver', 'right'];
+export { SEATS, type Pick, type Seat } from './url';
 /** The tabs of the info dialog. */
 export type InfoTab = 'about' | 'controls' | 'sources';
 export const INFO_TABS: InfoTab[] = ['about', 'controls', 'sources'];
@@ -136,43 +135,34 @@ export const ui = $state({
 // shareable view settings: ?hour=21.5&season=snow&pixel=1&cam=x,y,z,tx,tz&v=<vehicle id>&b=..&t=..&s=..
 // (cam, v, b, t, s and hour are kept up to date by url.ts)
 const q = new URLSearchParams(location.search);
-if (q.has('hour')) { ui.timeMode = 'manual'; ui.hour = Number(q.get('hour')); }
+const shared = parseView(location.search);
+if (shared.hour != null) { ui.timeMode = 'manual'; ui.hour = shared.hour; }
 if (q.has('season')) ui.season = q.get('season') as Season;
 if (q.has('pixel')) ui.pixel = Number(q.get('pixel'));
 // ?modes=bus,tram: only those modes drawn; ?line=12: only that line
-if (q.has('modes')) {
-  const on = new Set(q.get('modes')!.split(','));
-  for (const m of ['bus', 'tram', 'train'] as Mode[]) ui.show[m] = on.has(m);
-}
-if (q.get('line')) ui.line = q.get('line');
-if (q.get('nave') === '1') ui.nave = true;
+if (shared.modes) for (const m of ['bus', 'tram', 'train'] as Mode[]) ui.show[m] = shared.modes.has(m);
+if (shared.line) ui.line = shared.line;
+if (shared.nave) ui.nave = true;
 /** Does a vehicle pass the mode and line filters? `show` and `line` are read from ui once per frame. */
 export function passesFilter(mode: Mode, routeName: string | undefined, show: Record<Mode, boolean>, line: string | null) {
   return show[mode] && (!line || routeName?.toLowerCase() === line.toLowerCase());
 }
 /** ?kiosk: a wall display nobody touches; never goes idle (idle.ts) */
 export const kiosk = q.has('kiosk');
-export const initialCam = q.get('cam')?.split(',').map(Number);
+/** Camera from a shared link: x, y, z, target x, target z. */
+export const initialCam = shared.cam ?? undefined;
 /** Vehicle to find and follow once the live data is in (a shared link). */
-export const initialVehicle = q.get('v');
+export const initialVehicle = shared.v;
 /** ?seat=driver|left|right with ?v=: ride along in that seat once the vehicle is found. */
-export const initialSeat = SEATS.find((s) => s === q.get('seat')) ?? null;
-/** Building or tree to select once its tile is in (a shared link): ?b=4_5:<BAG id>, ?t=4_5:<tree number>,
- *  or ?t=4_5:~<feature id> for a tree that is only in the height data (no number; valid for this bake). */
-export interface Pick { kind: 'building' | 'tree'; tile: string; key: string }
-export const initialPick: Pick | null = (() => {
-  for (const [k, kind] of [['b', 'building'], ['t', 'tree']] as const) {
-    const m = q.get(k)?.match(/^(\d+_\d+):(~?\d+|[a-z]+)$/);
-    if (m) return { kind, tile: m[1], key: m[2] };
-  }
-  return null;
-})();
+export const initialSeat: Seat | null = shared.seat;
+/** Building or tree to select once its tile is in (a shared link), see Pick. */
+export const initialPick: Pick | null = shared.pick;
 /** The link key of a selected building or tree. */
 export function pickKey(s: BuildingSel | TreeSel) {
   return `${s.tile}:${s.kind === 'building' ? s.id : s.nr ?? `~${s.mid}`}`;
 }
 /** Stop or station whose departure board to open once the timetable is in (a shared link): ?s=<stop name>. */
-export const initialStop = q.get('s');
+export const initialStop = shared.s;
 /** Roofs in their real colour from the PDOK aerial photo; ?roofs=palette for the stylised colours. */
 export const photoRoofs = q.get('roofs') !== 'palette';
 

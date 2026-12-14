@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Hand-written InfoPlus DVS departure (no real one was captured): only the elements relay.on_dvs reads,
+     with the shape of the real feed. Train 3083 Utrecht Centraal, 5 min late, platform 5 -> 7, now ends at
+     Arnhem Centraal instead of Nijmegen, with a platform change (20) and a replacement bus note (50). -->
+<PutReisInformatieBoodschapIn xmlns="urn:ndov:cdm:trein:reisinformatie:messages:dynamischevertrekstaat:1"
+    xmlns:ns2="urn:ndov:cdm:trein:reisinformatie:data:4">
+  <ns2:ReisInformatieProductDVS Versie="6.2">
+    <ns2:DynamischeVertrekStaat>
+      <ns2:RitId>3083</ns2:RitId>
+      <ns2:RitDatum>2026-12-09</ns2:RitDatum>
+      <ns2:RitStation>
+        <ns2:StationCode>UT</ns2:StationCode>
+        <ns2:LangeNaam>Utrecht Centraal</ns2:LangeNaam>
+      </ns2:RitStation>
+      <ns2:Trein>
+        <ns2:TreinNummer>3083</ns2:TreinNummer>
+        <ns2:TreinSoort Code="IC">Intercity</ns2:TreinSoort>
+        <ns2:TreinStatus>2</ns2:TreinStatus>
+        <ns2:TreinEindBestemming InfoStatus="Gepland">
+          <ns2:StationCode>NM</ns2:StationCode>
+          <ns2:LangeNaam>Nijmegen</ns2:LangeNaam>
+        </ns2:TreinEindBestemming>
+        <ns2:TreinEindBestemming InfoStatus="Actueel">
+          <ns2:StationCode>AH</ns2:StationCode>
+          <ns2:LangeNaam>Arnhem Centraal</ns2:LangeNaam>
+        </ns2:TreinEindBestemming>
+        <ns2:VertrekTijd InfoStatus="Gepland">2026-12-09T08:20:00.000Z</ns2:VertrekTijd>
+        <ns2:VertrekTijd InfoStatus="Actueel">2026-12-09T08:25:00.000Z</ns2:VertrekTijd>
+        <ns2:TreinVertrekSpoor InfoStatus="Gepland">
+          <ns2:SpoorNummer>5</ns2:SpoorNummer>
+        </ns2:TreinVertrekSpoor>
+        <ns2:TreinVertrekSpoor InfoStatus="Actueel">
+          <ns2:SpoorNummer>7</ns2:SpoorNummer>
+        </ns2:TreinVertrekSpoor>
+        <ns2:Wijziging>
+          <ns2:WijzigingType>20</ns2:WijzigingType>
+        </ns2:Wijziging>
+        <ns2:Wijziging>
+          <ns2:WijzigingType>50</ns2:WijzigingType>
+          <ns2:WijzigingOorzaakKort>werkzaamheden</ns2:WijzigingOorzaakKort>
+        </ns2:Wijziging>
+      </ns2:Trein>
+    </ns2:DynamischeVertrekStaat>
+  </ns2:ReisInformatieProductDVS>
+</PutReisInformatieBoodschapIn>

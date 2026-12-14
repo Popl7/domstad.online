@@ -1,0 +1,24 @@
+<VV_TM_PUSH xmlns="http://bison.connekt.nl/tmi8/kv17/msg">
+  <SubscriberID>NDOVLOKET</SubscriberID>
+  <Version>8.5.0</Version>
+  <DossierName>KV17cvlinfo</DossierName>
+  <Timestamp>2026-12-09T09:16:02+01:00</Timestamp>
+  <KV17cvlinfo>
+    <KV17JOURNEY>
+      <dataownercode>CXX</dataownercode>
+      <lineplanningnumber>U066</lineplanningnumber>
+      <operatingday>2026-12-09</operatingday>
+      <journeynumber>13</journeynumber>
+      <reinforcementnumber>0</reinforcementnumber>
+    </KV17JOURNEY>
+    <KV17MUTATEJOURNEY>
+      <timestamp>2026-12-09T09:16:02+01:00</timestamp>
+      <CANCEL>
+        <reasontype>1</reasontype>
+        <subreasontype>0_1</subreasontype>
+        <advicetype>1</advicetype>
+        <subadvicetype>0</subadvicetype>
+      </CANCEL>
+    </KV17MUTATEJOURNEY>
+  </KV17cvlinfo>
+</VV_TM_PUSH>

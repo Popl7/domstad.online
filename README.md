@@ -174,6 +174,20 @@ The address bar follows the view (`cam`, `v`, `seat`, `b`, `t`, `s`, `modes`, `l
 | `?lod0=800`, `?lod1=2000`, `?block=3000` | try other distances (metres, 200–8000) within which the detailed tiles, their simpler versions and the far-view blocks load |
 | `?debug=1\|albedo\|noshadow\|disruption` | debug views; exposes `window.__u` (`disruption` adds a test railway fault) |
 
+### Checks
+
+GitHub runs these on every push to `develop` and on pull requests (`.github/workflows/ci.yml`); run them before a deploy:
+
+```sh
+cd web && npm run check && npm test && npm run build       # types, tests, production build
+cd ../worker && npm run check && npm test                  # types, tests (GTFS-realtime decoding)
+cd .. && pip install -r relay/requirements-dev.txt && python -m pytest relay/tests   # the relay's parsers
+```
+
+The tests cover what would break silently: the protobuf decoders of the Worker and the relay, the relay's KV6,
+KV17, NS and departure-board parsing (fixtures in `relay/tests/fixtures/`, most trimmed from real NDOV messages), and the
+share links (`web/src/lib/url.ts`).
+
 ## Deploy
 
 The site runs on Cloudflare's free plan: a Worker for the site and cron, and an R2 bucket served at
@@ -206,6 +220,8 @@ The site runs on Cloudflare's free plan: a Worker for the site and cron, and an 
 ```sh
 cd web && npm run build && cd ../worker && npx wrangler deploy
 ```
+
+Deploy a commit whose `ci` run on GitHub is green (or run the checks above first).
 
 The production build reads the live data from `VITE_DATA_BASE` (`https://data.domstad.online`, set in
 `web/.env.production`), straight from R2 with no Worker requests. If that fails, it falls back to the

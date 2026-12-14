@@ -6,6 +6,8 @@
  * ?line=12 (only that line drawn), ?seat=driver|left|right (riding along in the ?v= vehicle; no ?cam= then),
  * ?nave=1 (the Domkerk's nave shown, as it stood until 1674).
  * Other parameters (season, pixel, eco, debug, ...) are left as they are.
+ *
+ * encodeSearch and parseView are pure (no window), so they can be tested; writeView applies the result.
  */
 export interface ViewState {
   cam: string | null;
@@ -20,17 +22,67 @@ export interface ViewState {
   nave: string | null;
 }
 
+/** Where you sit when riding along in the front car: the driver's seat, or a window seat on either side. */
+export type Seat = 'driver' | 'left' | 'right';
+export const SEATS: Seat[] = ['left', 'driver', 'right'];
+
+/** Building or tree to select from a shared link: ?b=4_5:<BAG id>, ?t=4_5:<tree number>,
+ *  or ?t=4_5:~<feature id> for a tree that is only in the height data (no number; valid for this bake). */
+export interface Pick { kind: 'building' | 'tree'; tile: string; key: string }
+
+/** What a shared link asks for. Absent or invalid values are null. */
+export interface SharedView {
+  /** camera x, y, z, target x, target z: only when all five are numbers */
+  cam: number[] | null;
+  v: string | null;
+  hour: number | null;
+  pick: Pick | null;
+  s: string | null;
+  /** the modes to draw (?modes=bus,tram); null: all */
+  modes: Set<string> | null;
+  line: string | null;
+  seat: Seat | null;
+  nave: boolean;
+}
+
 // URLSearchParams.toString() escapes ':' and ',', which makes ids and camera values unreadable
 const enc = (s: string) => encodeURIComponent(s).replace(/%3A/gi, ':').replace(/%2C/gi, ',');
 
-export function writeView(view: ViewState) {
-  const q = new URLSearchParams(location.search);
+/** The query string (with its '?', or '' when empty) for `search` with the view's parameters set or removed. */
+export function encodeSearch(search: string, view: ViewState): string {
+  const q = new URLSearchParams(search);
   for (const [k, val] of Object.entries(view)) {
     if (val == null) q.delete(k);
     else q.set(k, val);
   }
-  const search = [...q].map(([k, val]) => `${enc(k)}=${enc(val)}`).join('&');
-  const url = `${location.pathname}${search ? `?${search}` : ''}${location.hash}`;
+  const out = [...q].map(([k, val]) => `${enc(k)}=${enc(val)}`).join('&');
+  return out ? `?${out}` : '';
+}
+
+export function parseView(search: string): SharedView {
+  const q = new URLSearchParams(search);
+  const cam = q.get('cam')?.split(',').map(Number);
+  let pick: Pick | null = null;
+  for (const [k, kind] of [['b', 'building'], ['t', 'tree']] as const) {
+    const m = q.get(k)?.match(/^(\d+_\d+):(~?\d+|[a-z]+)$/);
+    if (m) { pick = { kind, tile: m[1], key: m[2] }; break; }
+  }
+  const hour = q.get('hour');
+  return {
+    cam: cam?.length === 5 && cam.every(Number.isFinite) ? cam : null,
+    v: q.get('v'),
+    hour: hour != null && hour !== '' && Number.isFinite(Number(hour)) ? Number(hour) : null,
+    pick,
+    s: q.get('s'),
+    modes: q.has('modes') ? new Set(q.get('modes')!.split(',')) : null,
+    line: q.get('line') || null,
+    seat: SEATS.find((s) => s === q.get('seat')) ?? null,
+    nave: q.get('nave') === '1',
+  };
+}
+
+export function writeView(view: ViewState) {
+  const url = `${location.pathname}${encodeSearch(location.search, view)}${location.hash}`;
   if (url !== `${location.pathname}${location.search}${location.hash}`) history.replaceState(history.state, '', url);
 }
 
