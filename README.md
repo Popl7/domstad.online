@@ -82,6 +82,7 @@ cd pipeline
 ../.venv/bin/python build_dom.py       # -> web/public/data/dom.json: the Dom tower's window niches and lantern, lit at night
 node compress.mjs                      # -> web/public/tiles
 # one tile again: build_tiles.py --only 19_20, then node compress.mjs 19_20_lod0.glb 19_20_lod1.glb b3_4.glb (b3_4 is the far block of 5 × 5 tiles it is in)
+# only the far-view blocks again: build_tiles.py --far-only --jobs 4, then node compress.mjs $(ls ../data/build/tiles | grep '^b.*glb')
 ../.venv/bin/python build_transit.py   # -> web/public/data/transit.json (prints the Worker BBOX)
 ../.venv/bin/python build_day.py       # -> data/out/ + web/public/data/day-YYYYMMDD.json, today + tomorrow
 ```

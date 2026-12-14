@@ -4,6 +4,17 @@ Every finished ticket, newest first. Versions: a minor step per feature, a patch
 Times are Europe/Amsterdam. Entries up to 0.30.1 were written afterwards from the git history and list
 their commits.
 
+## 0.47.10 · 2026-12-14 10:54
+
+**The far view no longer sticks out of the detail.** The coarse far-view meshes were always drawn under the detailed tiles,
+only 3 m lower, and a long building with one tall part (Infi's, 460 m long, 33 m at its highest) was flattened to its
+highest point all along: a grey slab and walls stood about 11 m above its real roof, and selecting it coloured only the
+lower part. Now each far-view block keeps one mesh per tile and a tile's coarse mesh is hidden wherever the tile itself is
+drawn (detailed or simpler), the far view extrudes a footprint to its 70th-percentile roof height instead of its highest
+point, and the far meshes lie 0.5 m under the detail instead of 3 m. The far-view blocks are baked again
+(`build_tiles.py --far-only` does that without redoing the detailed tiles); the client code for this was committed in
+49fe944 by mistake, under the README message.
+
 ## 0.47.9 · 2026-12-14 10:49
 
 **The Dom tower sits lower in the icon.** The tower in the app and browser icon was too close to the top edge: about 3 units
