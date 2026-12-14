@@ -4,6 +4,13 @@ Every finished ticket, newest first. Versions: a minor step per feature, a patch
 Times are Europe/Amsterdam. Entries up to 0.30.1 were written afterwards from the git history and list
 their commits.
 
+## 0.48.1 · 2026-12-14 11:45
+
+**The Dom's lowest fence is light too.** The tower has three balconies, not two: besides the ones round the foot of the lantern
+and under the spire there is one at about a third of the height (40 to 47.6 m), a parapet with pinnacles in front of the tall
+windows of the second stage. It was still wall-coloured; now its parapet and pinnacles have the lighter railing colour like
+the other two, while the bottoms of the tall windows behind it stay brown. Only the tower's own mesh (`dom.glb`) changes.
+
 ## 0.48.0 · 2026-12-14 11:30
 
 **The Dom tower in colour: pale walls, brown windows, dark spire, a ball and cross.** The tower was one weathered grey-brown;

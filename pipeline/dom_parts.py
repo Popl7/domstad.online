@@ -19,8 +19,11 @@ MIN_AREA = 0.02  # m²: slivers not worth drawing
 GROUP_SHARE = 0.2  # a flat face is a window niche when this share of its area was found set back
 
 # Heights above the foot of the model (m, at the real 112.32 m scale)
-RAILS = ((70.4, 78.6),   # the lower balcony: parapet and pinnacles round the foot of the lantern
-         (94.0, 104.2))  # the upper balcony: gables and pinnacles under the spire
+RAILS = ((40.2, 47.6),   # the first balcony, at a third of the height: parapet and pinnacles in front of the tall windows
+         (70.4, 78.6),   # the second: parapet and pinnacles round the foot of the lantern
+         (94.0, 104.2))  # the third: gables and pinnacles under the spire
+WINDOW_FACE = 1.0        # m²: in the first balcony's band a niche face this big is a window (it goes on below
+                         # the balcony), not a pinnacle: it stays brown
 SPIRE_FROM = 98.0        # the spire: an eight-sided cone (faces rising 0.42 per unit) from 99.9 m up to its point,
 SPIRE_SLOPE = (0.35, 0.48)  # so its faces are those that slope like that (the gables' tops rise 0.52)
 
@@ -135,7 +138,7 @@ def planar_groups(tris: np.ndarray) -> np.ndarray:
 
 
 def parts(tris: np.ndarray, niche=None) -> np.ndarray:
-    """A part per triangle (scene metres, y up): "roof" (the spire), "rail" (both balconies), "niche" (set
+    """A part per triangle (scene metres, y up): "roof" (the spire), "rail" (the three balconies), "niche" (set
     back: the windows below the lower balcony) or "stone" (the rest, the outside walls).
     `niche`: the result of set_back, if known."""
     n, area, _, _ = geometry(tris)
@@ -150,9 +153,10 @@ def parts(tris: np.ndarray, niche=None) -> np.ndarray:
     group = planar_groups(tris)
     inset = np.bincount(group, weights=flag * area, minlength=len(tris))
     total = np.bincount(group, weights=area, minlength=len(tris))
-    out[(inset[group] >= GROUP_SHARE * total[group]) & (inset[group] > 0) & (mid < RAILS[0][0])] = "niche"
-    for a, b in RAILS:  # a railing is no window, whatever the rays say about the gaps between its pinnacles
-        out[(mid >= a) & (mid < b)] = "rail"
+    out[(inset[group] >= GROUP_SHARE * total[group]) & (inset[group] > 0) & (mid < RAILS[1][0])] = "niche"
+    window = (out == "niche") & (total[group] >= WINDOW_FACE)
+    for k, (a, b) in enumerate(RAILS):  # a railing is no window, whatever the rays say about the gaps between its pinnacles
+        out[(mid >= a) & (mid < b) & ~(window & (k == 0))] = "rail"
     out[(n[:, 1] > SPIRE_SLOPE[0]) & (n[:, 1] < SPIRE_SLOPE[1]) & (mid >= SPIRE_FROM)] = "roof"
     return out
 
