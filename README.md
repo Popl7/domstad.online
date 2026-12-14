@@ -105,6 +105,10 @@ node compress.mjs                      # -> web/public/tiles
 ../.venv/bin/python build_day.py       # -> data/out/ + web/public/data/day-YYYYMMDD.json, today + tomorrow
 ```
 
+After a bake, `tools/backup_baked.sh` copies `web/public/tiles/` and `web/public/data/` to `data/baked/`
+(`--restore` copies them back). With `data/` a link to a folder in iCloud, that and the raw downloads are the
+off-machine copy; restoring is quicker than the 45-minute rebuild.
+
 `build_day.py` reuses the GTFS zip that `build_transit.py` downloaded. Pass `--download` for a fresh
 one, or dates (`build_day.py 20261224`) to bake specific days.
 

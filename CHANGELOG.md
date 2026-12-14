@@ -4,6 +4,13 @@ Every finished ticket, newest first. Versions: a minor step per feature, a patch
 Times are Europe/Amsterdam. Entries up to 0.30.1 were written afterwards from the git history and list
 their commits.
 
+## 0.57.0 · 2026-12-14 17:03
+
+**An off-machine copy of the baked data (#51).** `data/` (the 18 GB of raw downloads and builds) now lives in iCloud
+through a link, and `tools/backup_baked.sh` copies the tiles and `web/public/data/` there after a bake (`--restore`
+copies them back). It refuses to back up an empty or half-finished bake over a good copy. `.gitignore` now also
+ignores `data` when it is a link.
+
 ## 0.56.0 · 2026-12-14 15:52
 
 **Spires and towers 3DBAG left out (#63).** 3DBAG turns a church tower into a box and drops a narrow spire, so the

@@ -2,7 +2,7 @@ node_modules/
 .venv/
 __pycache__/
 .pytest_cache/
-data/
+/data
 web/dist/
 web/public/tiles/
 web/public/data/
