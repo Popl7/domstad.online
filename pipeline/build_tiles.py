@@ -37,6 +37,7 @@ from shapely.ops import unary_union
 from config import (BBOX, BUILD, CELL_ORIGIN, BLOCK, CLS, DOM_BAG_ID, DOM_BLOCKS, DOM_EXTRA_HIDE, DOM_HEIGHT, DOM_MODEL,
                     DOM_ROT_OFFSET, GROUND_BASE, I0, J0, NX, NY, OUT_DATA, OUT_TILES, OX, OY, RAW, TILE, TILES, tile_bbox,
                     tile_of)
+import dom_parts
 from glb import MeshBuilder, write_glb_parts
 from terrain import Terrain, read_features
 from trees import LOD1_MIN, clean_names, plant, tree_parts
@@ -375,6 +376,7 @@ def fit_dom(b) -> np.ndarray:
     phi = np.radians(theta - 90 + DOM_ROT_OFFSET)   # model +y -> (cos theta, sin theta)
     rot = np.array([[np.cos(phi), -np.sin(phi)], [np.sin(phi), np.cos(phi)]])
 
+    b["dom_axis"] = rot @ np.array([1.0, 0.0])      # where the model's x axis points (the cross's arm)
     out = np.empty_like(v)
     out[:, :2] = ((v[:, :2] - centre) * s) @ rot.T + np.asarray(rect.centroid.coords[0])
     out[:, 2] = b["ground"] + (v[:, 2] - lo[2]) * s
@@ -389,20 +391,30 @@ def fit_dom(b) -> np.ndarray:
 
 def add_dom(mb: MeshBuilder, b, shade: int, fid: int):
     """The tower model, ~5k triangles, as a mesh of its own (dom.glb): the client always draws it, so it never
-    switches between the tile's LoDs and the far block, and its silhouette stands from afar."""
+    switches between the tile's LoDs and the far block, and its silhouette stands from afar. Its parts get a
+    class each (dom_parts.parts): walls (stone), window niches (brown), balconies (lighter), spire (dark grey),
+    and the ball and cross on its point."""
     if "dom" not in b:
         b["dom"] = fit_dom(b)
     tris = b["dom"]
-    n = np.cross(tris[:, 1] - tris[:, 0], tris[:, 2] - tris[:, 0])
-    up = n[:, 2] / np.linalg.norm(n, axis=1)
-    for cls, sel in ((CLS["roof_flat"], up > 0.7), (CLS["stone"], up <= 0.7)):
-        t = tris[sel]
-        if not len(t):
+    scene = to_scene(tris.reshape(-1, 3), -GROUND_BASE).reshape(-1, 3, 3)
+    part = dom_parts.parts(scene)
+    stats = {}
+    for name, cls in (("stone", "stone"), ("niche", "dom_niche"), ("rail", "dom_rail"), ("roof", "dom_roof")):
+        sel = part == name
+        stats[name] = int(sel.sum())
+        if not sel.any():
             continue
-        rd = t.reshape(-1, 3)
+        rd = tris[sel].reshape(-1, 3)
         v = to_scene(rd, -GROUND_BASE)
         v[rd[:, 2] <= b["ground"] + 0.05, 1] -= WALL_SINK
-        mb.add(v, np.arange(len(v), dtype=np.uint32).reshape(-1, 3), cls, shade, fid)
+        mb.add(v, np.arange(len(v), dtype=np.uint32).reshape(-1, 3), CLS[cls], shade, fid)
+    v = tris.reshape(-1, 3)
+    point = v[v[:, 2] > v[:, 2].max() - 1e-3]          # the spire's point (a few vertices a hair apart)
+    ball, cross = dom_parts.tip(*point[:, :2].mean(axis=0), point[:, 2].max(), b["dom_axis"])
+    for (v, f), cls in ((ball, "dom_gold"), (cross, "dom_roof")):
+        mb.add(to_scene(v, -GROUND_BASE), f, CLS[cls], shade, fid)
+    print("Dom parts:", stats, flush=True)
 
 
 # ---------------------------------------------------------------- ground
@@ -712,11 +724,23 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--only", help="comma-separated tiles to rebuild, e.g. 24_25,25_25")
     ap.add_argument("--jobs", type=int, default=1, help="tiles baked in parallel (processes)")
+    ap.add_argument("--dom-only", action="store_true",
+                    help="bake only the Dom tower mesh (data/build/tiles/dom.glb), nothing else")
     ap.add_argument("--far-only", action="store_true",
                     help="bake only the far-view meshes (lod2) and the blocks: the detailed tiles stay as they are")
     args = ap.parse_args()
     only = set(args.only.split(",")) if args.only else None
     TILES_OUT.mkdir(parents=True, exist_ok=True)
+    if args.dom_only:
+        for bl in load_buildings().values():
+            for k, b in enumerate(bl):  # (k + 1: its row in its tile's info file, the id the client picks it by)
+                if b["id"] == DOM_BAG_ID:
+                    mb = MeshBuilder()
+                    add_dom(mb, b, shade_of(b["id"]), k + 1)
+                    mb.write(TILES_OUT / "dom.glb")
+                    print(f"-> {TILES_OUT / 'dom.glb'}")
+                    return
+        raise SystemExit("the Dom is not in the 3DBAG data")
     (BUILD / "lod2").mkdir(parents=True, exist_ok=True)
     OUT_TILES.mkdir(parents=True, exist_ok=True)
     unbuilt = {}

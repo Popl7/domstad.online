@@ -4,6 +4,19 @@ Every finished ticket, newest first. Versions: a minor step per feature, a patch
 Times are Europe/Amsterdam. Entries up to 0.30.1 were written afterwards from the git history and list
 their commits.
 
+## 0.48.0 · 2026-12-14 11:30
+
+**The Dom tower in colour: pale walls, brown windows, dark spire, a ball and cross.** The tower was one weathered grey-brown;
+now its outside walls are a lighter sandstone, the recessed windows (the niches in the two stages below the lower balcony) are
+brown, the railings, pinnacles and gables of both balconies are lighter still, the spire is dark grey, and a gold ball with a
+dark cross stands on its point (about 4 m, so the tower is now 116 m at the tip; the King's Day flag stands on top of the cross).
+The open lantern has no brown windows. The parts are found from the model's own geometry (`pipeline/dom_parts.py`, which
+`build_dom.py` now shares for the lit windows, so the night glow is unchanged) and baked as four new surface classes
+(`dom_niche`, `dom_rail`, `dom_roof`, `dom_gold`); the railings are floodlit at night like the walls. A window niche is
+coloured as whole flat faces, because the model cuts each into long thin triangles that would otherwise show as stone-coloured
+wedges. Only the tower's own mesh changes: `build_tiles.py --dom-only` bakes it in a minute and a half
+(then `node compress.mjs dom.glb`), without touching the tiles.
+
 ## 0.47.10 · 2026-12-14 10:54
 
 **The far view no longer sticks out of the detail.** The coarse far-view meshes were always drawn under the detailed tiles,

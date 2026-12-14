@@ -65,6 +65,10 @@ CLS = {
     "crown": 17,  # broadleaf tree crowns: bare in winter
     "conifer": 18,  # evergreen crowns
     "trunk": 19,
+    "dom_niche": 20,  # the Dom tower's window niches: brown
+    "dom_rail": 21,   # its two balconies: lighter than the walls
+    "dom_roof": 22,   # its spire: dark grey (and the cross)
+    "dom_gold": 23,   # the ball on the spire
 }
 
 # The Dom tower: its 3DBAG block is replaced by a detailed model (pipeline/assets/domtoren.stl,

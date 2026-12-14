@@ -6,6 +6,7 @@ export const CLASSES = [
   'earth', 'road', 'paving', 'green', 'water', 'quay', 'rail', 'bridge',
   'roof', 'wall', 'cycle', 'unpaved', 'busway', 'yard', 'roof_flat', 'wall2',
   'stone', 'crown', 'conifer', 'trunk',
+  'dom_niche', 'dom_rail', 'dom_roof', 'dom_gold',
 ] as const;
 type Cls = (typeof CLASSES)[number];
 
@@ -26,10 +27,14 @@ const BASE: Record<Cls, string> = {
   yard: '#aaa38f',
   roof_flat: '#8c8c8a',
   wall2: '#e2d6c0',      // plaster / light facades
-  stone: '#b0a48c',      // the Dom tower: weathered yellow-grey brick and sandstone
+  stone: '#d2c8b0',      // the Dom tower: its outside walls, pale sandstone
   crown: '#5f8f45',      // broadleaf trees
   conifer: '#3f6a45',    // evergreens: the same all year
   trunk: '#6b5544',
+  dom_niche: '#6a4a36',  // the Dom tower: recessed windows, brown
+  dom_rail: '#ece5d3',   // ... the railings of both balconies, lighter than its walls
+  dom_roof: '#44474d',   // ... the spire, dark grey (and the cross)
+  dom_gold: '#d6a929',   // ... the ball on its point
 };
 
 const SEASON: Record<Season, Partial<Record<Cls, string>>> = {

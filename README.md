@@ -50,7 +50,7 @@ to Home screen*): it then opens in its own window without browser bars. For a wa
 ```text
 pipeline/   Python + Node bake: fetch_3dbag.py, fetch_bgt.py, fetch_ahn.py, fetch_ortho.py, terrain.py, build_tiles.py, compress.mjs,
             build_transit.py, build_day.py (daily timetable), build_lights.py (December canal lights),
-            build_dom.py (the Dom's lit windows); settings in config.py
+            build_dom.py (the Dom's lit windows), dom_parts.py (the Dom's walls, windows, railings, spire and tip); settings in config.py
 web/        Svelte/Threlte app (static build -> web/dist)
 worker/     Cloudflare Worker: serves web/dist, cron -> R2 vehicles.json, /api/* fallback
 .github/    workflows/daily-timetable.yml: build_day.py -> R2, every night
@@ -81,6 +81,7 @@ cd pipeline
 ../.venv/bin/python build_lights.py    # -> web/public/data/lights.json: December lights on the Oudegracht and Nieuwegracht
 ../.venv/bin/python build_dom.py       # -> web/public/data/dom.json: the Dom tower's window niches and lantern, lit at night
 node compress.mjs                      # -> web/public/tiles
+# only the Dom tower mesh again: build_tiles.py --dom-only, then node compress.mjs dom.glb
 # one tile again: build_tiles.py --only 19_20, then node compress.mjs 19_20_lod0.glb 19_20_lod1.glb b3_4.glb (b3_4 is the far block of 5 × 5 tiles it is in)
 # only the far-view blocks again: build_tiles.py --far-only --jobs 4, then node compress.mjs $(ls ../data/build/tiles | grep '^b.*glb')
 ../.venv/bin/python build_transit.py   # -> web/public/data/transit.json (prints the Worker BBOX)

@@ -82,8 +82,8 @@ if ((cls == 9 || cls == 15) && uNight > 0.0 && vWorld.y > 1.2) {
     totalEmissiveRadiance += uWinColor * win * lit * uNight * 1.1;
   }
 }
-// the Dom: floodlit from below, brightest low on the tower
-if (cls == 16) totalEmissiveRadiance += base * uDomFlood * uNight * clamp(1.15 - vWorld.y / 200.0, 0.55, 1.0);
+// the Dom: floodlit from below, brightest low on the tower (its walls and the railings)
+if (cls == 16 || cls == 21) totalEmissiveRadiance += base * uDomFlood * uNight * clamp(1.15 - vWorld.y / 200.0, 0.55, 1.0);
 if (cls == 4) totalEmissiveRadiance += vec3(0.02, 0.05, 0.09) * (1.0 - uNight);`,
       );
     if (new URLSearchParams(location.search).get('debug') === 'albedo') {
@@ -93,6 +93,6 @@ if (cls == 4) totalEmissiveRadiance += vec3(0.02, 0.05, 0.09) * (1.0 - uNight);`
       );
     }
   };
-  mat.customProgramCacheKey = () => 'utrecht-city-v5';
+  mat.customProgramCacheKey = () => 'utrecht-city-v6';
   return { material: mat, uniforms };
 }

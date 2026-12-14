@@ -11,7 +11,7 @@ const PENNANT_W = 0.9;      // m across the top
 const PENNANT_H = 1.1;      // m from the string to the tip
 // the flag on the Dom: on a pole from the top of the spire, the national flag with the orange pennant
 // above it, flying towards the north-east (the wind is mostly south-west)
-const DOM = { x: -2.53, z: -4.98, height: 112.32 }; // the tower's axis (dom.json lantern) and height
+const DOM = { x: -2.53, z: -4.98, height: 112.32 + 4.0 }; // the tower's axis (dom.json lantern) and the top of its ball and cross (dom_parts.TIP_H)
 const POLE = 14;            // m above the spire
 const FLAG_W = 9, FLAG_H = 6;
 const WIMPEL_L = 16, WIMPEL_H = 1.4;
