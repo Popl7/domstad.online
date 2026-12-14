@@ -60,6 +60,10 @@
 			"simple": { "limit": 240, "period": 60 }
 		}
 	],
+	// Previews get an address on workers.dev: https://staging-domstad-live.<subdomain>.workers.dev (workers.dev sends
+	// noindex; a Preview on our own domain would need Cloudflare Access to stay out of search engines). Takes effect once
+	// a release with it is live (tools/deploy.sh --skip-staging the first time).
+	"preview_urls": true,
 	// Workers Previews: the "staging" Preview of tools/deploy.sh. A Preview inherits nothing from above. Crons and routes
 	// stay production's; the Sky Durable Object gets a namespace of its own per Preview (its own pigeons). No R2 bucket,
 	// no vars and no NS key on purpose: a Preview never writes the live data or calls OVapi or NS (its /api/ routes but

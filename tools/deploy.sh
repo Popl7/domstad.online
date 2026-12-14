@@ -5,23 +5,28 @@
 #   tools/deploy.sh --staging   only the Preview: build and upload to staging, no question, nothing live
 #   tools/deploy.sh --no-ci     skip the check that GitHub's ci run is green (when GitHub is down)
 #   tools/deploy.sh --check     only the checks below: is this commit fit to go out?
+#   tools/deploy.sh --skip-staging  straight live after the checks (only when staging has no address, see below)
 #
 # Runs from this machine: the tiles (web/public/tiles) are not in git, so only here can the full site be built (#58).
 # Staging is a Workers Preview named "staging": https://staging-domstad-live.<your subdomain>.workers.dev. It has its own
 # pigeons (its own Durable Object namespace), no cron (crons only run on production) and reads the live data from
 # data.domstad.online like the real site. After a release the commit is tagged "live" (git tag, pushed), so it is
 # always clear what runs; `cd worker && npx wrangler rollback` goes back one version.
+# Staging only gets its address ("preview_urls" in worker/wrangler.jsonc) once a release with that setting is live:
+# the first release after it was added goes out with --skip-staging.
 set -eu
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 STAGING_ONLY=0
 CHECK_ONLY=0
+SKIP_STAGING=0
 CHECK_CI=1
 for arg in "$@"; do
   case $arg in
     --staging) STAGING_ONLY=1 ;;
     --no-ci) CHECK_CI=0 ;;
     --check) CHECK_ONLY=1 ;;
+    --skip-staging) SKIP_STAGING=1 ;;
     *) echo "unknown option: $arg" >&2; exit 2 ;;
   esac
 done
@@ -64,12 +69,25 @@ fi
 # ---- build once; staging and production get the same web/dist ----
 echo "building $VERSION ($SHORT)"
 (cd web && npm run build >/dev/null)
-echo "uploading to staging"
-(cd worker && npx wrangler preview --name staging --tag "v$VERSION" --message "$VERSION $SHORT")
-
-[ $STAGING_ONLY = 1 ] && { echo "staging only: nothing went live"; exit 0; }
-
-printf '\nLook at staging (the address above). Put %s (%s) live? [y/N] ' "$VERSION" "$SHORT"
+if [ $SKIP_STAGING = 1 ]; then
+  [ $STAGING_ONLY = 0 ] || fail "--staging and --skip-staging together make no sense"
+  printf '\nNo staging this time. Put %s (%s) live? [y/N] ' "$VERSION" "$SHORT"
+else
+  echo "uploading to staging"
+  LOG=$(mktemp)
+  trap 'rm -f "$LOG"' EXIT
+  # (wrangler's output is kept to find the address; its exit code goes through a file, a pipe would lose it)
+  { (cd worker && npx wrangler preview --name staging --tag "v$VERSION" --message "$VERSION $SHORT"); echo $? > "$LOG.rc"; } 2>&1 | tee "$LOG"
+  rc=$(cat "$LOG.rc"); rm -f "$LOG.rc"
+  [ "$rc" = 0 ] || fail "wrangler preview failed (exit $rc)"
+  if grep -q 'no active URLs' "$LOG"; then
+    fail "staging was uploaded but has no address yet: the live Worker doesn't have preview_urls yet.
+  Put this release live once without staging: tools/deploy.sh --skip-staging"
+  fi
+  URL=$(grep -o 'https://staging-[A-Za-z0-9.-]*workers\.dev' "$LOG" | head -1 || true)
+  [ $STAGING_ONLY = 1 ] && { echo "staging: ${URL:-see above}. Nothing went live."; exit 0; }
+  printf '\nLook at staging: %s\nPut %s (%s) live? [y/N] ' "${URL:-the address above}" "$VERSION" "$SHORT"
+fi
 read -r answer
 case $answer in
   y|Y|yes) ;;

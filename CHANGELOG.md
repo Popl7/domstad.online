@@ -4,6 +4,13 @@ Every finished ticket, newest first. Versions: a minor step per feature, a patch
 Times are Europe/Amsterdam. Entries up to 0.30.1 were written afterwards from the git history and list
 their commits.
 
+## 0.60.2 · 2026-12-14 17:31
+
+**Staging gets an address (#58).** The staging Preview was uploaded but had no URL: `preview_urls` is now on in
+`worker/wrangler.jsonc`, which gives it `https://staging-domstad-live.<subdomain>.workers.dev`. The setting takes effect
+once a release with it is live, so this one goes out with `tools/deploy.sh --skip-staging`. The script now stops when
+staging has no address instead of asking whether to go live, and prints the staging address before the question.
+
 ## 0.60.1 · 2026-12-14 17:28
 
 **Staging works (#58).** `wrangler preview` refused to run without a `previews` block in `worker/wrangler.jsonc`. The
