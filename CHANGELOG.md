@@ -4,6 +4,12 @@ Every finished ticket, newest first. Versions: a minor step per feature, a patch
 Times are Europe/Amsterdam. Entries up to 0.30.1 were written afterwards from the git history and list
 their commits.
 
+## 0.60.5 · 2026-12-14 17:50
+
+**Staging shows the live buses.** The staging Preview (staging-domstad-live) could not read the live data from
+`data.domstad.online`: the bucket's CORS rules did not list its address, so the browser blocked it. It is now in
+`worker/r2-cors.json`, and applied to the bucket.
+
 ## 0.60.4 · 2026-12-14 17:49
 
 **Snow on the Dom, the Domkerk and the Christmas tree.** With the snow season on, the Dom tower, the Domkerk and its
