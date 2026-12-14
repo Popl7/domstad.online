@@ -1,6 +1,6 @@
 import { Color, MeshDepthMaterial, MeshLambertMaterial, RGBADepthPacking } from 'three';
 import { CLASSES } from './palette';
-import { BANDS, CHURCH_FROM, DOM_AXIS } from './domLights';
+import { BANDS, CHURCH_FROM, DOM_AXIS, SPIRE_FROM } from './domLights';
 
 /**
  * One shared material for every city tile. Geometry carries a uint8 vec4 `_attr`
@@ -14,7 +14,7 @@ export function createCityMaterial() {
     uNight: { value: 0 },
     uLit: { value: 0.58 },                               // windows lit at night: hash above this (December: more)
     uWinColor: { value: new Color(1.0, 0.78, 0.45) },    // their light (December: warmer)
-    uDomFlood: { value: [new Color(), new Color(), new Color(), new Color()] }, // floodlight on the Dom's stone at night: the tower's bands (domLights BANDS), the church
+    uDomFlood: { value: [new Color(), new Color(), new Color(), new Color(), new Color()] }, // floodlight on the Dom at night: the tower's bands (domLights BANDS), the church, the spire
     uPhotoRoof: { value: 0 }, // 1: roofs take their colour from the aerial photo (_roof), as is
     uNave: { value: 0 },      // 1: the Domkerk's nave is shown: the trees where it stood (classes 24-26) are not
   };
@@ -51,7 +51,7 @@ uniform vec3 uPalette[${CLASSES.length}];
 uniform float uNight;
 uniform float uLit;
 uniform vec3 uWinColor;
-uniform vec3 uDomFlood[4];
+uniform vec3 uDomFlood[5];
 uniform float uPhotoRoof;
 uniform float uNave;
 varying vec4 vRoof;
@@ -87,11 +87,14 @@ if ((cls == 9 || cls == 15) && uNight > 0.0 && vWorld.y > 1.2) {
   }
 }
 // the Dom: floodlit from below, brightest low on the tower (its walls and the railings); a colour per stage
-// of the tower, one for the church
+// of the tower, one for the church; the spire with its ball and cross only on King's Day (as if pale: it is dark grey)
+float domR = length(vWorld.xz - vec2(${DOM_AXIS.map((v) => v.toFixed(2)).join(', ')}));
 if (cls == 16 || cls == 21) {
-  vec3 flood = length(vWorld.xz - vec2(${DOM_AXIS.map((v) => v.toFixed(2)).join(', ')})) > ${CHURCH_FROM.toFixed(1)} ? uDomFlood[3]
+  vec3 flood = domR > ${CHURCH_FROM.toFixed(1)} ? uDomFlood[3]
     : vWorld.y < ${BANDS[0].toFixed(1)} ? uDomFlood[0] : vWorld.y < ${BANDS[1].toFixed(1)} ? uDomFlood[1] : uDomFlood[2];
   totalEmissiveRadiance += base * flood * uNight * clamp(1.15 - vWorld.y / 200.0, 0.55, 1.0);
+} else if ((cls == 22 || cls == 23) && vWorld.y > ${SPIRE_FROM.toFixed(1)} && domR < ${CHURCH_FROM.toFixed(1)}) {
+  totalEmissiveRadiance += 0.45 * uDomFlood[4] * uNight * 0.6;
 }
 if (cls == 4) totalEmissiveRadiance += vec3(0.02, 0.05, 0.09) * (1.0 - uNight);`,
       );

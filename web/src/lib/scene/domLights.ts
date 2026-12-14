@@ -7,14 +7,17 @@ import { dataPath } from '../area';
  *  on King's Day red, white and blue, one colour per stage, as the real tower is lit then. Each look has a colour
  *  for each band of BANDS: from the foot to the first balcony, the upper square stage with that balcony, the
  *  lantern from the balcony round its foot; the floodlight has a fourth, for the church (past CHURCH_FROM), which
- *  stays dark on King's Day: only the tower is lit. */
+ *  stays dark on King's Day: only the tower is lit, and a fifth for the spire with its ball and cross (above
+ *  SPIRE_FROM), dark but on King's Day, when it is red with the lantern. */
 const one = (c: Color, n = 3) => Array.from({ length: n }, () => c.clone());
+const DARK = new Color(0, 0, 0);
 const LOOK = {
-  normal: { glow: one(new Color(1.0, 0.8, 0.52)), strength: 1.0, flood: one(new Color(0.5, 0.38, 0.25), 4), twinkle: 0 },
-  december: { glow: one(new Color(1.0, 0.34, 0.05)), strength: 1.35, flood: one(new Color(0.85, 0.38, 0.12), 4), twinkle: 1 },
+  normal: { glow: one(new Color(1.0, 0.8, 0.52)), strength: 1.0, flood: [...one(new Color(0.5, 0.38, 0.25), 4), DARK], twinkle: 0 },
+  december: { glow: one(new Color(1.0, 0.34, 0.05)), strength: 1.35, flood: [...one(new Color(0.85, 0.38, 0.12), 4), DARK], twinkle: 1 },
   kingsday: {
     glow: [new Color(0.06, 0.12, 1.0), new Color(0.8, 0.84, 1.0), new Color(1.0, 0.05, 0.03)], strength: 1.5,
-    flood: [new Color(0.03, 0.07, 1.0), new Color(0.5, 0.52, 0.6), new Color(1.2, 0.1, 0.05), new Color(0, 0, 0)], twinkle: 0, // the church dark
+    flood: [new Color(0.03, 0.07, 1.0), new Color(0.5, 0.52, 0.6), new Color(1.2, 0.1, 0.05), DARK, new Color(1.2, 0.1, 0.05)],
+    twinkle: 0,
   },
 };
 /** m above the foot (scene y): where the second and the third band start (dom_parts.RAILS: the first balcony,
@@ -23,6 +26,8 @@ export const BANDS = [40.2, 70.4];
 /** m from the tower's axis (DOM_AXIS, scene x and z) beyond which a floodlit face is the church's: the tower is
  *  some 20 m square */
 export const CHURCH_FROM = 15;
+/** m (scene y): above this a spire-coloured face is the Dom's spire, not one of the church's roofs (dom_parts.SPIRE_FROM) */
+export const SPIRE_FROM = 90;
 export const DOM_AXIS = [-2.53, -4.98]; // dom.json lantern
 export type DomLook = keyof typeof LOOK;
 

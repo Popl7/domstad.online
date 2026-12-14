@@ -4,6 +4,12 @@ Every finished ticket, newest first. Versions: a minor step per feature, a patch
 Times are Europe/Amsterdam. Entries up to 0.30.1 were written afterwards from the git history and list
 their commits.
 
+## 0.50.1 · 2026-12-14 12:25
+
+**King's Day: the Dom's spire is red too.** The red light on the lantern stopped at the foot of the spire, which stayed dark
+grey; now on King's Day night the spire, with its ball and cross, is lit red as well. Other nights it stays dark, and the
+Domkerk's roofs (which share the spire's colour) are left alone.
+
 ## 0.50.0 · 2026-12-14 12:13
 
 **The Domkerk modelled in detail, its cloister, and the nave as it stood until 1674.** The Domkerk was a rough block
