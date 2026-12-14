@@ -4,17 +4,17 @@ Every finished ticket, newest first. Versions: a minor step per feature, a patch
 Times are Europe/Amsterdam. Entries up to 0.30.1 were written afterwards from the git history and list
 their commits.
 
+## 0.47.8 · 2026-12-14 10:46
+
+**The README says "similar live map".** The origin story at the top said the author could not find a similar map for a Dutch
+city; it now says a similar *live* map, which is what was meant (static maps of Utrecht exist). Nothing changes on the site.
+
 ## 0.47.7 · 2026-12-14 10:32
 
 **Infi's building is the plain 3DBAG building again.** The top floor was cut out of it as a piece of its own (orange
 outline and tint, its own info panel, `?b=19_18:infi`), which left odd leftovers on the roof and a different shape up close
 than from far away. The cut, the orange, the panel and the link key are gone; the building is one building like the rest.
 The "DEVS PLZ INFI" window letters stay in the code (`facadeText.ts`) but are switched off for now.
-
-## 0.47.7 · 2026-12-14 09:30
-
-**The README says "similar live map".** The origin story at the top said the author could not find a similar map for a Dutch
-city; it now says a similar *live* map, which is what was meant (static maps of Utrecht exist). Nothing changes on the site.
 
 ## 0.47.6 · 2026-12-12 21:10
 
