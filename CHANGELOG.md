@@ -4,6 +4,11 @@ Every finished ticket, newest first. Versions: a minor step per feature, a patch
 Times are Europe/Amsterdam. Entries up to 0.30.1 were written afterwards from the git history and list
 their commits.
 
+## 0.59.1 · 2026-12-14 17:19
+
+**The privacy section mentions PDOK (#54).** The address search, and clicking a building, ask PDOK (Kadaster) for
+addresses straight from your browser; the info dialog's privacy section now says so.
+
 ## 0.59.0 · 2026-12-14 17:13
 
 **A line's vehicles in a list (#55).** Searching a line (say "28") now also opens a panel with its vehicles, by
