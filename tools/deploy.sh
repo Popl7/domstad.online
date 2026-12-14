@@ -69,6 +69,22 @@ fi
 # ---- build once; staging and production get the same web/dist ----
 echo "building $VERSION ($SHORT)"
 (cd web && npm run build >/dev/null)
+
+# The live release's /assets/ files go into this upload too. While a release spreads over Cloudflare's servers, a visitor
+# can get the old index.html from one server and ask another, already on the new version, for its JavaScript: without
+# the old file that is a 404 and a blank page until a reload. Hashed names never clash, and only the live release's
+# files are added (what its index.html names), so it costs one release's JS and CSS.
+LIVE=https://domstad.online
+if live_index=$(curl -fsS --max-time 15 "$LIVE/"); then
+  kept=0
+  for a in $(printf '%s' "$live_index" | grep -o '/assets/[A-Za-z0-9._-]*' | sort -u); do
+    [ -f "web/dist$a" ] && continue
+    if curl -fsS --max-time 60 -o "web/dist$a" "$LIVE$a"; then kept=$((kept + 1)); else echo "warning: could not fetch $LIVE$a" >&2; fi
+  done
+  echo "kept $kept file(s) of the live release in /assets/"
+else
+  echo "warning: $LIVE did not answer: the live release's /assets/ are not kept this time" >&2
+fi
 if [ $SKIP_STAGING = 1 ]; then
   [ $STAGING_ONLY = 0 ] || fail "--staging and --skip-staging together make no sense"
   printf '\nNo staging this time. Put %s (%s) live? [y/N] ' "$VERSION" "$SHORT"

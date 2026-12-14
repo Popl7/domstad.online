@@ -4,6 +4,13 @@ Every finished ticket, newest first. Versions: a minor step per feature, a patch
 Times are Europe/Amsterdam. Entries up to 0.30.1 were written afterwards from the git history and list
 their commits.
 
+## 0.60.3 · 2026-12-14 17:36
+
+**No blank page while a release goes live (#58).** For a few seconds after a deploy, a visitor could get the old page
+from one Cloudflare server and ask another, already on the new version, for its JavaScript, which was gone: a blank page
+until a reload. `tools/deploy.sh` now adds the live release's JavaScript and CSS to each upload, so the old page still
+finds them.
+
 ## 0.60.2 · 2026-12-14 17:31
 
 **Staging gets an address (#58).** The staging Preview was uploaded but had no URL: `preview_urls` is now on in

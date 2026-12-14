@@ -238,7 +238,8 @@ committed and pushed and that its `ci` run on GitHub is green (`gh`; `--no-ci` s
 pigeons, no cron, no R2 and no NS key, so it never writes the live data or fetches anything upstream; the page reads
 the live data from `data.domstad.online`, so it shows the real buses. The first time, Wrangler may ask
 to switch on the account's workers.dev subdomain. Staging gets its address (`preview_urls` in `wrangler.jsonc`) only once
-a release with that setting is live, so the first release after it was added goes out once with `--skip-staging`. After a release the commit is tagged `live` (pushed), and the script
+a release with that setting is live, so the first release after it was added goes out once with `--skip-staging`. Each upload also carries the live release's `/assets/` files, so a visitor who still gets the old `index.html` while
+the release spreads doesn't get a blank page. After a release the commit is tagged `live` (pushed), and the script
 says when the relay needs a pull and restart. Back one version: `cd worker && npx wrangler rollback`.
 
 By hand, without staging: `cd web && npm run build && cd ../worker && npx wrangler deploy`.
