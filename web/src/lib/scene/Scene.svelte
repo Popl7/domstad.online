@@ -624,13 +624,15 @@
         const v = vehicles.vehicles.get(ui.selection.vid);
         if (v) {
           followTarget.set(v.x, v.y, v.z);
-          const delta = followTarget.sub(controls.target).multiplyScalar(Math.min(1, dt * 3));
+          // catches up over about a second; with reduced motion it stays right on the vehicle (no glide to it)
+          const delta = followTarget.sub(controls.target).multiplyScalar(reducedMotion() ? 1 : Math.min(1, dt * 3));
           controls.target.add(delta);
           camera.position.add(delta);
         }
       }
       north.update(dt, camera, controls);
       flight.update(dt, camera, controls);
+      controls.enableDamping = !reducedMotion(); // reduced motion: the map stops when the drag does, no sliding on
       controls.update(dt);
       const deg = Math.round(heading(camera, controls.target)) % 360;
       if (deg !== view.heading) view.heading = deg; // the compass rose turns with it

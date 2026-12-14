@@ -1,5 +1,6 @@
 import { MathUtils, Quaternion, Vector3, type PerspectiveCamera } from 'three';
 import type { MapControls } from 'three/examples/jsm/controls/MapControls.js';
+import { reducedMotion } from '../motion';
 
 /**
  * Riding along: the camera sits at a seat in a vehicle (VehicleManager.seatPose) and turns with it.
@@ -58,7 +59,7 @@ export class RideCamera {
     }
     this.fromPos.copy(this.camera.position);
     this.fromQuat.copy(this.camera.quaternion);
-    this.glide = 1;
+    this.glide = reducedMotion() ? 0 : 1; // reduced motion: in the seat at once
     this.lookYaw = this.lookPitch = 0;
     this.sinceLook = Infinity;
   }

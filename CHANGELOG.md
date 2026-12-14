@@ -4,6 +4,13 @@ Every finished ticket, newest first. Versions: a minor step per feature, a patch
 Times are Europe/Amsterdam. Entries up to 0.30.1 were written afterwards from the git history and list
 their commits.
 
+## 0.57.2 · 2026-12-14 17:06
+
+**"Reduce motion" now stops every glide (#55).** 0.57.1 left three camera movements gliding with "reduce motion" on:
+the map sliding on after a drag, the camera gliding over to a vehicle you pick (and trailing it), and the glide into
+the seat when you ride along. Now the map stops when the drag does, the camera stays right on a followed vehicle, and
+you are in the seat at once.
+
 ## 0.57.1 · 2026-12-14 17:04
 
 **Better with a keyboard and a screen reader, calmer with "reduce motion" (#55).** The search box now tells a screen
