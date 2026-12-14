@@ -45,9 +45,21 @@ const SEASON: Record<Season, Partial<Record<Cls, string>>> = {
   snow: {
     green: '#eef2f5', earth: '#e9edf0', unpaved: '#e4e8ec', yard: '#dfe3e6',
     roof: '#e8ecef', roof_flat: '#f1f4f6', paving: '#cfd3d6', water: '#6d8ea3', rail: '#d6d8da',
-    crown: '#e6eaee', conifer: '#dfe5e8',
+    crown: '#8a7f6e', conifer: '#dfe5e8', // bare twigs, with snow on top (CROWN_SNOW)
   },
 };
+
+/** Share of a broadleaf crown that is drawn: the rest is left out in a dither, so you see the street and the
+ *  trunk through it. Full in summer, thinner in spring and autumn, bare twigs in winter. Conifers stay full. */
+export const LEAVES: Record<Season, number> = { spring: 0.75, summer: 1, autumn: 0.75, winter: 0.5, snow: 0.5 };
+
+/** Autumn: each broadleaf tree takes one of these, by its own random shade; yellow and orange most, some red,
+ *  brown, and a few still green */
+export const AUTUMN_CROWNS = ['#d9b22e', '#c98f2b', '#d07a26', '#b85a26', '#a83f2c', '#8a5b32', '#c9a53a', '#7f8a3c']
+  .map((c) => new Color(c));
+
+/** Snow on the upper half of the bare crowns (the faces that look up) */
+export const CROWN_SNOW = new Color('#e6eaee');
 
 export function palette(season: Season): Color[] {
   const p = { ...BASE, ...SEASON[season] };

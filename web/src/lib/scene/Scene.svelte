@@ -7,7 +7,7 @@
   import { MapControls } from 'three/examples/jsm/controls/MapControls.js';
   import { onDestroy, onMount, untrack } from 'svelte';
   import { createCityMaterial } from './cityMaterial';
-  import { palette } from './palette';
+  import { CROWN_SNOW, LEAVES, palette } from './palette';
   import { TileManager, type Tile } from './tiles';
   import { Environment } from './environment';
   // import { createFacadeText } from './facadeText';
@@ -182,6 +182,10 @@
     const cols = palette(currentSeason());
     uniforms.uPalette.value.forEach((c, k) => c.copy(cols[k]));
     uniforms.uPhotoRoof.value = photoRoofs && currentSeason() !== 'snow' ? 1 : 0; // snow still covers them
+    uniforms.uBare.value = 1 - LEAVES[currentSeason()]; // thin or leafless crowns: you see through them
+    uniforms.uSnowTop.value = currentSeason() === 'snow' ? 1 : 0;
+    uniforms.uAutumn.value = currentSeason() === 'autumn' ? 1 : 0;
+    uniforms.uCrownSnow.value.copy(CROWN_SNOW);
   });
 
   // the Domkerk's nave, as it stood until 1674: its mesh, and the trees where it stood hidden

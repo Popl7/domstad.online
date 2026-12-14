@@ -1,6 +1,10 @@
 import { Color, MeshDepthMaterial, MeshLambertMaterial, RGBADepthPacking } from 'three';
-import { CLASSES } from './palette';
+import { AUTUMN_CROWNS, CLASSES } from './palette';
 import { BANDS, CHURCH_FROM, DOM_AXIS, SPIRE_FROM } from './domLights';
+
+/** 4x4 ordered dither threshold (0..1) of a pixel, for see-through without blending or sorting */
+const BAYER = `float bayer2(vec2 a) { a = floor(a); return fract(dot(a, vec2(0.5, a.y * 0.75))); }
+float bayer4(vec2 a) { return bayer2(0.5 * a) * 0.25 + bayer2(a); }`;
 
 /**
  * One shared material for every city tile. Geometry carries a uint8 vec4 `_attr`
@@ -17,6 +21,11 @@ export function createCityMaterial() {
     uDomFlood: { value: [new Color(), new Color(), new Color(), new Color(), new Color()] }, // floodlight on the Dom at night: the tower's bands (domLights BANDS), the church, the spire
     uPhotoRoof: { value: 0 }, // 1: roofs take their colour from the aerial photo (_roof), as is
     uNave: { value: 0 },      // 1: the Domkerk's nave is shown: the trees where it stood (classes 24-26) are not
+    uBare: { value: 0 },      // share of a broadleaf crown left out (winter: bare twigs you see through), dithered
+    uCrownSnow: { value: new Color() }, // snow on the upper half of broadleaf crowns ...
+    uSnowTop: { value: 0 },             // ... when 1
+    uAutumn: { value: 0 },              // 1: each broadleaf crown its own autumn colour (AUTUMN_CROWNS)
+    uAutumnCols: { value: AUTUMN_CROWNS },
   };
   const mat = new MeshLambertMaterial({ flatShading: true });
   mat.onBeforeCompile = (shader) => {
@@ -54,18 +63,27 @@ uniform vec3 uWinColor;
 uniform vec3 uDomFlood[5];
 uniform float uPhotoRoof;
 uniform float uNave;
+uniform float uBare;
+uniform vec3 uCrownSnow;
+uniform float uSnowTop;
+uniform float uAutumn;
+uniform vec3 uAutumnCols[${AUTUMN_CROWNS.length}];
 varying vec4 vRoof;
 varying float vCls;
 varying float vShade;
 varying vec3 vWorld;
-float h13(vec3 p) { p = fract(p * 0.1031); p += dot(p, p.yzx + 33.33); return fract((p.x + p.y) * p.z); }`,
+float h13(vec3 p) { p = fract(p * 0.1031); p += dot(p, p.yzx + 33.33); return fract((p.x + p.y) * p.z); }
+${BAYER}`,
       )
       .replace(
         'vec4 diffuseColor = vec4( diffuse, opacity );',
         `int cls = int(vCls + 0.5);
 if (cls >= 24) { if (uNave > 0.5) discard; cls -= 7; } // trees where the nave stood: crown, conifer, trunk
+if (cls == 17 && bayer4(gl_FragCoord.xy) < uBare) discard; // bare broadleaf crowns: see-through
 vec3 base = uPalette[cls];
 if (cls == 9 && fract(vShade * 37.0) > 0.55) { cls = 15; base = uPalette[15]; }
+if (cls == 17 && uSnowTop > 0.5 && normalize(cross(dFdx(vWorld), dFdy(vWorld))).y > 0.1) base = uCrownSnow; // snow lies on the faces that look up
+if (cls == 17 && uAutumn > 0.5) base = uAutumnCols[int(fract(vShade * 29.0) * ${AUTUMN_CROWNS.length}.0)]; // per tree, apart from its brightness
 if (cls == 8 && fract(vShade * 53.0) > 0.6) base = mix(base, vec3(0.22, 0.23, 0.25), 0.7);
 base *= 0.88 + (vShade - 0.5) * 0.9;
 if (uPhotoRoof > 0.5 && (cls == 8 || cls == 14) && vRoof.a > 0.5) base = pow(vRoof.rgb, vec3(2.2)); // sRGB -> linear
@@ -105,19 +123,24 @@ if (cls == 4) totalEmissiveRadiance += vec3(0.02, 0.05, 0.09) * (1.0 - uNight);`
       );
     }
   };
-  mat.customProgramCacheKey = () => 'utrecht-city-v7';
+  mat.customProgramCacheKey = () => 'utrecht-city-v8';
 
-  // the shadow pass: the trees hidden under the nave cast no shadow either (for the detailed tiles, which cast them)
+  // the shadow pass: the trees hidden under the nave cast no shadow either (for the detailed tiles, which cast
+  // them), and bare crowns are as see-through as on screen, so their shadow is lighter
   const depth = new MeshDepthMaterial({ depthPacking: RGBADepthPacking });
   depth.onBeforeCompile = (shader) => {
     shader.uniforms.uNave = uniforms.uNave;
+    shader.uniforms.uBare = uniforms.uBare;
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nattribute vec4 _attr;\nvarying float vCls;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvCls = _attr.x;');
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform float uNave;\nvarying float vCls;')
-      .replace('void main() {', 'void main() {\n\tif (uNave > 0.5 && vCls > 23.5) discard;');
+      .replace('#include <common>', `#include <common>\nuniform float uNave;\nuniform float uBare;\nvarying float vCls;\n${BAYER}`)
+      .replace('void main() {', `void main() {
+\tif (uNave > 0.5 && vCls > 23.5) discard;
+\tint cls = int(vCls + 0.5);
+\tif ((cls == 17 || cls == 24) && bayer4(gl_FragCoord.xy) < uBare) discard;`);
   };
-  depth.customProgramCacheKey = () => 'utrecht-city-depth-v1';
+  depth.customProgramCacheKey = () => 'utrecht-city-depth-v2';
   return { material: mat, depth, uniforms };
 }

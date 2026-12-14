@@ -4,6 +4,13 @@ Every finished ticket, newest first. Versions: a minor step per feature, a patch
 Times are Europe/Amsterdam. Entries up to 0.30.1 were written afterwards from the git history and list
 their commits.
 
+## 0.52.0 · 2026-12-14 14:44
+
+**Trees follow the seasons.** Leafy trees thin out over the year: full in summer, thinner in spring and autumn, and
+bare in winter (December to February), so you see the street, the vehicles under them and the trunks through their
+crowns, and they cast lighter shadows. In autumn every tree has its own colour: yellow, orange, red, brown, or now and
+then still green. With snow (`?season=snow`) the bare trees have white on top. Conifers stay green all year.
+
 ## 0.51.1 · 2026-12-14 14:16
 
 **Old live data no longer leaves vehicles standing.** When the live data stops coming in (the dot and status line turn
