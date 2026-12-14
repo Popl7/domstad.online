@@ -35,7 +35,7 @@
     { what: T.src.buildings, by: [src('3DBAG', 'https://3dbag.nl', 'CC BY 4.0')] },
     { what: T.src.heights, by: [src('AHN', 'https://www.ahn.nl')] },
     { what: T.src.trees, by: [src('Gemeente Utrecht', 'https://data.overheid.nl/dataset/utrecht-utrecht-geo-bomenkaart-2026', 'CC BY 4.0')] },
-    { what: T.src.ground, by: [src('BGT, PDOK / Kadaster', 'https://www.pdok.nl', 'CC0')] },
+    { what: T.src.ground, by: [src('BGT, PDOK / Kadaster', 'https://www.pdok.nl', 'CC0'), src('Rijkswaterstaat', 'https://data.overheid.nl/dataset/83397-geografische-areaalregistratie-licht-punten', 'CC0')] },
     { what: T.src.addresses, by: [src('BAG, Kadaster', 'https://www.kadaster.nl/zakelijk/registraties/basisregistraties/bag', 'CC0'), src('PDOK', 'https://www.pdok.nl')] },
     ...(photoRoofs ? [{ what: T.src.roofs, by: [src('Beeldmateriaal Nederland', 'https://www.beeldmateriaal.nl', 'CC BY 4.0')] }] : []),
     { what: T.src.live, by: [src('NDOV Loket', 'https://ndovloket.nl', 'CC0'), src('OVapi', 'https://ovapi.nl')] },

@@ -4,6 +4,14 @@ Every finished ticket, newest first. Versions: a minor step per feature, a patch
 Times are Europe/Amsterdam. Entries up to 0.30.1 were written afterwards from the git history and list
 their commits.
 
+## 0.53.0 · 2026-12-14 15:16
+
+**Lamp masts along the motorways and canals.** The 4,100 lamp masts of Rijkswaterstaat now stand along the A2, A12,
+A27 and A28, at the junctions and along the canals: each at its own height (10 to 20 metres), with one arm, two arms
+(on the central reservation) or the lamp on top, and after dark a pool of light under every lamp. Before, the map only
+had the lamp posts registered in the BGT, which leaves out most of the motorways. In Zeist, Houten, IJsselstein and
+Stichtse Vecht there are still few street lamps: those municipalities publish no lamp data.
+
 ## 0.52.0 · 2026-12-14 14:44
 
 **Trees follow the seasons.** Leafy trees thin out over the year: full in summer, thinner in spring and autumn, and

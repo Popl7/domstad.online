@@ -32,7 +32,7 @@ with public transport moving through it in (near) real time.
 - **Search**: a line, a stop or station, or an address or street on the map (PDOK Locatieserver); an
   address flies there and selects its building.
 - **Time and seasons**: the sun follows the real time of day (or untick *live* and pick an hour),
-  windows and the 90,000 street lamps light up at night, and the palette follows the current season (snow via `?season=snow`).
+  windows and the 94,000 street lamps and masts light up at night, and the palette follows the current season (snow via `?season=snow`).
 - **Calendar events**: lights along the canals and a Christmas tree on Neude in December, fireworks on New
   Year's Eve, and bunting, flags and a red, white and blue Dom on King's Day (`?event=` to try them).
 
@@ -91,7 +91,8 @@ cd pipeline
 ../.venv/bin/python fetch_ortho.py     # aerial photo for roof colours, 0.9 GB
 ../.venv/bin/python build_tiles.py --jobs 6   # 6 tiles at a time; about 40 minutes (the terrain comes first, in 2.5 km chunks: 13 minutes)
 ../.venv/bin/python build_lights.py    # -> web/public/data/lights.json: December lights on the Oudegracht and Nieuwegracht
-../.venv/bin/python build_lamps.py     # -> web/public/data/lamps.json: street lamps (BGT lamp posts, 1,600 requests; 2 minutes)
+../.venv/bin/python build_lamps.py     # -> web/public/data/lamps.json: street lamps (BGT lamp posts, 1,600 requests, and
+                                       #    Rijkswaterstaat's lamp masts; 3 minutes)
 ../.venv/bin/python build_dom.py       # -> web/public/data/dom.json: the Dom tower's window niches and lantern, lit at night
 node compress.mjs                      # -> web/public/tiles
 # only the Dom tower mesh again: build_tiles.py --dom-only, then node compress.mjs dom.glb
@@ -268,7 +269,8 @@ Rollback: `sudo systemctl stop domstad-relay`; the Worker cron takes over within
   the [Netherlands3D](https://netherlands3d.eu) Utrecht model and photos; the nave's plan after the floor plan in
   S. Muller Fz, *De Dom* ([Het Utrechts Archief](https://hetutrechtsarchief.nl), cat. 214423) and its outline in the
   Domplein paving (BGT)
-- Ground and street lamps: BGT © [PDOK](https://www.pdok.nl) / Kadaster (CC0)
+- Ground and street lamps: BGT © [PDOK](https://www.pdok.nl) / Kadaster (CC0); the lamp masts along the motorways and
+  canals: [Rijkswaterstaat, Geografische Areaalregistratie](https://data.overheid.nl/dataset/83397-geografische-areaalregistratie-licht-punten) (CC0)
 - Addresses: BAG (Kadaster) via the [PDOK](https://www.pdok.nl) BAG WFS and Locatieserver, looked up live (CC0)
 - Buses, trams and trains (realtime): [NDOV Loket](https://ndovloket.nl) best-effort streams (CC0) and [OVapi](https://ovapi.nl)
 - Trains: [NS API](https://apiportal.ns.nl)
