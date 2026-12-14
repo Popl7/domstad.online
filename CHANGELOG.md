@@ -4,6 +4,14 @@ Every finished ticket, newest first. Versions: a minor step per feature, a patch
 Times are Europe/Amsterdam. Entries up to 0.30.1 were written afterwards from the git history and list
 their commits.
 
+## 0.50.4 · 2026-12-14 12:37
+
+**Domkerk: the floorplan filled in after 3DBAG.** The cloister no longer has a gallery along the church: the Pandhof
+garden meets the church itself, as it does. South of the choir the chapel now runs out to the garden, and the courtyard
+next to it holds the low glass Domcafé, with its rounded front and a glass link to the chapter house. West of the south
+transept the chapel's three roofs are now steep gables with a window under each. North of the choir the annexes reach
+the end of the transept and get a second stair turret.
+
 ## 0.50.3 · 2026-12-14 12:36
 
 **The README catches up, with new screenshots.** The feature list now also names the departure boards, riding along,
