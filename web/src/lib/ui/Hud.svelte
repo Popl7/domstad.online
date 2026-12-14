@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onMount, tick } from 'svelte';
   import { disruptionState, sceneDate, setEco, stats, ui, view } from '../state.svelte';
   import { disruptionColor } from '../scene/disruptionLayer';
   import { countdown, happyNewYear, kingsDay } from '../calendar';
@@ -72,19 +72,79 @@
     if (h.kind === 'line') {
       ui.line = h.name;
       ui.show[h.mode] = true;
+      // no panel for a line: the "line 12 ×" button that appears says what happened
+      tick().then(() => lineFilter?.focus());
     } else if (h.kind === 'stop') {
+      panelFocus(searchInput);
       world.focusStop?.(h.key);
     } else {
+      panelFocus(searchInput); // (the building's panel opens once its tile is in, if the address has one)
       world.focusPlace?.(h);
     }
     query = '';
   }
+  let searchInput = $state<HTMLInputElement>();
+  let lineFilter = $state<HTMLButtonElement>();
+
+  // Keyboard and screen readers (#55): a panel opened from the panels (a search hit, a departure, the disruptions
+  // line) gets the focus on its heading, so it is read out and Tab goes on inside it; closing it (Esc, ×) puts
+  // the focus back where it came from. A click on the map moves no focus. Not back into the search box after a
+  // tap (a phone would bring up its keyboard), only when the keyboard was used last.
+  let inspect = $state<HTMLElement>();
+  let focusUntil = 0; // ms epoch: the next panel to open before then takes the focus
+  let focusBack: HTMLElement | null = null;
+  let keyedLast = false;
+  onMount(() => {
+    const key = () => (keyedLast = true), point = () => (keyedLast = false);
+    addEventListener('keydown', key, true);
+    addEventListener('pointerdown', point, true);
+    return () => { removeEventListener('keydown', key, true); removeEventListener('pointerdown', point, true); };
+  });
+  /** The next panel to open (within a few seconds: an address's building can take a moment) takes the focus;
+   *  `from` gets it back when the panel closes (undefined: keep the one from before, e.g. stop board -> vehicle). */
+  function panelFocus(from?: HTMLElement | null) {
+    focusUntil = Date.now() + 8000;
+    if (from !== undefined) focusBack = from;
+  }
+  const selectionKey = $derived.by(() => {
+    const s = ui.selection;
+    if (!s) return '';
+    return s.kind + ':' + ('vid' in s ? s.vid : 'key' in s ? s.key : 'mid' in s ? `${s.tile}:${s.mid}` : '');
+  });
+  $effect(() => {
+    if (!selectionKey) {
+      // closed: back to where the panel was opened from, if the focus was in the panel (now gone: on the body)
+      const back = focusBack;
+      focusBack = null;
+      focusUntil = 0;
+      const typed = back instanceof HTMLInputElement;
+      if (back?.isConnected && document.activeElement === document.body && (!typed || keyedLast)) back.focus();
+      return;
+    }
+    if (Date.now() > focusUntil) return;
+    focusUntil = 0;
+    tick().then(() => {
+      const h = inspect?.querySelector('h2');
+      if (h) { h.tabIndex = -1; h.focus(); }
+    });
+  });
+
+  // the search hits as a combobox: the arrows move the active hit (aria-activedescendant), Enter takes it, and a
+  // polite live line says how many there are, a moment after typing stops (not at every keystroke)
+  const hitsOpen = $derived(!!query.trim() && hits.length > 0);
+  let hitsSaid = $state('');
+  $effect(() => {
+    const text = !query.trim() ? '' : hits.length ? T.hitCount(hits.length) : placesBusy ? '' : T.noHits;
+    const t = setTimeout(() => (hitsSaid = text), 700);
+    return () => clearTimeout(t);
+  });
   function onSearchKey(e: KeyboardEvent) {
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       e.preventDefault();
       const n = hits.length;
       if (n) hitIndex = (hitIndex + (e.key === 'ArrowDown' ? 1 : n - 1)) % n;
     } else if (e.key === 'Enter') {
+      e.preventDefault(); // the focus may move on to a button (choose): this Enter must not press it too
       const h = hits[hitIndex];
       if (h) { choose(h); (e.currentTarget as HTMLInputElement).blur(); }
     } else if (e.key === 'Escape') {
@@ -225,17 +285,22 @@
     {/each}
   </div>
   {#if ui.line}
-    <button class="line-filter" title={T.onlyLine} onclick={() => (ui.line = null)}>
+    <button class="line-filter" title={T.onlyLine} bind:this={lineFilter}
+      onclick={() => { ui.line = null; if (keyedLast) searchInput?.focus(); }}>
       {T.lineName(lineMode(ui.line), ui.line)} <span aria-hidden="true">×</span>
     </button>
   {/if}
   <div class="search">
-    <input type="search" placeholder={T.search} aria-label={T.search} bind:value={query} onkeydown={onSearchKey} />
+    <input type="search" placeholder={T.search} aria-label={T.search} bind:value={query} onkeydown={onSearchKey}
+      bind:this={searchInput} role="combobox" aria-autocomplete="list" aria-expanded={hitsOpen}
+      aria-controls={hitsOpen ? 'search-hits' : undefined} aria-activedescendant={hitsOpen ? `hit-${hitIndex}` : undefined} />
+    <div class="sr-only" aria-live="polite">{hitsSaid}</div>
     {#if query.trim()}
-      <ul class="hits">
+      <ul class="hits" id="search-hits" role="listbox" aria-label={T.search}>
         {#each hits as h, k (hitKey(h))}
-          <li>
-            <button class:active={k === hitIndex} onclick={() => choose(h)}>
+          <li role="presentation">
+            <button id="hit-{k}" role="option" aria-selected={k === hitIndex} tabindex="-1" class:active={k === hitIndex}
+              onclick={() => choose(h)}>
               {#if h.kind === 'line'}
                 <span class="chip {h.mode}">{T.lineName(h.mode, h.name)}</span>
                 <span class="sub">{T.running(h.running)}</span>
@@ -250,7 +315,7 @@
             </button>
           </li>
         {:else}
-          <li class="sub none">{placesBusy ? '…' : T.noHits}</li>
+          <li class="sub none" role="presentation">{placesBusy ? '…' : T.noHits}</li>
         {/each}
       </ul>
     {/if}
@@ -280,7 +345,7 @@
   {#if disruptionState.list.length}
     {@const faults = disruptionState.list.filter((d) => d.type !== 'MAINTENANCE').length}
     <div class="muted">
-      <button class="plain" onclick={() => (ui.selection = { kind: 'disruptions' })}>
+      <button class="plain" onclick={(e) => { panelFocus(e.currentTarget); ui.selection = { kind: 'disruptions' }; }}>
         <span class="disruption-dot" style:--c={disruptionColor(faults ? 'DISRUPTION' : 'MAINTENANCE')}></span>{T.disruptions(faults, disruptionState.list.length - faults)}
       </button>
     </div>
@@ -352,7 +417,7 @@
 
 {#if ui.selection}
   <section class="panel inspect" class:wide={ui.selection.kind === 'stop'} class:riding={!!ui.ride} class:open={rideOpen}
-    style:--title-h="{titleHeight}px">
+    style:--title-h="{titleHeight}px" bind:this={inspect}>
     <button class="close" onclick={() => (ui.selection = null)} aria-label={T.close}>×</button>
     {#if ui.selection.kind === 'building'}
       {@const dk = domkerkCard(ui.selection.id)}
@@ -427,7 +492,7 @@
               {@const ls = lineStyle(d.trip.route)}
               <li>
                 <button class:cancelled={d.cancelled} class:rt={d.delay != null} disabled={!d.vid}
-                  onclick={() => d.vid && world.focusVehicle?.(d.vid)}>
+                  onclick={() => { if (!d.vid) return; panelFocus(); world.focusVehicle?.(d.vid); }}>
                   <span class="time">{hhmm(d.time)}</span>
                   <span class="chip" style:background={ls.chip} style:color={ls.chipText}>{d.trip.route.n}</span>
                   <span class="name">{d.endsAt ? T.endsAt(d.endsAt) : d.trip.headsign}</span>

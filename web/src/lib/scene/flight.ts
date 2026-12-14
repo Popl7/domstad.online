@@ -1,10 +1,11 @@
 import { Vector3, type PerspectiveCamera } from 'three';
 import type { MapControls } from 'three/examples/jsm/controls/MapControls.js';
+import { reducedMotion } from '../motion';
 
 /**
  * A flight to a place (the search box): the point looked at glides from here to there while the camera
  * rises in an arc, higher the further it goes, and comes down at the end view. The ground motion eases in
- * and out, the climb does not, so the camera first goes up, then over, then down.
+ * and out, the climb does not, so the camera first goes up, then over, then down. With reduced motion it jumps.
  */
 const from = new Vector3(), to = new Vector3(), offFrom = new Vector3(), offTo = new Vector3();
 
@@ -20,8 +21,9 @@ export class Flight {
     offFrom.subVectors(camera.position, controls.target);
     offTo.subVectors(position, target);
     const dist = Math.hypot(to.x - from.x, to.z - from.z);
-    this.duration = Math.min(2.6, 1.1 + dist / 2500);
-    this.hop = Math.min(900, dist * 0.3);
+    const jump = reducedMotion();
+    this.duration = jump ? 1e-6 : Math.min(2.6, 1.1 + dist / 2500); // (jump: done in the first update)
+    this.hop = jump ? 0 : Math.min(900, dist * 0.3);
     this.t = 0;
   }
   stop() { this.t = -1; }

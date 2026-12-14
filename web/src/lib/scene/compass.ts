@@ -1,5 +1,6 @@
 import { Spherical, Vector3, type PerspectiveCamera } from 'three';
 import type { MapControls } from 'three/examples/jsm/controls/MapControls.js';
+import { reducedMotion } from '../motion';
 
 /**
  * Compass: which way the map looks, and a smooth turn back to north up. Scene axes: x east, z south, so
@@ -31,12 +32,13 @@ export class NorthTurn {
     offset.subVectors(camera.position, controls.target);
     this.sph.setFromVector3(offset);
     if (Number.isNaN(this.from)) this.from = this.sph.theta; // read here: the camera may move after start()
-    this.t = Math.min(DURATION, this.t + dt);
-    const k = this.t / DURATION, ease = k * k * (3 - 2 * k);
+    const duration = reducedMotion() ? 1e-6 : DURATION; // reduced motion: north up at once
+    this.t = Math.min(duration, this.t + dt);
+    const k = this.t / duration, ease = k * k * (3 - 2 * k);
     // the shorter way round: theta 0 from wherever it is (atan2 keeps it within ±π)
     this.sph.theta = this.from * (1 - ease);
     camera.position.setFromSpherical(this.sph).add(controls.target);
-    if (this.t >= DURATION) this.t = -1;
+    if (this.t >= duration) this.t = -1;
     return true;
   }
 }

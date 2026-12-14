@@ -26,6 +26,7 @@
   import { KeyControls } from './keys';
   import { NorthTurn, heading } from './compass';
   import { Flight } from './flight';
+  import { reducedMotion } from '../motion';
   import { RideCamera, type SeatPose } from './ride';
   import { Pigeons } from './pigeons';
   import { SkyLink, type Cam } from '../live/sky';
@@ -665,7 +666,7 @@
         tiles.far = env.fog.far;
       }
       if (haze > 0) { env.fog.color.lerp(SMOKE, 0.55 * haze); env.sky.lerp(SMOKE, 0.55 * haze); }
-      fw.setState(ui.eco >= 2 ? 0 : fireworks(date), controls.target, vehicles.viewDist);
+      fw.setState(ui.eco >= 2 || reducedMotion() ? 0 : fireworks(date), controls.target, vehicles.viewDist);
       uniforms.uNight.value = env.night;
       vehicles.setNight(env.night);
       lamps.setNight(env.night);

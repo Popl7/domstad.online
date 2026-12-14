@@ -4,6 +4,16 @@ Every finished ticket, newest first. Versions: a minor step per feature, a patch
 Times are Europe/Amsterdam. Entries up to 0.30.1 were written afterwards from the git history and list
 their commits.
 
+## 0.57.1 · 2026-12-14 17:04
+
+**Better with a keyboard and a screen reader, calmer with "reduce motion" (#55).** The search box now tells a screen
+reader which hit the arrow keys are on and how many hits there are. A stop, address or departure chosen from the
+panels puts the focus on its panel's heading, so it is read out and Tab goes on inside it; Esc or × puts the focus back
+in the search box (not after a tap, so a phone doesn't bring up its keyboard). Choosing a line puts the focus on its
+"line ×" button; Enter on a line in the search box no longer removes the filter again straight away. With "reduce
+motion" switched on in the system settings, the camera jumps instead of flying, north-up turns at once, there are no
+fireworks (their flashes light up the whole city) and the New Year greeting doesn't shimmer.
+
 ## 0.57.0 · 2026-12-14 17:03
 
 **An off-machine copy of the baked data (#51).** `data/` (the 18 GB of raw downloads and builds) now lives in iCloud
