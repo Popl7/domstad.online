@@ -100,7 +100,12 @@ button.fold { display: none; flex: none; margin-top: 2px; padding: 0 6px; font-s
 button.chip { border: 0; cursor: pointer; }
 button.chip.off { opacity: 0.35; text-decoration: line-through; }
 /* the line filter and the search box in the title panel */
-.line-filter { margin-top: 6px; font-size: 12px; font-weight: 600; padding: 1px 8px; border-radius: 999px; }
+/* the line the map is filtered to: its name opens its vehicles (the line panel), × shows all lines again */
+.line-filter { margin-top: 6px; gap: 2px; }
+.line-filter button { font-size: 12px; font-weight: 600; padding: 1px 8px; }
+.line-filter .line-name { border-radius: 999px 0 0 999px; }
+.line-filter .line-clear { border-radius: 0 999px 999px 0; min-width: 24px; }
+.line-filter .line-name[aria-pressed='true'] { background: #2a3140; }
 .search { margin-top: 6px; }
 .search input {
   width: 100%; box-sizing: border-box; font: inherit; font-size: 12px; color: var(--fg);
@@ -207,6 +212,9 @@ button.get-off { padding: 1px 8px; font-size: 11px; }
 .deps .extra span + span { margin-left: 0.5em; }
 .deps .cancel { color: #f5857a; }
 .deps button.cancelled .time, .deps button.cancelled .name { text-decoration: line-through; }
+/* the line panel: time at the next stop, the stop, how late */
+.line-vehicles button { grid-template-columns: 2.9em 1fr auto; }
+.line-vehicles .sched-dot { margin-right: 0; }
 .nye {
   margin: 0 0 6px; font-size: 16px; font-weight: 700; letter-spacing: 0.02em;
   background: linear-gradient(90deg, #ffd45c, #ff7a59, #ff5cc8, #7ab8ff, #ffd45c);

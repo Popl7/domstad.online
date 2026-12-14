@@ -8,6 +8,7 @@
   import { liveryOf, liveryStyle } from '../live/livery';
   import { stockText } from '../live/fleet';
   import type { RouteInfo } from '../live/transit';
+  import type { LiveVehicle, NextStop } from '../live/vehicles';
   import { i18n, setLang, tr } from '../i18n.svelte';
   import { search, type Hit } from '../search';
   import { DOMKERK, SEASONS, SEATS, type Mode, type Season } from '../state.svelte';
@@ -72,8 +73,7 @@
     if (h.kind === 'line') {
       ui.line = h.name;
       ui.show[h.mode] = true;
-      // no panel for a line: the "line 12 ×" button that appears says what happened
-      tick().then(() => lineFilter?.focus());
+      openLine(h.name, searchInput);
     } else if (h.kind === 'stop') {
       panelFocus(searchInput);
       world.focusStop?.(h.key);
@@ -84,7 +84,17 @@
     query = '';
   }
   let searchInput = $state<HTMLInputElement>();
-  let lineFilter = $state<HTMLButtonElement>();
+
+  /** The line's panel: its vehicles (from the search, or the line's name above the search box). */
+  function openLine(name: string, from: HTMLElement | undefined) {
+    panelFocus(from ?? null);
+    ui.selection = { kind: 'line', name };
+  }
+  // the line panel belongs to the filter: it goes when the filter goes or changes
+  $effect(() => {
+    const s = ui.selection;
+    if (s?.kind === 'line' && s.name !== ui.line) ui.selection = null;
+  });
 
   // Keyboard and screen readers (#55): a panel opened from the panels (a search hit, a departure, the disruptions
   // line) gets the focus on its heading, so it is read out and Tab goes on inside it; closing it (Esc, ×) puts
@@ -109,7 +119,7 @@
   const selectionKey = $derived.by(() => {
     const s = ui.selection;
     if (!s) return '';
-    return s.kind + ':' + ('vid' in s ? s.vid : 'key' in s ? s.key : 'mid' in s ? `${s.tile}:${s.mid}` : '');
+    return s.kind + ':' + ('vid' in s ? s.vid : 'key' in s ? s.key : 'name' in s ? s.name : 'mid' in s ? `${s.tile}:${s.mid}` : '');
   });
   $effect(() => {
     if (!selectionKey) {
@@ -201,6 +211,31 @@
   const routeMode = (r: RouteInfo) => (r.t === 0 ? 'tram' : r.t === 2 ? 'train' : 'bus');
   const lineStyle = (r: RouteInfo) => liveryStyle(liveryOf(routeMode(r), r));
 
+  // The line panel (#55: a way to a vehicle without the map): the line's vehicles on the map, by direction, each with
+  // the stop it comes to next (or is at), when, and how late. In the order they are on the route: the one that reaches
+  // the end of the line first at the top (vehicles without a trip last). Re-read every tick, like the vehicle.
+  const lineRoute = $derived(ui.selection?.kind === 'line'
+    ? routeNamed(ui.selection.name) : undefined);
+  const lineGroups = $derived.by(() => {
+    now;
+    const s = ui.selection, vm = world.vehicles;
+    if (s?.kind !== 'line' || !vm) return [];
+    const groups = new Map<string, { v: LiveVehicle; next?: NextStop; end: number }[]>();
+    for (const v of vm.vehicles.values()) {
+      if (!v.visible || v.partOf || v.route?.n !== s.name) continue;
+      const head = v.headsign ?? '';
+      if (!groups.has(head)) groups.set(head, []);
+      const stops = vm.nextStops(v);
+      groups.get(head)!.push({ v, next: stops[0], end: stops.at(-1)?.time ?? Infinity });
+    }
+    return [...groups].map(([head, rows]) => ({ head, rows: rows.sort((a, b) => a.end - b.end) }))
+      .sort((a, b) => a.head.localeCompare(b.head, 'nl'));
+  });
+  const lineCount = $derived(lineGroups.reduce((n, g) => n + g.rows.length, 0));
+  function routeNamed(name: string) {
+    return Object.values(world.vehicles?.network?.routes ?? {}).find((r) => r.n === name);
+  }
+
   const NEXT_SHOWN = 5;
   const nextStops = $derived(vehicle && world.vehicles ? world.vehicles.nextStops(vehicle) : []);
 
@@ -224,6 +259,7 @@
       : s?.kind === 'tree' ? `${treeName(s) ?? T.tree} · ${BRAND}`
       : s?.kind === 'stop' ? `${stopName(stopGroup?.name ?? s.key)} · ${BRAND}`
       : s?.kind === 'disruptions' ? `${T.disruptionsTitle} · ${BRAND}`
+      : s?.kind === 'line' ? `${T.lineName(lineMode(s.name), s.name)} · ${BRAND}`
       : T.pageTitle;
   }
   const pageTitle = $derived(titleOf(vehicle, ui.selection?.kind === 'vehicle' ? null : ui.selection));
@@ -307,10 +343,15 @@
     {/each}
   </div>
   {#if ui.line}
-    <button class="line-filter" title={T.onlyLine} bind:this={lineFilter}
-      onclick={() => { ui.line = null; if (keyedLast) searchInput?.focus(); }}>
-      {T.lineName(lineMode(ui.line), ui.line)} <span aria-hidden="true">×</span>
-    </button>
+    {@const line = ui.line}
+    <div class="row line-filter">
+      <button class="line-name" title={T.lineListTitle} aria-pressed={ui.selection?.kind === 'line'}
+        onclick={(e) => (ui.selection?.kind === 'line' ? (ui.selection = null) : openLine(line, e.currentTarget))}>
+        {T.lineName(lineMode(line), line)}
+      </button>
+      <button class="line-clear" title={T.showAllLines} aria-label={T.showAllLines}
+        onclick={() => { ui.line = null; if (keyedLast) searchInput?.focus(); }}><span aria-hidden="true">×</span></button>
+    </div>
   {/if}
   <div class="search">
     <input type="search" placeholder={T.search} aria-label={T.search} bind:value={query} onkeydown={onSearchKey}
@@ -449,7 +490,7 @@
 </section>
 
 {#if ui.selection}
-  <section class="panel inspect" class:wide={ui.selection.kind === 'stop'} class:riding={!!ui.ride} class:open={rideOpen}
+  <section class="panel inspect" class:wide={ui.selection.kind === 'stop' || ui.selection.kind === 'line'} class:riding={!!ui.ride} class:open={rideOpen}
     style:--title-h="{titleHeight}px" bind:this={inspect}>
     <button class="close" onclick={() => (ui.selection = null)} aria-label={T.close}>×</button>
     {#if ui.selection.kind === 'building'}
@@ -549,6 +590,34 @@
         {/if}
         {@render sharePick()}
       {/if}
+    {:else if ui.selection.kind === 'line'}
+      {@const ls = lineRoute ? lineStyle(lineRoute) : null}
+      <h2>
+        <span class="chip" style:background={ls?.chip} style:color={ls?.chipText}>{T.lineName(lineMode(ui.selection.name), ui.selection.name)}</span>
+        <span class="kind">{T.running(lineCount)}</span>
+      </h2>
+      {#each lineGroups as g (g.head)}
+        <h3>{g.head ? `${T.direction} ${g.head}` : T.noDirection}</h3>
+        <ol class="deps line-vehicles">
+          {#each g.rows as r (r.v.id)}
+            {@const stop = r.next ? (r.next.here ? T.atStop(stopName(r.next.stop.name)) : stopName(r.next.stop.name)) : T.noNextStop}
+            {@const status = !r.v.live ? T.byTimetable : r.v.trip ? delayText(r.v.delay) : ''}
+            <li>
+              <button class:rt={r.v.live} aria-label={T.lineRow(stop, r.next ? hhmm(r.next.time) : '', status)}
+                onclick={() => { panelFocus(); world.focusVehicle?.(r.v.id); }}>
+                <span class="time">{r.next ? hhmm(r.next.time) : ''}</span>
+                <span class="name">{stop}</span>
+                <span class="extra">
+                  {#if !r.v.live}<span class="sched-dot" title={T.byTimetable}></span>
+                  {:else if r.v.trip && r.v.delay >= 60}<span class="late">+{Math.round(r.v.delay / 60)}</span>{/if}
+                </span>
+              </button>
+            </li>
+          {/each}
+        </ol>
+      {:else}
+        <p class="muted">{T.running(0)}</p>
+      {/each}
     {:else if ui.selection.kind === 'disruptions'}
       <h2>{T.disruptionsTitle}</h2>
       {#each disruptionState.list as d (d.id)}

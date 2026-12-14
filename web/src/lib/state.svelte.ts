@@ -45,7 +45,12 @@ export interface StopSel {
 export interface DisruptionsSel {
   kind: 'disruptions';
 }
-export type Selection = BuildingSel | VehicleSel | TreeSel | StopSel | DisruptionsSel;
+/** The vehicles of one line (a route's short name), the line the map is filtered to (ui.line). */
+export interface LineSel {
+  kind: 'line';
+  name: string;
+}
+export type Selection = BuildingSel | VehicleSel | TreeSel | StopSel | DisruptionsSel | LineSel;
 
 /** NS disruptions (faults, works, calamities) touching the scene or a station next to it, newest poll. */
 export const disruptionState = $state({

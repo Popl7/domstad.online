@@ -4,6 +4,14 @@ Every finished ticket, newest first. Versions: a minor step per feature, a patch
 Times are Europe/Amsterdam. Entries up to 0.30.1 were written afterwards from the git history and list
 their commits.
 
+## 0.59.0 · 2026-12-14 17:13
+
+**A line's vehicles in a list (#55).** Searching a line (say "28") now also opens a panel with its vehicles, by
+direction: for each one the stop it comes to next (or is at), when, and how late; the one nearest the end of the line
+at the top. A row opens that vehicle, so a vehicle can be reached without the map, also with the keyboard or a screen
+reader ("Moskeeplein om 17:10, +4 min"). The line's chip above the search box is now two buttons: its name opens the
+list again, × shows all lines.
+
 ## 0.58.0 · 2026-12-14 17:12
 
 **Pick the season (#4).** With live switched off, five buttons under the time slider show the city in spring,
