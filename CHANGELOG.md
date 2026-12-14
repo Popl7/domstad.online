@@ -4,6 +4,13 @@ Every finished ticket, newest first. Versions: a minor step per feature, a patch
 Times are Europe/Amsterdam. Entries up to 0.30.1 were written afterwards from the git history and list
 their commits.
 
+## 0.60.4 · 2026-12-14 17:49
+
+**Snow on the Dom, the Domkerk and the Christmas tree.** With the snow season on, the Dom tower, the Domkerk and its
+nave stayed bare: they have colours of their own, which snow left alone. Now snow lies on their roofs, ledges,
+balconies and the spire. In December the Christmas tree on Neude gets snow on each tier, hanging lowest at the branch
+tips. And snowy trees are less see-through than in winter (a quarter left out instead of half).
+
 ## 0.60.3 · 2026-12-14 17:36
 
 **No blank page while a release goes live (#58).** For a few seconds after a deploy, a visitor could get the old page

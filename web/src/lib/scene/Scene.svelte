@@ -676,7 +676,7 @@
       pigeons.setNight(env.night);
       // facadeText.update(env.night, camera.position);
       const december = decemberLights(date);
-      festive.setState(december, env.night);
+      festive.setState(december, env.night, currentSeason() === 'snow');
       const kd = kingsDay(date);
       kings.setState(kd !== null, env.night);
       domLights.setState(env.night, december ? 'december' : kd ? 'kingsday' : 'normal');

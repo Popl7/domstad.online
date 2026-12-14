@@ -22,6 +22,7 @@ const TIERS = [
   { y0: 10.6, h: 3.8, r: 1.5 },
 ];
 const TREE_BULBS = 300;
+const CAP_OUT = 0.07;   // m (unscaled) the snow lies outside a tier: inside the bulbs, which hang 0.12 out
 const TREE_TURNS = 9;
 
 const WARM = new Color(1.0, 0.72, 0.38);   // linear: warm white
@@ -120,6 +121,8 @@ export class Festive {
   private treeLights = { uTime: this.canal.uTime, uScale: this.canal.uScale, uOn: { value: 0 } };
   private canalPoints?: Points;
   private tree?: Group;
+  private caps?: Mesh;
+  private snow = false;
   private loading?: Promise<void>;
   private active = false;
 
@@ -128,9 +131,11 @@ export class Festive {
     this.group.visible = false;
   }
 
-  /** Every half second or so: are the lights up (the calendar), how dark is it (0..1). */
-  setState(active: boolean, night: number) {
+  /** Every half second or so: are the lights up (the calendar), how dark is it (0..1), is there snow (the season). */
+  setState(active: boolean, night: number, snow: boolean) {
     this.active = active;
+    this.snow = snow;
+    if (this.caps) this.caps.visible = snow;
     this.group.visible = active;
     if (active) this.loading ??= this.build();
     this.canal.uOn.value = night;
@@ -192,6 +197,41 @@ export class Festive {
     return r;
   }
 
+  /**
+   * Snow on the tree: on each tier the shoulder you see below the next one, its upper half or so, ending in a zigzag
+   * that hangs lowest at the branch tips (the cone's corners). Just outside the tier, on a cone of the same nine
+   * sides turned the same way; the top tier from its point. One geometry for all five.
+   */
+  private static snowCaps() {
+    const pos: number[] = [];
+    TIERS.forEach((t, i) => {
+      const next = TIERS[i + 1];
+      const tip = t.y0 + t.h;
+      const shown = (next ? next.y0 : tip) - t.y0; // the band you see, below the next tier
+      const r = (y: number) => (t.r + CAP_OUT) * (1 - (y - t.y0) / (t.h + 0.08)); // its point a little higher
+      // corner k (a branch tip), or halfway between corners k and k+1, at height y; as ConeGeometry turned by y0
+      const at = (k: number, half: boolean, y: number) => {
+        const p = (j: number) => { const a = (j / 9) * Math.PI * 2 + t.y0; return [Math.sin(a) * r(y), Math.cos(a) * r(y)]; };
+        const [x, z] = half ? p(k).map((v, n) => (v + p(k + 1)[n]) / 2) : p(k);
+        return [x, y, z];
+      };
+      const low = (j: number) => { // the snow's lower edge: the corners lower, each a little different
+        const k = j >> 1, half = (j & 1) === 1;
+        return at(k, half, t.y0 + shown * (half ? 0.55 : 0.38 + 0.08 * (((k * 5 + i * 3) % 3) - 1)));
+      };
+      const high = (j: number) => next ? at(j >> 1, (j & 1) === 1, next.y0 + 0.3) : [0, tip + 0.08, 0];
+      for (let j = 0; j < 18; j++) {
+        const [a, b, c, d] = [high(j), low(j), low(j + 1), high(j + 1)];
+        pos.push(...a, ...b, ...c);
+        if (next) pos.push(...a, ...c, ...d);
+      }
+    });
+    const geo = new BufferGeometry();
+    geo.setAttribute('position', new Float32BufferAttribute(pos, 3));
+    geo.computeVertexNormals();
+    return geo;
+  }
+
   private buildTree() {
     const tree = new Group();
     tree.name = 'christmas-tree';
@@ -209,6 +249,10 @@ export class Festive {
       cone.castShadow = true;
       tree.add(cone);
     }
+    const caps = new Mesh(Festive.snowCaps(), new MeshLambertMaterial({ color: '#e6eaee', flatShading: true }));
+    caps.visible = this.snow;
+    tree.add(caps);
+    this.caps = caps;
     const top = TIERS[TIERS.length - 1];
     const star = new Mesh(new OctahedronGeometry(0.55), new MeshBasicMaterial({ color: '#ffd45c' }));
     star.position.y = top.y0 + top.h + 0.3;

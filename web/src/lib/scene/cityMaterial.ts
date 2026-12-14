@@ -23,7 +23,7 @@ export function createCityMaterial() {
     uNave: { value: 0 },      // 1: the Domkerk's nave is shown: the trees where it stood (classes 24-26) are not
     uBare: { value: 0 },      // share of a broadleaf crown left out (winter: bare twigs you see through), dithered
     uCrownSnow: { value: new Color() }, // snow on the upper half of broadleaf crowns ...
-    uSnowTop: { value: 0 },             // ... when 1
+    uSnowTop: { value: 0 },             // ... when 1 (and on the Dom and the church)
     uAutumn: { value: 0 },              // 1: each broadleaf crown its own autumn colour (AUTUMN_CROWNS)
     uAutumnCols: { value: AUTUMN_CROWNS },
   };
@@ -83,6 +83,9 @@ if (cls == 17 && bayer4(gl_FragCoord.xy) < uBare) discard; // bare broadleaf cro
 vec3 base = uPalette[cls];
 if (cls == 9 && fract(vShade * 37.0) > 0.55) { cls = 15; base = uPalette[15]; }
 if (cls == 17 && uSnowTop > 0.5 && normalize(cross(dFdx(vWorld), dFdy(vWorld))).y > 0.1) base = uCrownSnow; // snow lies on the faces that look up
+// snow on the Dom, the Domkerk and its nave (their own classes, not in the snow palette): on the faces that look up,
+// the roofs, ledges and balconies, and the steep spire too (its faces: 0.35-0.48); not on the walls
+if (uSnowTop > 0.5 && (cls == 16 || (cls >= 20 && cls <= 22)) && normalize(cross(dFdx(vWorld), dFdy(vWorld))).y > 0.3) base = uCrownSnow;
 if (cls == 17 && uAutumn > 0.5) base = uAutumnCols[int(fract(vShade * 29.0) * ${AUTUMN_CROWNS.length}.0)]; // per tree, apart from its brightness
 if (cls == 8 && fract(vShade * 53.0) > 0.6) base = mix(base, vec3(0.22, 0.23, 0.25), 0.7);
 base *= 0.88 + (vShade - 0.5) * 0.9;
@@ -123,7 +126,7 @@ if (cls == 4) totalEmissiveRadiance += vec3(0.02, 0.05, 0.09) * (1.0 - uNight);`
       );
     }
   };
-  mat.customProgramCacheKey = () => 'utrecht-city-v8';
+  mat.customProgramCacheKey = () => 'utrecht-city-v9';
 
   // the shadow pass: the trees hidden under the nave cast no shadow either (for the detailed tiles, which cast
   // them), and bare crowns are as see-through as on screen, so their shadow is lighter
