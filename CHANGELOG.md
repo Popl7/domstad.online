@@ -4,6 +4,11 @@ Every finished ticket, newest first. Versions: a minor step per feature, a patch
 Times are Europe/Amsterdam. Entries up to 0.30.1 were written afterwards from the git history and list
 their commits.
 
+## 0.50.2 · 2026-12-14 12:17
+
+**Domkerk: the cloister's entrance on the Domplein.** The cloister's brick west wall next to the Academiegebouw now has
+its gothic portal: a pointed-arch door under a steep gable, with a pinnacle on either side.
+
 ## 0.50.1 · 2026-12-14 12:25
 
 **King's Day: the Dom's spire is red too.** The red light on the lantern stopped at the foot of the spire, which stayed dark

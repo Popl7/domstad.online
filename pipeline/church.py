@@ -49,6 +49,7 @@ CLOISTER_W = 6.0
 CLOISTER_EAVE = (12.5, 16.0)
 CLOISTER_BAY = 4.6
 CLOISTER_ARCH = (0.5, 3.4)     # m above the ground: the open arches' sill and springing (their apex ~6 m)
+CLOISTER_GATE = -40.0          # v: the middle of the entrance from the Domplein, in the west wall near the Academiegebouw
 # the nave: from just east of the tower to the transept, NAVE_BAYS bays
 NAVE_U = (9.2, TRANSEPT_U[0])
 NAVE_BAYS = 6
@@ -277,10 +278,19 @@ def cloister(ground: float) -> Parts:
             tri = [m - u * width * 0.62, m + u * width * 0.62]
             P.hull([(*(e + out * t), z) for e in tri for t in (0.0, 0.3) for z in (apex - 0.9,)]
                    + [(*(m + out * t), apex + 1.6) for t in (0.0, 0.3)])
-        # the parapet along the eaves
+        # the parapet along the eaves (garden side)
         P.hull([(*(e + out * t), z) for e in (a, b) for t in (-0.1, 0.3) for z in (lo - 0.8, lo + 0.5)])
         for k in range(0, n + 1):
             P.pier(a + d * k, out, z0, width=0.8, reach=0.9, top=lo + 0.5, pinnacle=2.6)
+    # the entrance from the Domplein (after a photo): a porch in the brick west wall, a pointed-arch door under a
+    # pointed gable, a pinnacled buttress on either side
+    g, f, half = CLOISTER_GATE, u0 - 1.0, 2.6
+    P.block(f, u0 + 0.2, g - half, g + half, z0, ground + 7.2)
+    P.hull([(u, v, ground + 6.8) for u in (f, u0) for v in (g - half + 0.2, g + half - 0.2)]
+           + [(u, g, ground + 10.6) for u in (f, u0)])
+    P.window((f, g + 1.5), (f, g - 1.5), ground, ground + 3.4, 2.6)
+    for v in (g - half, g + half):
+        P.pier((f, v), (-1, 0), z0, width=0.8, reach=0.6, top=ground + 8.6, pinnacle=2.6)
     return P
 
 
