@@ -4,6 +4,13 @@ Every finished ticket, newest first. Versions: a minor step per feature, a patch
 Times are Europe/Amsterdam. Entries up to 0.30.1 were written afterwards from the git history and list
 their commits.
 
+## 0.47.9 · 2026-12-14 10:49
+
+**The Dom tower sits lower in the icon.** The tower in the app and browser icon was too close to the top edge: about 3 units
+of margin above it and 7 below (of 64). It is moved down 2 units, so the margins above and below are equal. The favicon,
+the 192 and 512 px app icons, the iPhone home-screen icon and `favicon.ico` are all redrawn from the same SVG; the
+maskable icon (Android) was already centred and is unchanged.
+
 ## 0.47.8 · 2026-12-14 10:46
 
 **The README says "similar live map".** The origin story at the top said the author could not find a similar map for a Dutch
