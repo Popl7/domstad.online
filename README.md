@@ -4,7 +4,7 @@
 
 I saw [helsinki.catjam.fi](https://helsinki.catjam.fi), a live low-poly 3D Helsinki, and wondered whether I could make
 that for Utrecht. With Claude Code I built a proof of concept (3DBAG buildings and live buses and trains); it worked and
-looked good, and I could not find a similar map for a Dutch city, so I kept going. Almost all of the code was written
+looked good, and I could not find a similar live map for a Dutch city, so I kept going. Almost all of the code was written
 with Claude, with me steering, testing and deciding.
 
 ![Utrecht Centraal with a live bus selected](docs/screenshot-bus.png)

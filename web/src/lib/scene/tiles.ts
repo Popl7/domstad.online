@@ -20,14 +20,15 @@ export interface Tile {
   info?: Promise<Row[]>;
 }
 
-/** The far view (LOD2): a block of tiles as one coarse mesh, sunk a little under the detailed tiles. */
+/** The far view (LOD2): a block of tiles as coarse meshes, one per tile, a little under the detailed tiles. A tile's
+ *  coarse mesh is hidden where the tile is drawn in detail (it would stick out of it, being merged and flat). */
 export interface Block {
   bx: number;
   by: number;
   x: number;
   z: number;
   tiles: Tile[];
-  mesh?: Mesh;
+  meshes?: Mesh[];
   loading?: boolean;
 }
 
@@ -51,7 +52,7 @@ const BLOCK_IN = radius('block', 3000);
 const BLOCK_UP = 1.5;
 const BLOCK_OUT = 2000;
 const LEAN_BLOCK_IN = 2400;
-const BLOCK_SINK = 3;  // m: a block lies this far under the detailed tiles, so the two don't fight over the same pixels
+const BLOCK_SINK = 0.5;  // m: a block lies this far under the detailed tiles (it is hidden where they are drawn: this only covers the seams)
 const MAX_PARALLEL = 4;
 const DOM_TILE = '19_20';   // the tile the Dom stands in (tiles keep their names whatever the map's size)
 const DOM_REACH = 40;       // m: the tower's radius, for leaving it out beyond Eco 2's fog
@@ -151,12 +152,14 @@ export class TileManager {
       const half = this.blockSize / 2;
       const flat = Math.hypot(Math.max(0, Math.abs(cam.x - b.x) - half), Math.max(0, Math.abs(cam.z - b.z) - half));
       const reach = (lean ? LEAN_BLOCK_IN : BLOCK_IN) + BLOCK_UP * cam.y;
-      if (!b.mesh && !b.loading && flat < reach) want.push({ block: b, lod: 2, d: flat + 2500 });
-      if (b.mesh && flat > reach + BLOCK_OUT) this.dropBlock(b);
-      if (b.mesh) {
-        // not drawn where every tile of it shows its own far version, or beyond Eco 2's fog
-        const covered = b.tiles.length > 0 && b.tiles.every((t) => t.lod1?.visible || t.lod0?.visible);
-        b.mesh.visible = !covered && flat - this.tileSize * Math.SQRT1_2 <= this.far;
+      if (!b.meshes && !b.loading && flat < reach) want.push({ block: b, lod: 2, d: flat + 2500 });
+      if (b.meshes && flat > reach + BLOCK_OUT) this.dropBlock(b);
+      for (const m of b.meshes ?? []) {
+        // not drawn where its tile shows itself (in detail or its simpler version), or beyond Eco 2's fog
+        const t = m.userData.tile as Tile | undefined;
+        const covered = !!t && !!(t.lod0?.visible || t.lod1?.visible);
+        const fogged = !!t && Math.hypot(cam.x - t.x, cam.z - t.z) - this.tileSize * Math.SQRT1_2 > this.far;
+        m.visible = !covered && !fogged;
       }
     }
     this.queue = want.sort((a, b) => a.d - b.d);
@@ -191,20 +194,26 @@ export class TileManager {
     }
   }
 
-  /** A baked GLB as one mesh in world space, with the city material. */
-  private async mesh(url: string): Promise<Mesh | undefined> {
+  /** A baked GLB as meshes in world space, with the city material (a tile has one; a far block one per tile). */
+  private async meshes(url: string): Promise<Mesh[]> {
     const gltf = await this.loader.loadAsync(url).catch(() => null);
-    if (!gltf) return;
-    let mesh: Mesh | undefined;
-    gltf.scene.traverse((o) => { if ((o as Mesh).isMesh && !mesh) mesh = o as Mesh; });
-    if (!mesh) return;
-    mesh.updateWorldMatrix(true, false);
-    mesh.removeFromParent();
-    mesh.matrix.copy(mesh.matrixWorld);
-    mesh.matrix.decompose(mesh.position, mesh.quaternion, mesh.scale);
-    mesh.matrixAutoUpdate = false;
-    mesh.material = this.material;
-    return mesh;
+    if (!gltf) return [];
+    const found: Mesh[] = [];
+    gltf.scene.traverse((o) => { if ((o as Mesh).isMesh) found.push(o as Mesh); });
+    for (const mesh of found) {
+      mesh.updateWorldMatrix(true, false);
+      mesh.removeFromParent();
+      mesh.matrix.copy(mesh.matrixWorld);
+      mesh.matrix.decompose(mesh.position, mesh.quaternion, mesh.scale);
+      mesh.matrixAutoUpdate = false;
+      mesh.material = this.material;
+    }
+    return found;
+  }
+
+  /** A baked GLB as one mesh. */
+  private async mesh(url: string): Promise<Mesh | undefined> {
+    return (await this.meshes(url))[0];
   }
 
   private async load(t: Tile, lod: 0 | 1) {
@@ -233,31 +242,35 @@ export class TileManager {
   }
 
   private async loadBlock(b: Block) {
-    const mesh = await this.mesh(tilesPath(`b${b.bx}_${b.by}.glb`));
-    if (!mesh) return;
-    mesh.matrix.elements[13] -= BLOCK_SINK;
-    // a block is never raycast: once it is on the GPU, its CPU-side arrays (about 10 MB a block) can go.
-    // The bounding sphere comes from the positions, so it is made before they are let go.
-    const g = mesh.geometry as BufferGeometry;
-    g.computeBoundingSphere();
-    for (const a of [...Object.values(g.attributes), g.index]) {
-      // (the decoded attributes are interleaved: the buffer under them is what is uploaded)
-      const buf = (a && 'isInterleavedBufferAttribute' in a ? a.data : a) as BufferAttribute | null;
-      buf?.onUpload(() => { (buf as unknown as { array: unknown }).array = null; });
+    const meshes = await this.meshes(tilesPath(`b${b.bx}_${b.by}.glb`));
+    if (!meshes.length) return;
+    for (const mesh of meshes) {
+      mesh.matrix.elements[13] -= BLOCK_SINK;
+      // a block is never raycast: once it is on the GPU, its CPU-side arrays (about 10 MB a block) can go.
+      // The bounding sphere comes from the positions, so it is made before they are let go.
+      const g = mesh.geometry as BufferGeometry;
+      g.computeBoundingSphere();
+      for (const a of [...Object.values(g.attributes), g.index]) {
+        // (the decoded attributes are interleaved: the buffer under them is what is uploaded)
+        const buf = (a && 'isInterleavedBufferAttribute' in a ? a.data : a) as BufferAttribute | null;
+        buf?.onUpload(() => { (buf as unknown as { array: unknown }).array = null; });
+      }
+      mesh.castShadow = false;
+      mesh.receiveShadow = true;
+      mesh.userData = { block: b, lod: 2, tile: this.tile(mesh.name) }; // (a mesh is named like its tile: "19_18")
     }
-    mesh.castShadow = false;
-    mesh.receiveShadow = true;
-    mesh.userData = { block: b, lod: 2 };
     await this.defer(() => {
-      b.mesh = mesh;
-      this.group.add(mesh);
+      b.meshes = meshes;
+      for (const m of meshes) this.group.add(m);
     });
   }
 
   private dropBlock(b: Block) {
-    this.group.remove(b.mesh!);
-    (b.mesh!.geometry as BufferGeometry).dispose();
-    b.mesh = undefined;
+    for (const m of b.meshes!) {
+      this.group.remove(m);
+      (m.geometry as BufferGeometry).dispose();
+    }
+    b.meshes = undefined;
   }
 
   private drop(t: Tile, lod: 0 | 1) {

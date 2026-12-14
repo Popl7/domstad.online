@@ -11,6 +11,11 @@ outline and tint, its own info panel, `?b=19_18:infi`), which left odd leftovers
 than from far away. The cut, the orange, the panel and the link key are gone; the building is one building like the rest.
 The "DEVS PLZ INFI" window letters stay in the code (`facadeText.ts`) but are switched off for now.
 
+## 0.47.7 · 2026-12-14 09:30
+
+**The README says "similar live map".** The origin story at the top said the author could not find a similar map for a Dutch
+city; it now says a similar *live* map, which is what was meant (static maps of Utrecht exist). Nothing changes on the site.
+
 ## 0.47.6 · 2026-12-12 21:10
 
 **A short story at the top of the README.** Where the project comes from (helsinki.catjam.fi, a proof of concept for Utrecht,

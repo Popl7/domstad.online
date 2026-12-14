@@ -37,7 +37,7 @@ from shapely.ops import unary_union
 from config import (BBOX, BUILD, CELL_ORIGIN, BLOCK, CLS, DOM_BAG_ID, DOM_BLOCKS, DOM_EXTRA_HIDE, DOM_HEIGHT, DOM_MODEL,
                     DOM_ROT_OFFSET, GROUND_BASE, I0, J0, NX, NY, OUT_DATA, OUT_TILES, OX, OY, RAW, TILE, TILES, tile_bbox,
                     tile_of)
-from glb import MeshBuilder, write_glb
+from glb import MeshBuilder, write_glb_parts
 from terrain import Terrain, read_features
 from trees import LOD1_MIN, clean_names, plant, tree_parts
 
@@ -194,6 +194,9 @@ def load_buildings(unbuilt=None):
                 "year": a.get("oorspronkelijkbouwjaar"),
                 "height": DOM_HEIGHT if pid == DOM_BAG_ID else round((a.get(
                     "b3_h_dak_70p" if pid in DOM_BLOCKS else "b3_h_dak_max") or ground) - ground, 1),
+                # the far view extrudes a footprint to its typical roof, not its highest point: a long building
+                # with one tall part would stand far too high all along (the 70th percentile of the roof heights)
+                "far_height": round((a.get("b3_h_dak_70p") or a.get("b3_h_dak_max") or ground) - ground, 1),
                 "roof": a.get("b3_dak_type"),
                 "lod0": surfaces22,
                 "lod1": list(iter_surfaces(geo12, V)),
@@ -301,7 +304,7 @@ def add_far_buildings(mb: MeshBuilder, bl, terrain: Terrain):
         poly = unary_union([make_valid(f) for f in b["foot"]])
         if poly.area < FAR_MIN:
             continue
-        top = b["ground"] + b["height"]
+        top = b["ground"] + b["far_height"]
         groups[round(top / FAR_BAND)].append((poly, top, b.get("roof_rgb")))
     for items in groups.values():
         area = np.array([p.area for p, _, _ in items])
@@ -646,7 +649,10 @@ def build_tile(ij):
         for t, g in zip(trees, terrain.ground_at(xy)):
             t["sx"], t["sz"], t["ground"] = t["x"] - OX, -(t["y"] - OY), float(g)
     assert len(bl) + len(trees) < 65536, "ids are 16 bit"
+    far_only = CTX.get("far_only", False)  # --far-only: only the far-view parts of the blocks (b*.glb) change
     for lod, simp in (("lod0", 0.0), ("lod1", 0.8), ("lod2", 4.0)):
+        if far_only and lod != "lod2":
+            continue
         mb = MeshBuilder()
         add_ground(mb, items, water, tb, terrain, simp)
         far = lod == "lod2"  # LOD2: merged blocks of buildings and the tall trees, without ids (it is not picked)
@@ -666,17 +672,19 @@ def build_tile(ij):
         elif not mb.empty:
             mb.write(TILES_OUT / f"{i}_{j}_{lod}.glb")
     for k, b in enumerate(bl):  # the Dom tower: one mesh for every distance, with the feature id of its info row
-        if b["id"] == DOM_BAG_ID:
+        if b["id"] == DOM_BAG_ID and not far_only:
             mb = MeshBuilder()
             add_dom(mb, b, shade_of(b["id"]), k + 1)
             mb.write(TILES_OUT / "dom.glb")
+    x0, y0, x1, y1 = tile_bbox(i, j)
+    entry = {"i": i, "j": j, "x": (x0 + x1) / 2 - OX, "z": -((y0 + y1) / 2 - OY), "n": len(bl)}
+    if far_only:
+        return entry, f"tile {i}_{j}: far view only"
     info = [[b["id"], b["year"], b["height"], b["roof"]] for b in bl]
     info += [["t", (r := t["rec"] or {}).get("nr"), r.get("year"), t["h"], r.get("nl"), r.get("sci"),
               area_of.get((r.get("buurt"), r.get("wijk")))]
              for t in trees]
     (OUT_TILES / f"{i}_{j}.json").write_text(json.dumps(info, separators=(",", ":")))
-    x0, y0, x1, y1 = tile_bbox(i, j)
-    entry = {"i": i, "j": j, "x": (x0 + x1) / 2 - OX, "z": -((y0 + y1) / 2 - OY), "n": len(bl)}
     n_reg = sum(t["rec"] is not None for t in trees)
     return entry, f"tile {i}_{j}: {len(bl)} buildings, {n_reg} + {len(trees) - n_reg} trees, {len(items)} ground polys"
 
@@ -688,15 +696,12 @@ def build_blocks(wanted):
     for bx in sorted({i // BLOCK for i, _ in TILES}):
         for by in sorted({j // BLOCK for _, j in TILES}):
             if (bx, by) in wanted:
-                parts = [np.load(BUILD / "lod2" / f"{i}_{j}.npz") for i in range(bx * BLOCK, (bx + 1) * BLOCK)
-                         for j in range(by * BLOCK, (by + 1) * BLOCK) if (BUILD / "lod2" / f"{i}_{j}.npz").exists()]
+                # one mesh per tile, named like the tile: the client hides the ones it draws in detail
+                parts = [(f"{i}_{j}", *(np.load(f)[k] for k in ("arr_0", "arr_1", "arr_2", "arr_3")))
+                         for i in range(bx * BLOCK, (bx + 1) * BLOCK) for j in range(by * BLOCK, (by + 1) * BLOCK)
+                         if (f := BUILD / "lod2" / f"{i}_{j}.npz").exists()]
                 if parts:
-                    pos, att, roof, idx, n = [], [], [], [], 0
-                    for p in parts:
-                        pos.append(p["arr_0"]); att.append(p["arr_1"]); roof.append(p["arr_2"]); idx.append(p["arr_3"] + n)
-                        n += len(p["arr_0"])
-                    write_glb(TILES_OUT / f"b{bx}_{by}.glb", np.concatenate(pos), np.concatenate(att),
-                              np.concatenate(roof), np.concatenate(idx))
+                    write_glb_parts(TILES_OUT / f"b{bx}_{by}.glb", parts)
             x0, y0, x1, y1 = tile_bbox(bx * BLOCK, by * BLOCK)
             entries.append({"bx": bx, "by": by, "x": x0 + BLOCK * TILE / 2 - OX, "z": -(y0 + BLOCK * TILE / 2 - OY)})
     print(f"{len(entries)} far-view blocks", flush=True)
@@ -707,6 +712,8 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--only", help="comma-separated tiles to rebuild, e.g. 24_25,25_25")
     ap.add_argument("--jobs", type=int, default=1, help="tiles baked in parallel (processes)")
+    ap.add_argument("--far-only", action="store_true",
+                    help="bake only the far-view meshes (lod2) and the blocks: the detailed tiles stay as they are")
     args = ap.parse_args()
     only = set(args.only.split(",")) if args.only else None
     TILES_OUT.mkdir(parents=True, exist_ok=True)
@@ -727,7 +734,8 @@ def main():
     for t in records:
         if (k := tile_of(t["x"], t["y"])) is not None:
             register[k].append(t)
-    CTX.update(buildings=buildings, unbuilt=unbuilt, register=register, terrain=terrain, area_of=area_of)
+    CTX.update(buildings=buildings, unbuilt=unbuilt, register=register, terrain=terrain, area_of=area_of,
+               far_only=args.far_only)
     todo = [t for t in TILES if not only or f"{t[0]}_{t[1]}" in only]
     index = []
     if args.jobs > 1:
