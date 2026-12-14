@@ -60,6 +60,20 @@
 			"simple": { "limit": 240, "period": 60 }
 		}
 	],
+	// Workers Previews: the "staging" Preview of tools/deploy.sh. A Preview inherits nothing from above. Crons and routes
+	// stay production's; the Sky Durable Object gets a namespace of its own per Preview (its own pigeons). No R2 bucket,
+	// no vars and no NS key on purpose: a Preview never writes the live data or calls OVapi or NS (its /api/ routes but
+	// the sky answer 503); its page reads the live data from data.domstad.online like the real site.
+	"previews": {
+		"durable_objects": {
+			"bindings": [
+				{
+					"name": "SKY",
+					"class_name": "Sky"
+				}
+			]
+		}
+	},
 	"vars": {
 		// lon/lat box of the scene + 400 m, = transit.json geo.bbox. Written by pipeline/build_transit.py: don't edit by
 		// hand. The one place it is kept: relay/relay.py reads it from here (read_bbox), so after a change deploy the

@@ -4,6 +4,12 @@ Every finished ticket, newest first. Versions: a minor step per feature, a patch
 Times are Europe/Amsterdam. Entries up to 0.30.1 were written afterwards from the git history and list
 their commits.
 
+## 0.60.1 · 2026-12-14 17:28
+
+**Staging works (#58).** `wrangler preview` refused to run without a `previews` block in `worker/wrangler.jsonc`. The
+block gives staging only the pigeons' Durable Object: no R2 bucket and no NS key, so staging can never write the live
+data or call OVapi or NS. Its `/api/` routes answer 503; its page reads the live data from `data.domstad.online`.
+
 ## 0.60.0 · 2026-12-14 17:24
 
 **Releases go through staging first (#58).** `tools/deploy.sh` checks that `develop` is committed, pushed and green on

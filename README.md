@@ -234,8 +234,9 @@ tools/deploy.sh --staging  # only staging, nothing goes live
 It runs from the machine with the tiles (they are not in git). Before anything goes out it checks that `develop` is
 committed and pushed and that its `ci` run on GitHub is green (`gh`; `--no-ci` skips that). Staging is a
 [Workers Preview](https://developers.cloudflare.com/workers/previews/) named `staging`, at
-`https://staging-domstad-live.<your subdomain>.workers.dev`: its own pigeons, no cron, and the live data from
-`data.domstad.online`, so it shows the real buses without fetching anything upstream. The first time, Wrangler may ask
+`https://staging-domstad-live.<your subdomain>.workers.dev` (the `previews` block in `worker/wrangler.jsonc`): its own
+pigeons, no cron, no R2 and no NS key, so it never writes the live data or fetches anything upstream; the page reads
+the live data from `data.domstad.online`, so it shows the real buses. The first time, Wrangler may ask
 to switch on the account's workers.dev subdomain. After a release the commit is tagged `live` (pushed), and the script
 says when the relay needs a pull and restart. Back one version: `cd worker && npx wrangler rollback`.
 

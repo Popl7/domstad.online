@@ -117,6 +117,11 @@ export default {
         return new Response('too many requests', { status: 429, headers: { 'retry-after': '30', 'access-control-allow-origin': '*' } });
       }
     }
+    // A Workers Preview (staging, tools/deploy.sh) has no R2 bucket and no NS key (wrangler.jsonc "previews"), so it
+    // never writes the live data or calls OVapi or NS; its page reads the live data from data.domstad.online instead.
+    if (!env.DATA && pathname.startsWith('/api/') && pathname !== '/api/sky') {
+      return new Response('no live data on a preview', { status: 503, headers: { 'access-control-allow-origin': '*' } });
+    }
     if (pathname === '/api/vehicles.json' || pathname === '/api/vehicles') return serveVehicles(env, ctx);
     if (pathname === '/api/sky') {
       if (!fromThisSite(req)) return new Response('forbidden', { status: 403 });
