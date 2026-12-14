@@ -99,7 +99,7 @@ node compress.mjs                      # -> web/public/tiles
 #   (it also bakes the Domkerk and its nave, church.py: node compress.mjs domkerk.glb schip.glb)
 # one tile again: build_tiles.py --only 19_20, then node compress.mjs 19_20_lod0.glb 19_20_lod1.glb b3_4.glb (b3_4 is the far block of 5 × 5 tiles it is in)
 # only the far-view blocks again: build_tiles.py --far-only --jobs 4, then node compress.mjs $(ls ../data/build/tiles | grep '^b.*glb')
-../.venv/bin/python build_transit.py   # -> web/public/data/transit.json (prints the Worker BBOX)
+../.venv/bin/python build_transit.py   # -> web/public/data/transit.json, and the box into worker/wrangler.jsonc (BBOX)
 ../.venv/bin/python build_day.py       # -> data/out/ + web/public/data/day-YYYYMMDD.json, today + tomorrow
 ```
 
@@ -109,8 +109,9 @@ one, or dates (`build_day.py 20261224`) to bake specific days.
 The scene area, origin and tile size are set in `pipeline/config.py`: the area is `HALF` metres out from the Dom on each
 side (20 × 20 km by default; `UTRECHT_HALF=5000` builds 10 × 10 km into folders with a `-10km` suffix). Tiles are
 numbered from a corner 10 km south-west of the Dom, so a tile keeps its name when the area changes
-(the Dom is in `19_20`). If you change the area, copy the `worker BBOX` line printed by `build_transit.py` into
-`worker/wrangler.jsonc` and `relay/relay.py`.
+(the Dom is in `19_20`). If you change the area, `build_transit.py` writes the new lon/lat box into `BBOX` in
+`worker/wrangler.jsonc`, the one place it is kept (the relay reads it from there): deploy the Worker, and pull and
+restart the relay.
 
 ### 2. Run locally
 

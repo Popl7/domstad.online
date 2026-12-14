@@ -2,7 +2,7 @@ import math
 
 import pytest
 
-from relay import BBOX, make_inbox, rd_to_wgs84
+from relay import BBOX, make_inbox, rd_to_wgs84, read_bbox
 
 
 def metres(a, b):
@@ -41,3 +41,25 @@ def test_inbox_takes_lat_then_lon():
     # BBOX is written lon,lat,lon,lat; the inbox is called (lat, lon): swapping them would empty the map
     inbox = make_inbox(BBOX)
     assert not inbox(5.1214, 52.0907)
+
+
+def test_bbox_comes_from_the_worker_config():
+    # one place for the box (#59): the relay reads the Worker's BBOX var, so the two drop the same vehicles
+    assert BBOX == read_bbox()
+    lo0, la0, lo1, la1 = map(float, BBOX.split(','))
+    assert lo0 < 5.1214 < lo1 and la0 < 52.0907 < la1   # around the Dom
+    assert lo1 - lo0 < 1 and la1 - la0 < 1              # and city-sized, not a typo of a whole degree
+
+
+@pytest.mark.parametrize('line', [
+    '"REFRESHES_PER_MINUTE": "2"',            # no BBOX at all
+    '"BBOX": "4.9687,51.9967,5.2733"',        # three numbers
+    '"BBOX": "51.9967,4.9687,52.1843,5.2733"',  # lat and lon swapped: still min < max, but not in the Netherlands
+    '"BBOX": "5.2733,51.9967,4.9687,52.1843"',  # max before min
+    '"BBOX": "4.9687,51.9967,5.2733,x"',      # not a number
+])
+def test_bad_bbox_stops_the_relay(tmp_path, line):
+    f = tmp_path / 'wrangler.jsonc'
+    f.write_text('{ "vars": { ' + line + ' } }')
+    with pytest.raises(ValueError):
+        read_bbox(f)

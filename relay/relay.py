@@ -48,7 +48,7 @@ DVS_GONE_S = 600     # and this long after they left
 OVAPI = 'https://gtfs.ovapi.nl/nl/vehiclePositions.pb'
 DAY_BASE = 'https://data.domstad.online'
 UA = 'domstad-live relay (hobby 3D transit map; https://domstad.online)'
-BBOX = '4.9687,51.9967,5.2733,52.1843'  # = worker/wrangler.jsonc BBOX (scene + 400 m; the 20 x 20 km map, was 5.0422,52.0419,5.2003,52.1393 for 10 x 10 km)
+WRANGLER = ROOT / 'worker/wrangler.jsonc'
 
 WRITE_S = 5          # write vehicles.json this often
 OV_EVERY_S = 120     # OVapi answers 429 to anything faster
@@ -75,6 +75,27 @@ def rd_to_wgs84(x: float, y: float) -> tuple[float, float]:
          + 0.05594 * dx * dy ** 3 - 0.05607 * dx ** 3 * dy + 0.01199 * dy - 0.00256 * dx ** 3 * dy ** 2
          + 0.00128 * dx * dy ** 4 + 0.00022 * dy ** 2 - 0.00022 * dx ** 2 + 0.00026 * dx ** 5)
     return 52.15517440 + n / 3600, 5.38720621 + e / 3600
+
+
+def read_bbox(path: Path = WRANGLER) -> str:
+    """The scene's lon/lat box plus 400 m, "minLon,minLat,maxLon,maxLat": the Worker's BBOX var, kept only there
+    (pipeline/build_transit.py writes it), so the relay and the Worker always drop the same vehicles. The relay's
+    server has the whole repository; a changed box arrives with git pull and a restart. Raises when the box is
+    missing, not four numbers, or not a box in the Netherlands with min before max (the map is in Dutch RD
+    coordinates; lon and lat swapped would empty it)."""
+    m = re.search(r'"BBOX":\s*"([^"]+)"', path.read_text())
+    if not m:
+        raise ValueError(f'no "BBOX" in {path}')
+    try:
+        lo0, la0, lo1, la1 = map(float, m.group(1).split(','))
+    except ValueError:
+        raise ValueError(f'BBOX in {path} is not four numbers: {m.group(1)!r}') from None
+    if not (lo0 < lo1 and la0 < la1 and 3 <= lo0 and lo1 <= 7.5 and 50.5 <= la0 and la1 <= 54):
+        raise ValueError(f'BBOX in {path} is not minLon,minLat,maxLon,maxLat: {m.group(1)!r}')
+    return m.group(1)
+
+
+BBOX = read_bbox()
 
 
 def make_inbox(bbox: str):

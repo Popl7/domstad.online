@@ -8,6 +8,7 @@ Output web/public/data/transit.json:
 import csv
 import io
 import json
+import re
 import zipfile
 from collections import Counter, defaultdict
 
@@ -15,7 +16,7 @@ import numpy as np
 import requests
 from pyproj import Transformer
 
-from config import BBOX, GTFS_STATIC, OUT_DATA, OX, OY, RAW
+from config import BBOX, GTFS_STATIC, OUT_DATA, OX, OY, RAW, ROOT
 
 ZIP = RAW / "gtfs" / "gtfs-nl.zip"
 MARGIN = 400.0  # keep shape points this far outside the bbox so vehicles enter smoothly
@@ -187,12 +188,30 @@ def geo_fit():
     cz, *_ = np.linalg.lstsq(A, -(gy - OY), rcond=None)
     err = max(np.abs(A @ cx - (gx - OX)).max(), np.abs(A @ cz + (gy - OY)).max())
     print(f"geo fit max error {err:.3f} m")
-    # lon/lat box of the scene + MARGIN (the Worker's BBOX var must match this)
+    # lon/lat box of the scene + MARGIN: also the Worker's BBOX var, which the relay reads too
     bx, by = np.meshgrid([xmin - MARGIN, xmax + MARGIN], [ymin - MARGIN, ymax + MARGIN])
     blon, blat = from_rd.transform(bx.ravel(), by.ravel())
     bbox = [round(min(blon), 4), round(min(blat), 4), round(max(blon), 4), round(max(blat), 4)]
-    print(f"worker BBOX = {','.join(map(str, bbox))}")
+    write_worker_bbox(",".join(map(str, bbox)))
     return {"lon0": lon0, "lat0": lat0, "x": cx.tolist(), "z": cz.tolist(), "bbox": bbox}
+
+
+
+WRANGLER = ROOT / "worker" / "wrangler.jsonc"
+
+
+def write_worker_bbox(box: str):
+    """Put the box into the Worker's BBOX var (worker/wrangler.jsonc), the one place the Worker and the relay read
+    it from, so a change of the area never has to be copied by hand."""
+    text = WRANGLER.read_text()
+    new, n = re.subn(r'("BBOX":\s*")[^"]*(")', lambda m: m.group(1) + box + m.group(2), text)
+    if n != 1:
+        raise SystemExit(f'expected one "BBOX" in {WRANGLER}, found {n}')
+    if new == text:
+        print(f"worker BBOX = {box} (unchanged)")
+        return
+    WRANGLER.write_text(new)
+    print(f"worker BBOX = {box}: written to worker/wrangler.jsonc. Deploy the Worker, and git pull + restart the relay")
 
 
 if __name__ == "__main__":

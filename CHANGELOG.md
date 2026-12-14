@@ -4,6 +4,14 @@ Every finished ticket, newest first. Versions: a minor step per feature, a patch
 Times are Europe/Amsterdam. Entries up to 0.30.1 were written afterwards from the git history and list
 their commits.
 
+## 0.55.1 · 2026-12-14 15:42
+
+**The map's box is kept in one place (#59).** The lon/lat box that decides which vehicles are on the map was written
+by hand in both the Worker's settings and the relay, so changing one and forgetting the other would quietly drop
+vehicles at the edge in one of them. Now `pipeline/build_transit.py` writes it into `worker/wrangler.jsonc`, and the
+relay (and the NDOV probe) read it from there; the relay won't start on a missing or impossible box. Nothing changes
+on the site.
+
 ## 0.55.0 · 2026-12-14 15:39
 
 **A loading bar while the city comes in (#57).** The tile counter under the status lines is now a bar, and on a first

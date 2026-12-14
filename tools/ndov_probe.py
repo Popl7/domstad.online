@@ -69,9 +69,10 @@ def fmt(xs, unit='s'):
 
 
 def load_bbox():
-    m = re.search(r'"BBOX":\s*"([^"]+)"', (ROOT / 'worker/wrangler.jsonc').read_text())
-    lo0, la0, lo1, la1 = map(float, m.group(1).split(','))
-    return lambda la, lo: lo0 <= lo <= lo1 and la0 <= la <= la1
+    # the relay's reading of the Worker's BBOX (worker/wrangler.jsonc, the one place it is kept)
+    sys.path.insert(0, str(ROOT / 'relay'))
+    from relay import BBOX, make_inbox
+    return make_inbox(BBOX)
 
 
 def load_scene_keys(ymd: str, gtfs_zip: Path):
