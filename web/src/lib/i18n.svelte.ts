@@ -192,7 +192,7 @@ const nl = {
   rideHelpIntro: 'Kies bij een bus, tram of trein Links, Bestuurder of Rechts om mee te rijden.',
   sourcesIntro: 'Gemaakt met open data. Met dank aan:',
   src: {
-    buildings: 'Gebouwen', heights: 'Hoogtes', trees: 'Bomen', ground: 'Wegen, water en groen', addresses: 'Adressen en zoeken',
+    buildings: 'Gebouwen', heights: 'Hoogtes', trees: 'Bomen', ground: 'Wegen, water, groen en lantaarnpalen', addresses: 'Adressen en zoeken',
     roofs: 'Dakkleuren', live: 'Live posities', timetable: 'Dienstregeling', trains: 'Treinen en storingen', dom: 'Model van de Domtoren',
     church: 'Domkerk en schip', churchBy: 'eigen model, naar Netherlands3D', churchPlan: 'plattegrond S. Muller Fz (Het Utrechts Archief) en de bestrating van het Domplein',
   },
@@ -361,7 +361,7 @@ const en: typeof nl = {
   rideHelpIntro: 'Pick Left, Driver or Right on a bus, tram or train to ride along.',
   sourcesIntro: 'Made with open data. With thanks to:',
   src: {
-    buildings: 'Buildings', heights: 'Heights', trees: 'Trees', ground: 'Roads, water and green', addresses: 'Addresses and search',
+    buildings: 'Buildings', heights: 'Heights', trees: 'Trees', ground: 'Roads, water, green and street lamps', addresses: 'Addresses and search',
     roofs: 'Roof colours', live: 'Live positions', timetable: 'Timetable', trains: 'Trains and disruptions', dom: 'Dom tower model',
     church: 'Dom church and nave', churchBy: 'own model, after Netherlands3D', churchPlan: 'floor plan by S. Muller Fz (Het Utrechts Archief) and the Domplein paving',
   },

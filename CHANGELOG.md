@@ -4,6 +4,15 @@ Every finished ticket, newest first. Versions: a minor step per feature, a patch
 Times are Europe/Amsterdam. Entries up to 0.30.1 were written afterwards from the git history and list
 their commits.
 
+## 0.51.0 · 2026-12-14 13:58
+
+**Street lamps.** The city's 90,000 lamp posts (from the BGT) now stand in the streets: a slender post with a lantern
+close to the camera, and along the regional roads and motorways a tall mast with its arm out over the road. After dark
+every lantern glows, warm white with now and then an old orange one, so from above the streets are traced in light,
+fading into the fog further out; close by each lamp casts a pool of light on the street, but not over the canal from
+the edge of a quay. Lamps on the wharves stand at wharf level and those on bridges on the deck. Most lamps are in the
+municipality of Utrecht: its neighbours register few. Eco 2 keeps only the lanterns.
+
 ## 0.50.5 · 2026-12-14 13:40
 
 **Domkerk: the nave and its chapels after the old floor plan and the Domplein paving.** The chapels west of the south

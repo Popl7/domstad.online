@@ -18,6 +18,7 @@
   import { stretches, watchDisruptions, type Stretch } from '../live/disruptions';
   import { StopLayer } from './stops';
   import { Festive } from './festive';
+  import { StreetLamps } from './streetLamps';
   import { SCENE_HALF } from '../area';
   import { Fireworks } from './fireworks';
   import { DomLights } from './domLights';
@@ -101,6 +102,9 @@
   // December: canal lights, the Neude Christmas tree, more windows lit
   const festive = new Festive((x, z) => vehicles.ground(x, z), () => vehicles.groundReady());
   scene.add(festive.group);
+  // street lamps: posts close by, lit after dark
+  const lamps = new StreetLamps((x, z) => vehicles.ground(x, z), () => vehicles.groundReady());
+  scene.add(lamps.group);
   const drawSize = new Vector2();
   let festiveTime = 0;
   // New Year's Eve: fireworks from the streets, smoke hanging over the city after midnight
@@ -127,13 +131,14 @@
   };
 
   // eco mode: no sun shadows (three.js switches the shaders when the light stops casting), slower polling;
-  // Eco 2 also: detailed tiles only close by, no headlight beams (the fog and the fireworks are in the frame
-  // loop). The frame cap is in the frame loop, the resolution and anti-aliasing in App.svelte.
+  // Eco 2 also: detailed tiles only close by, no headlight beams, street lamps without posts (the fog and the
+  // fireworks are in the frame loop). The frame cap is in the frame loop, the resolution and anti-aliasing in App.svelte.
   $effect(() => {
     env.sun.castShadow = !ui.eco && DEBUG !== 'noshadow';
     vehicles.setEco(ui.eco > 0);
     vehicles.lights.setBeams(ui.eco < 2);
     tiles.lean = ui.eco >= 2;
+    lamps.setLean(ui.eco >= 2);
     if (!tiles.lean) tiles.far = Infinity;
     envTimer = 0; // the fog now
   });
@@ -637,7 +642,7 @@
 
     tiles.flush();
     tileTimer -= dt;
-    if (tileTimer <= 0) { tileTimer = 0.25; tiles.update(camera.position); }
+    if (tileTimer <= 0) { tileTimer = 0.25; tiles.update(camera.position); lamps.update(camera.position); }
 
     envTimer -= dt;
     if (envTimer <= 0) {
@@ -659,6 +664,7 @@
       fw.setState(ui.eco >= 2 ? 0 : fireworks(date), controls.target, vehicles.viewDist);
       uniforms.uNight.value = env.night;
       vehicles.setNight(env.night);
+      lamps.setNight(env.night);
       pigeons.setNight(env.night);
       // facadeText.update(env.night, camera.position);
       const december = decemberLights(date);
@@ -678,6 +684,7 @@
     domLights.update(festiveTime, pxPerMetre);
     kings.update(festiveTime);
     vehicles.lights.setScale(pxPerMetre);
+    lamps.setScale(pxPerMetre);
     fw.update(rawDt, pxPerMetre);
 
     sky.setActive(tabVisible && !ui.eco && !stats.idle);
