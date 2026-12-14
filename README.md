@@ -149,7 +149,7 @@ off), so a reload or the *Deel* button gives a link to the same scene.
 | `?v=<vehicle id>` | find and follow that vehicle once the live data is in |
 | `?seat=driver\|left\|right` | with `?v=`: ride along in that vehicle's front car, from the driver's seat or a window seat |
 | `?s=<stop name>` | open the departure board of a stop or station, e.g. `?s=Utrecht Centraal` |
-| `?b=<tile>:<BAG id>` | select that building; `?b=19_18:infi` selects Infi's top floor, a piece of its own (links with the old 5 × 5 km tile names, like `4_3`, still open the same building) |
+| `?b=<tile>:<BAG id>` | select that building (links with the old 5 × 5 km tile names, like `4_3`, still open the same building) |
 | `?t=<tile>:<tree number>` | select that tree (`<tile>:~<feature id>` for a tree only in the height data) |
 | `?modes=bus,tram` | draw only those modes (`bus`, `tram`, `train`) |
 | `?line=12` | draw only that line |

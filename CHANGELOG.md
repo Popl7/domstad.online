@@ -4,6 +4,13 @@ Every finished ticket, newest first. Versions: a minor step per feature, a patch
 Times are Europe/Amsterdam. Entries up to 0.30.1 were written afterwards from the git history and list
 their commits.
 
+## 0.47.7 · 2026-12-14 10:32
+
+**Infi's building is the plain 3DBAG building again.** The top floor was cut out of it as a piece of its own (orange
+outline and tint, its own info panel, `?b=19_18:infi`), which left odd leftovers on the roof and a different shape up close
+than from far away. The cut, the orange, the panel and the link key are gone; the building is one building like the rest.
+The "DEVS PLZ INFI" window letters stay in the code (`facadeText.ts`) but are switched off for now.
+
 ## 0.47.6 · 2026-12-12 21:10
 
 **A short story at the top of the README.** Where the project comes from (helsinki.catjam.fi, a proof of concept for Utrecht,

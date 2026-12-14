@@ -17,7 +17,6 @@ export interface BuildingSel {
   year: number | null;
   height: number;
   roof: string | null;
-  part?: string; // a piece cut out of the building in the bake (Infi's office: 'infi'), its link key
 }
 export interface VehicleSel {
   kind: 'vehicle';
@@ -163,7 +162,7 @@ export const initialPick: Pick | null = (() => {
 })();
 /** The link key of a selected building or tree. */
 export function pickKey(s: BuildingSel | TreeSel) {
-  return `${s.tile}:${s.kind === 'building' ? s.part ?? s.id : s.nr ?? `~${s.mid}`}`;
+  return `${s.tile}:${s.kind === 'building' ? s.id : s.nr ?? `~${s.mid}`}`;
 }
 /** Stop or station whose departure board to open once the timetable is in (a shared link): ?s=<stop name>. */
 export const initialStop = q.get('s');
