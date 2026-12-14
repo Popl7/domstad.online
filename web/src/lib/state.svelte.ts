@@ -1,9 +1,8 @@
 import type { Disruption } from './live/disruptions';
-import { parseView, type Pick, type Seat } from './url';
+import { parseView, type Pick, type Season, type Seat } from './url';
 
-export type Season = 'spring' | 'summer' | 'autumn' | 'winter' | 'snow';
 export type Mode = 'bus' | 'tram' | 'train';
-export { SEATS, type Pick, type Seat } from './url';
+export { SEASONS, SEATS, type Pick, type Season, type Seat } from './url';
 /** The tabs of the info dialog. */
 export type InfoTab = 'about' | 'controls' | 'sources';
 export const INFO_TABS: InfoTab[] = ['about', 'controls', 'sources'];
@@ -140,11 +139,11 @@ export const ui = $state({
 });
 
 // shareable view settings: ?hour=21.5&season=snow&pixel=1&cam=x,y,z,tx,tz&v=<vehicle id>&b=..&t=..&s=..
-// (cam, v, b, t, s and hour are kept up to date by url.ts)
+// (cam, v, b, t, s, hour and season are kept up to date by url.ts)
 const q = new URLSearchParams(location.search);
 const shared = parseView(location.search);
 if (shared.hour != null) { ui.timeMode = 'manual'; ui.hour = shared.hour; }
-if (q.has('season')) ui.season = q.get('season') as Season;
+if (shared.season) ui.season = shared.season;
 if (q.has('pixel')) ui.pixel = Number(q.get('pixel'));
 // ?modes=bus,tram: only those modes drawn; ?line=12: only that line
 if (shared.modes) for (const m of ['bus', 'tram', 'train'] as Mode[]) ui.show[m] = shared.modes.has(m);

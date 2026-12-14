@@ -4,8 +4,8 @@
  * ?b=<tile>:<BAG id> (selected building), ?t=<tile>:<tree number> or <tile>:~<feature id> (selected tree),
  * ?s=<stop name> (departure board of a stop or station), ?modes=bus,tram (only those modes drawn),
  * ?line=12 (only that line drawn), ?seat=driver|left|right (riding along in the ?v= vehicle; no ?cam= then),
- * ?nave=1 (the Domkerk's nave shown, as it stood until 1674).
- * Other parameters (season, pixel, eco, debug, ...) are left as they are.
+ * ?nave=1 (the Domkerk's nave shown, as it stood until 1674), ?season=snow (spring, summer, autumn, winter, snow;
+ * absent: the season of today). Other parameters (pixel, eco, debug, ...) are left as they are.
  *
  * encodeSearch and parseView are pure (no window), so they can be tested; writeView applies the result.
  */
@@ -20,11 +20,16 @@ export interface ViewState {
   line: string | null;
   seat: string | null;
   nave: string | null;
+  season: string | null;
 }
 
 /** Where you sit when riding along in the front car: the driver's seat, or a window seat on either side. */
 export type Seat = 'driver' | 'left' | 'right';
 export const SEATS: Seat[] = ['left', 'driver', 'right'];
+
+/** The look of the trees and the ground; winter has bare trees, snow has snow as well. */
+export type Season = 'spring' | 'summer' | 'autumn' | 'winter' | 'snow';
+export const SEASONS: Season[] = ['spring', 'summer', 'autumn', 'winter', 'snow'];
 
 /** Building or tree to select from a shared link: ?b=4_5:<BAG id>, ?t=4_5:<tree number>,
  *  or ?t=4_5:~<feature id> for a tree that is only in the height data (no number; valid for this bake). */
@@ -43,6 +48,7 @@ export interface SharedView {
   line: string | null;
   seat: Seat | null;
   nave: boolean;
+  season: Season | null;
 }
 
 // URLSearchParams.toString() escapes ':' and ',', which makes ids and camera values unreadable
@@ -78,6 +84,7 @@ export function parseView(search: string): SharedView {
     line: q.get('line') || null,
     seat: SEATS.find((s) => s === q.get('seat')) ?? null,
     nave: q.get('nave') === '1',
+    season: SEASONS.find((s) => s === q.get('season')) ?? null,
   };
 }
 

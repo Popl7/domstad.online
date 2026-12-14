@@ -4,6 +4,13 @@ Every finished ticket, newest first. Versions: a minor step per feature, a patch
 Times are Europe/Amsterdam. Entries up to 0.30.1 were written afterwards from the git history and list
 their commits.
 
+## 0.58.0 · 2026-12-14 17:12
+
+**Pick the season (#4).** With live switched off, five buttons under the time slider show the city in spring,
+summer, autumn, winter (bare trees) or under snow; until you pick one, today's season is lit. The choice is in the
+link (`?season=snow`), so a shared view keeps it, and switching live back on returns to today's season. Before, the
+season could only be set by typing `?season=` in the address bar.
+
 ## 0.57.2 · 2026-12-14 17:06
 
 **"Reduce motion" now stops every glide (#55).** 0.57.1 left three camera movements gliding with "reduce motion" on:

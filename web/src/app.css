@@ -161,6 +161,19 @@ button.eco.on { background: #2f5a3c; border-color: #3f7a50; color: #c9f5d5; }
 .lang button:first-child { border-radius: 6px 0 0 6px; }
 .lang button:last-child { border-radius: 0 6px 6px 0; border-left: 0; }
 .lang button.on { background: #3a4354; color: var(--fg); }
+/* the season buttons under the time slider: five icons across the panel, the chosen one in its own colour */
+.controls .seasons { gap: 0; }
+.seasons button { flex: 1; display: grid; place-items: center; padding: 2px 0; color: var(--muted); border-radius: 0; }
+.seasons button + button { border-left: 0; }
+.seasons button:first-child { border-radius: 6px 0 0 6px; }
+.seasons button:last-child { border-radius: 0 6px 6px 0; }
+.seasons svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 1.25px; stroke-linecap: round; stroke-linejoin: round; }
+.seasons button.on { background: #3a4354; }
+.seasons button.on.spring { color: #9be08a; }
+.seasons button.on.summer { color: #f5cf52; }
+.seasons button.on.autumn { color: #eb9446; }
+.seasons button.on.winter { color: #c3ccd6; }
+.seasons button.on.snow { color: #fff; }
 .seats { gap: 0; }
 .seats button { padding: 1px 8px; font-size: 11px; color: var(--muted); border-radius: 0; }
 .seats button + button { border-left: 0; }

@@ -534,6 +534,7 @@
         : (['bus', 'tram', 'train'] as Mode[]).filter((m) => ui.show[m]).join(',') || 'none',
       line: ui.line,
       nave: ui.nave ? '1' : null,
+      season: ui.season === 'auto' ? null : ui.season,
     });
   };
 

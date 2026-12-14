@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount, tick } from 'svelte';
-  import { disruptionState, sceneDate, setEco, stats, ui, view } from '../state.svelte';
+  import { currentSeason, disruptionState, sceneDate, setEco, stats, ui, view } from '../state.svelte';
   import { disruptionColor } from '../scene/disruptionLayer';
   import { countdown, happyNewYear, kingsDay } from '../calendar';
   import { world } from '../world';
@@ -10,7 +10,7 @@
   import type { RouteInfo } from '../live/transit';
   import { i18n, setLang, tr } from '../i18n.svelte';
   import { search, type Hit } from '../search';
-  import { DOMKERK, SEATS, type Mode } from '../state.svelte';
+  import { DOMKERK, SEASONS, SEATS, type Mode, type Season } from '../state.svelte';
   import { addressesOf, searchPlaces, summarize, type Address, type PlaceHit } from '../live/bag';
   import InfoDialog from './InfoDialog.svelte';
 
@@ -269,6 +269,28 @@
   <svg viewBox="0 0 14 16" aria-hidden="true"><path d="M7 10.5V1.5M3.8 4.5 7 1.3l3.2 3.2M4.5 7H2v7.5h10V7H9.5" /></svg>
 {/snippet}
 
+{#snippet seasonIcon(s: Season)}
+  <svg viewBox="0 0 14 14" aria-hidden="true">
+    {#if s === 'spring'}
+      <!-- a sprout: stem and two leaves -->
+      <path d="M7 13V7M7 9.5C4.5 9.5 2.5 8 2.5 5c3 0 4.5 1.8 4.5 4.5ZM7 7c0-2.8 1.8-4.5 4.5-4.5 0 3-2 4.5-4.5 4.5Z" />
+    {:else if s === 'summer'}
+      <!-- the sun -->
+      <circle cx="7" cy="7" r="2.6" />
+      <path d="M7 1v1.6M7 11.4V13M1 7h1.6M11.4 7H13M2.8 2.8l1.1 1.1M10.1 10.1l1.1 1.1M2.8 11.2l1.1-1.1M10.1 3.9l1.1-1.1" />
+    {:else if s === 'autumn'}
+      <!-- a falling leaf with its veins -->
+      <path d="M2.5 11.5C2.5 6 5.5 2.5 11.5 2.5c0 6-3.5 9-9 9Zm0 0 2-2m0 0 5-5M6.5 7.5V5.2M6.5 7.5h2.3" />
+    {:else if s === 'winter'}
+      <!-- a bare tree -->
+      <path d="M7 13V3M7 9.5 3.5 6M7 7.5 10.5 4M3.5 6V3.5M3.5 6H1.8M10.5 4V1.8M10.5 4h1.7" />
+    {:else}
+      <!-- a snowflake -->
+      <path d="M7 1.2v11.6M2 4.1l10 5.8M2 9.9l10-5.8M5.6 2.4 7 3.6l1.4-1.2M5.6 11.6 7 10.4l1.4 1.2" />
+    {/if}
+  </svg>
+{/snippet}
+
 {#snippet sharePick()}
   <div class="row end">
     <button class="share" onclick={() => share('pick')}>{@render shareIcon()}{shared === 'pick' ? sharedMsg : T.shareLink}</button>
@@ -368,12 +390,23 @@
     <div class="clock">{clock}</div>
     <label class="row">
       <input type="checkbox" checked={ui.timeMode === 'live'}
-        onchange={(e) => (ui.timeMode = e.currentTarget.checked ? 'live' : 'manual')} />
+        onchange={(e) => {
+          ui.timeMode = e.currentTarget.checked ? 'live' : 'manual';
+          if (ui.timeMode === 'live') ui.season = 'auto'; // live: today's season again
+        }} />
       live
     </label>
   </div>
   {#if ui.timeMode === 'manual'}
     <input type="range" min="0" max="23.75" step="0.25" bind:value={ui.hour} />
+    <!-- the season of the trees and the ground (?season=); today's is lit until another is picked -->
+    <div class="row seasons" role="group" aria-label={T.season}>
+      {#each SEASONS as s (s)}
+        {@const on = currentSeason() === s}
+        <button class="{s}" class:on aria-pressed={on} title={T.seasons[s]} aria-label={T.seasons[s]}
+          onclick={() => (ui.season = s)}>{@render seasonIcon(s)}</button>
+      {/each}
+    </div>
   {/if}
   <div class="row buttons">
   <button class="dom" onclick={() => world.resetView?.()}>

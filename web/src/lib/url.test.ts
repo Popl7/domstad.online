@@ -3,6 +3,7 @@ import { encodeSearch, parseView, type ViewState } from './url';
 
 const EMPTY: ViewState = {
   cam: null, v: null, hour: null, b: null, t: null, s: null, modes: null, line: null, seat: null, nave: null,
+  season: null,
 };
 const view = (v: Partial<ViewState>): ViewState => ({ ...EMPTY, ...v });
 
@@ -13,8 +14,8 @@ describe('encodeSearch', () => {
   });
 
   it('keeps other parameters and removes the null ones', () => {
-    expect(encodeSearch('?season=snow&eco=2&v=old&debug=1', view({ b: '4_5:0344100000123456' })))
-      .toBe('?season=snow&eco=2&debug=1&b=4_5:0344100000123456');
+    expect(encodeSearch('?pixel=2&eco=2&v=old&debug=1', view({ b: '4_5:0344100000123456' })))
+      .toBe('?pixel=2&eco=2&debug=1&b=4_5:0344100000123456');
   });
 
   it('gives an empty string when nothing is left', () => {
@@ -29,9 +30,9 @@ describe('encodeSearch', () => {
 
 describe('parseView', () => {
   it('reads back everything encodeSearch writes', () => {
-    const search = encodeSearch('?season=winter', view({
+    const search = encodeSearch('?pixel=2', view({
       cam: '-620.5,560,820,0,-40', v: 'ns:7427', hour: '21.5', t: '3_7:~1234', s: 'Utrecht, Neude & co',
-      modes: 'bus,tram', line: '12', seat: 'driver', nave: '1',
+      modes: 'bus,tram', line: '12', seat: 'driver', nave: '1', season: 'snow',
     }));
     const p = parseView(search);
     expect(p.cam).toEqual([-620.5, 560, 820, 0, -40]);
@@ -43,11 +44,13 @@ describe('parseView', () => {
     expect(p.line).toBe('12');
     expect(p.seat).toBe('driver');
     expect(p.nave).toBe(true);
+    expect(p.season).toBe('snow');
   });
 
   it('gives nulls for an empty address', () => {
     expect(parseView('')).toEqual({
       cam: null, v: null, hour: null, pick: null, s: null, modes: null, line: null, seat: null, nave: false,
+      season: null,
     });
   });
 
@@ -57,13 +60,14 @@ describe('parseView', () => {
   });
 
   it('ignores invalid values', () => {
-    const p = parseView('?cam=1,2,3&hour=noon&b=45:12&t=4_5:Tree&seat=roof&nave=yes&line=');
+    const p = parseView('?cam=1,2,3&hour=noon&b=45:12&t=4_5:Tree&seat=roof&nave=yes&line=&season=monsoon');
     expect(p.cam).toBeNull();
     expect(p.hour).toBeNull();
     expect(p.pick).toBeNull();
     expect(p.seat).toBeNull();
     expect(p.nave).toBe(false);
     expect(p.line).toBeNull();
+    expect(p.season).toBeNull();
     expect(parseView('?cam=1,2,3,4,x').cam).toBeNull();
   });
 
