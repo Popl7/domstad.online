@@ -4,6 +4,14 @@ Every finished ticket, newest first. Versions: a minor step per feature, a patch
 Times are Europe/Amsterdam. Entries up to 0.30.1 were written afterwards from the git history and list
 their commits.
 
+## 0.51.1 · 2026-12-14 14:16
+
+**Old live data no longer leaves vehicles standing.** When the live data stops coming in (the dot and status line turn
+red), the buses, trams and trains it last reported now carry on as timetable vehicles with the delay they last had,
+instead of standing at their last position or waiting at the end of their line. Vehicles that could not be matched to
+the timetable are taken off the map. A vehicle you have selected or are riding in stays selected. When fresh data comes
+in, everything is live again.
+
 ## 0.51.0 · 2026-12-14 13:58
 
 **Street lamps.** The city's 90,000 lamp posts (from the BGT) now stand in the streets: a slender post with a lantern

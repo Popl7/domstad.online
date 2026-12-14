@@ -509,15 +509,18 @@ export class VehicleManager {
         this.dvs.set(key, [...(this.dvs.get(key) ?? []), d]);
       }
       const now = performance.now();
-      for (const a of body.v) this.ingest(a, now);
-      for (const [id, v] of this.vehicles) if (v.live && now - v.seen > VANISH_MS) this.vehicles.delete(id);
-      this.couple();
       stats.updated = Date.now();
       stats.dataAge = Math.max(0, Math.round(Date.now() / 1000 - body.t));
       if (body.t !== this.lastT) { this.lastT = body.t; this.lastTAt = now; }
       // old data: the same file for STALE_S seconds, or (a first look) one that is minutes old by this clock
       const frozen = Math.round((now - this.lastTAt) / 1000);
       const stale = frozen > STALE_S || stats.dataAge > 5 * STALE_S;
+      // An old file's vehicles are not believed: they would stand at their last fix (or wait at a terminus)
+      // for as long as the file stays old. The timetable takes over until fresh data comes in.
+      if (stale) this.retireLive();
+      else for (const a of body.v) this.ingest(a, now);
+      for (const [id, v] of this.vehicles) if (v.live && now - v.seen > VANISH_MS) this.vehicles.delete(id);
+      this.couple();
       stats.error = body.errors?.length ? body.errors.join('; ') : stale ? tr().stale(Math.max(frozen, stats.dataAge)) : '';
     } catch (e) {
       stats.error = tr().unreachable((e as Error).message);
@@ -783,6 +786,34 @@ export class VehicleManager {
     return c.sec + (this.net?.date && c.ymd > this.net.date ? 86400 : 0);
   }
 
+  /** Live data is old: every live vehicle on a trip becomes that trip's timetable vehicle, keeping its last
+   *  delay (so it drives on without a jump, and stays selected); live vehicles without a trip go. */
+  private retireLive() {
+    const sec = this.serviceSec();
+    for (const [id, v] of this.vehicles) {
+      if (!v.live) continue;
+      this.vehicles.delete(id);
+      const t = v.trip;
+      if (!t) continue;
+      this.everLive.delete(t.id);
+      if (t.end < sec - v.delay || this.cancelled.has(t.id) || this.vehicles.has(`sched:${t.id}`)) continue;
+      const sched = this.schedVehicle(t, v.delay);
+      this.vehicles.set(sched.id, sched);
+      if (ui.selection?.kind === 'vehicle' && ui.selection.vid === id) ui.selection = { kind: 'vehicle', vid: sched.id };
+    }
+  }
+
+  private schedVehicle(t: Trip, delay = 0): LiveVehicle {
+    const mode = modeOf(t.route);
+    return {
+      id: `sched:${t.id}`, mode, live: false, trip: t, delay, delayTarget: delay, dir: 1,
+      s: 0, sTarget: 0, rate: 0, fixS: 0, corr: 0, corrT: 0, fx: 0, fz: 0, vx: 0, vz: 0, x: 0, y: 0, z: 0, h: 0, visible: true, filtered: false,
+      seen: performance.now(), fixTs: 0, route: t.route, headsign: t.headsign,
+      operator: operatorName(t.route.a), label: t.number, livery: liveryOf(mode, t.route),
+      model: mode === 'tram' ? TRAM_MODEL : undefined,
+    };
+  }
+
   /** Spawn/retire timetable-only vehicles for trips running now without realtime. */
   private syncScheduled(sec: number) {
     const net = this.net;
@@ -793,17 +824,14 @@ export class VehicleManager {
       if (t.end < sec || this.everLive.has(t.id) || this.cancelled.has(t.id)) continue;
       running.add(t.id);
       const id = `sched:${t.id}`;
-      if (!this.vehicles.has(id)) {
-        this.vehicles.set(id, {
-          id, mode: modeOf(t.route), live: false, trip: t, delay: 0, delayTarget: 0, dir: 1,
-          s: 0, sTarget: 0, rate: 0, fixS: 0, corr: 0, corrT: 0, fx: 0, fz: 0, vx: 0, vz: 0, x: 0, y: 0, z: 0, h: 0, visible: true, filtered: false,
-          seen: performance.now(), fixTs: 0, route: t.route, headsign: t.headsign,
-          operator: operatorName(t.route.a), label: t.number, livery: liveryOf(modeOf(t.route), t.route),
-          model: modeOf(t.route) === 'tram' ? TRAM_MODEL : undefined,
-        });
-      }
+      if (!this.vehicles.has(id)) this.vehicles.set(id, this.schedVehicle(t));
     }
-    for (const [id, v] of this.vehicles) if (!v.live && !running.has(v.trip!.id)) this.vehicles.delete(id);
+    // a late one (taken over from stale live data, see retireLive) runs until its own delayed end
+    for (const [id, v] of this.vehicles) {
+      if (v.live || running.has(v.trip!.id)) continue;
+      if (v.delay > 0 && sec - v.delay <= v.trip!.end && !this.everLive.has(v.trip!.id) && !this.cancelled.has(v.trip!.id)) continue;
+      this.vehicles.delete(id);
+    }
   }
 
   private tmp = { x: 0, z: 0, h: 0, y: 0 };
