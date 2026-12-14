@@ -4,6 +4,15 @@ Every finished ticket, newest first. Versions: a minor step per feature, a patch
 Times are Europe/Amsterdam. Entries up to 0.30.1 were written afterwards from the git history and list
 their commits.
 
+## 0.50.5 · 2026-12-14 13:40
+
+**Domkerk: the nave and its chapels after the old floor plan and the Domplein paving.** The chapels west of the south
+transept that still stand now have a tracery parapet, two tall windows to the south and a low hipped roof over each
+bay, as in the photos. With the nave shown, the third bay that fell with it completes the row. The nave itself now
+follows the floor plan by S. Muller Fz (Het Utrechts Archief) and its outline in the Domplein paving: seven bays, a west
+front with two stair turrets and a portal to the tower, a single aisle on the south, and an aisle and a row of chapels
+along the whole north side. With the nave hidden, stubs of its walls stand against the transept.
+
 ## 0.50.4 · 2026-12-14 12:37
 
 **Domkerk: the floorplan filled in after 3DBAG.** The cloister no longer has a gallery along the church: the Pandhof

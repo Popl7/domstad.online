@@ -194,7 +194,7 @@ const nl = {
   src: {
     buildings: 'Gebouwen', heights: 'Hoogtes', trees: 'Bomen', ground: 'Wegen, water en groen', addresses: 'Adressen en zoeken',
     roofs: 'Dakkleuren', live: 'Live posities', timetable: 'Dienstregeling', trains: 'Treinen en storingen', dom: 'Model van de Domtoren',
-    church: 'Domkerk en schip', churchBy: 'eigen model, naar Netherlands3D',
+    church: 'Domkerk en schip', churchBy: 'eigen model, naar Netherlands3D', churchPlan: 'plattegrond S. Muller Fz (Het Utrechts Archief) en de bestrating van het Domplein',
   },
   sourceCode: 'Broncode',
   ecoTitle: 'Eco, zuinig: 30 beelden per seconde, lagere resolutie, geen schaduwen, elke 15 s nieuwe posities · nog eens: Eco 2, voor trage apparaten: grove pixels, minder detail, geen vuurwerk, geen lichtbundels · nog eens: uit',
@@ -363,7 +363,7 @@ const en: typeof nl = {
   src: {
     buildings: 'Buildings', heights: 'Heights', trees: 'Trees', ground: 'Roads, water and green', addresses: 'Addresses and search',
     roofs: 'Roof colours', live: 'Live positions', timetable: 'Timetable', trains: 'Trains and disruptions', dom: 'Dom tower model',
-    church: 'Dom church and nave', churchBy: 'own model, after Netherlands3D',
+    church: 'Dom church and nave', churchBy: 'own model, after Netherlands3D', churchPlan: 'floor plan by S. Muller Fz (Het Utrechts Archief) and the Domplein paving',
   },
   sourceCode: 'Source code',
   ecoTitle: 'Eco, low power: 30 frames per second, lower resolution, no shadows, new positions every 15 s · again: Eco 2, for slow devices: coarse pixels, less detail, no fireworks, no light beams · again: off',

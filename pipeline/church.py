@@ -5,9 +5,11 @@
 Our own rough model: the dimensions were measured from the Netherlands3D Utrecht model and photos, and
 checked against the 3DBAG footprint (pand DOMKERK_BAG_ID). No geometry was copied. The church stands in a frame
 along its axis: u runs east along the axis from the Dom origin (OX, OY), v runs north across it, and z is m NAP.
-The nave collapsed in the storm of 1 August 1674. It ran from the transept to the tower, with the choir's
-cross-section: a high central vessel and lower aisles, whose bays each had a gable of their own (after the
-reconstruction drawings), with buttresses and flying buttresses. The cloister (kloostergang) around the Pandhof
+The nave collapsed in the storm of 1 August 1674. It ran from the transept to a portal against the tower, with the
+choir's high central vessel; its plan follows the HUA plan (S. Muller Fz, De Dom) and the nave's outline in the
+Domplein paving (BGT): seven bays, on the south one aisle and, beside the eastern bays, a second aisle and chapels
+(two bays of them still stand, west of the south transept); on the north an aisle, a second aisle and chapels along
+its full length. Buttresses and flying buttresses. The cloister (kloostergang) around the Pandhof
 garden south of the choir is a third model: 3DBAG has the buildings around it, but not its galleries.
 
 Every part is a convex solid (scipy's ConvexHull: closed, faces wound outward, which the single-sided city
@@ -51,16 +53,27 @@ CLOISTER_BAY = 4.6
 CLOISTER_ARCH = (0.5, 3.4)     # m above the ground: the open arches' sill and springing (their apex ~6 m)
 CLOISTER_GATE = -40.0          # v: the middle of the entrance from the Domplein, in the west wall near the Academiegebouw
 GARDEN_N = -19.6               # v: the garden's north side, the church itself (no gallery along it; after 3DBAG)
-# annexes (after 3DBAG): north of the choir out to the transept's end (v, east and west of u 78.3); the chapel
-# west of the south transept under three steep roofs; the glass Domcafé south of the choir (its rounded front)
+# annexes (after 3DBAG): north of the choir out to the transept's end (v, east and west of u 78.3); the glass
+# Domcafé south of the choir (its rounded front)
 NORTH_END = (30.0, 29.4)
+CAFE_U, CAFE_FRONT, CAFE_R, CAFE_H = (78.3, 88.4), -17.5, 3.05, 3.6
+# west of the south transept, still standing: the first two bays of the nave's south chapel row (HUA plan s, t), under
+# a tracery parapet, each bay under a low hipped roof (after photos); its third bay fell with the nave
 SW_CHAPEL_U, SW_CHAPEL_V = (45.7, TRANSEPT_U[0]), (-18.4, -7.0)
-SW_CHAPEL_EAVE, SW_CHAPEL_RIDGE = 21.0, 25.8
-CAFE_U, CAFE_FRONT, CAFE_R, CAFE_H = (81.3, 88.4), -17.5, 3.05, 3.6
-# the nave: from just east of the tower to the transept, NAVE_BAYS bays
-NAVE_U = (9.2, TRANSEPT_U[0])
-NAVE_BAYS = 6
-NAVE_GABLE = 50.0                    # degrees: the pitch of the aisle bays' own roofs
+SW_CHAPEL_EAVE = AISLE_EAVE
+PARAPET, HIP = 1.2, 3.0
+# the nave (after the HUA plan and the Domplein paving): from its west front, about 4 m from the tower's east face
+# (TOWER_EAST) and joined to it by a portal, to the transept in NAVE_BAYS bays. South: one aisle out to NAVE_SOUTH,
+# beside the eastern bays (from CHAPEL_ROW_U) a second aisle and chapels out to SW_CHAPEL_V[0], with the inner pier
+# line SOUTH_PIERS. North, along its full length: the outer edges of the aisle, the second aisle and the chapels
+NAVE_U = (13.0, TRANSEPT_U[0])
+NAVE_BAYS = 7
+TOWER_EAST = 9.2
+NAVE_SOUTH = -7.0
+SOUTH_PIERS = -13.1
+NAVE_NORTH = (18.75, 24.5, 29.5)
+CHAPEL_ROW_U = NAVE_U[0] + (NAVE_U[1] - NAVE_U[0]) / NAVE_BAYS * (NAVE_BAYS - 3)
+NAVE_GABLE = 50.0                    # degrees: the pitch of the south aisle bays' own roofs
 
 
 def to_rd(p: np.ndarray) -> np.ndarray:
@@ -142,6 +155,32 @@ class Parts:
         prof = [(-w, z0), (w, z0)] + right + arch[::-1][1:]
         pts = [(c[0] + d[0] * x, c[1] + d[1] * x, z) for x, z in prof]
         self.face(pts, (n[0], n[1], 0.0), "dom_roof")
+
+    def parapet(self, ring, z, h=PARAPET, t=0.3):
+        """A parapet along a closed outline (u, v): a thin band on the outside of each edge from z to z + h, a
+        small pinnacle on each corner."""
+        ring = [np.asarray(q, float) for q in ring]
+        c = np.mean(ring, axis=0)
+        for a, b in zip(ring, ring[1:] + ring[:1]):
+            d = (b - a) / np.linalg.norm(b - a)
+            n = np.array([d[1], -d[0]])
+            if np.dot(n, (a + b) / 2 - c) < 0:
+                n = -n
+            self.hull([(*(q + n * o), zz) for q in (a, b) for o in (0.05, -t) for zz in (z - 0.3, z + h)], roof="stone")
+        for q in ring:
+            self.pinnacle(q[0], q[1], z + h, 0.7, 1.6)
+
+    def chapels(self, lines, v0, v1, z0, eave):
+        """A row of chapels from u lines[0] to lines[-1]: a block behind a parapet, each bay under a hipped roof of its
+        own, its ridge along v (after an aerial photo of the two that still stand)."""
+        u0, u1 = lines[0], lines[-1]
+        self.block(u0, u1, v0, v1, z0, eave)
+        for a, b in zip(lines[:-1], lines[1:]):
+            half = (b - a) / 2 - 0.4
+            m = (a + b) / 2
+            self.hull([(u, v, eave) for u in (a + 0.4, b - 0.4) for v in (v0 + 0.4, v1 - 0.4)]
+                      + [(m, v, eave + HIP) for v in (v0 + 0.4 + half, v1 - 0.4 - half)])
+        self.parapet([(u0, v0), (u1, v0), (u1, v1), (u0, v1)], eave)
 
     def pier(self, base, out, z0, flyer_to=None, width=PIER_W, reach=PIER_OUT, top=PIER_TOP, pinnacle=PINNACLE):
         """A buttress at `base` (u, v on the wall), reaching `reach` along `out`, with a pinnacle; and a flying
@@ -227,7 +266,7 @@ def domkerk(ground: float) -> Parts:
         P.pier(p, o, z0, (APSE_U, CL) + o / AMB_R * (APSE_R * np.cos(np.radians(18)) - 0.3))
 
     # annexes north of the choir: low chapels out to the transept's end, two stair turrets
-    P.block(tu1 + 0.9, 78.3, av1, NORTH_END[0], z0, 13.5)
+    P.block(tu1, 78.3, av1, NORTH_END[0], z0, 13.5)
     P.block(78.3, 85.2, av1, NORTH_END[1], z0, 17.5)
     P.window((tu1 + 0.9, NORTH_END[0]), (78.3, NORTH_END[0]), 6.0, 10.5, 2.6)
     for a, b in ((78.3, 81.7), (81.7, 85.2)):
@@ -237,24 +276,32 @@ def domkerk(ground: float) -> Parts:
         P.prism(tur, z0, top)
         P.hull([(u, v, top) for u, v in tur] + [(cu, cv, top + 3.0 + r)])
 
-    # west of the south transept, beside where the nave's aisle stood: a chapel under three steep roofs, their
-    # gables to the south (a window under each) and to the north
+    # west of the south transept: the two bays of the nave's south chapel row that still stand, behind a parapet; two tall windows to the south (after a photo), slender buttresses between them
     (cu0, cu1), (cv0, cv1) = SW_CHAPEL_U, SW_CHAPEL_V
-    lines = np.linspace(cu0, cu1, 4)
-    P.block(cu0, cu1, cv0, cv1, z0, SW_CHAPEL_EAVE)
-    for a, b in zip(lines[:-1], lines[1:]):
-        P.gable(a, b, cv0, cv1, SW_CHAPEL_EAVE, SW_CHAPEL_RIDGE, along="v")
-        P.window((a, cv0), (b, cv0), 8.5, 17.8, 2.6)
-        P.window((b, cv1), (a, cv1), 8.5, 17.8, 2.6)
-    for u in lines[:-1]:
-        P.pier((u, cv0), (0, -1), z0, width=1.0, reach=1.1, top=SW_CHAPEL_EAVE + 0.8, pinnacle=3.0)
-    for v in (cv0 + 0.6, (cv0 + cv1) / 2, cv1 - 0.6):
-        P.pier((cu0, v), (-1, 0), z0, width=1.0, reach=1.0, top=SW_CHAPEL_EAVE + 0.8, pinnacle=3.0)
+    e = SW_CHAPEL_EAVE
+    P.chapels((cu0, 52.1, cu1), cv0, cv1, z0, e)
+    piers = (46.0, 52.3, 57.3)
+    for u in piers:
+        P.pier((u, cv0), (0, -1), z0, width=0.9, reach=0.7, top=e + PARAPET + 0.2, pinnacle=2.0)
+    for a, b in zip(piers[:-1], piers[1:]):
+        P.window((a + 0.45, cv0), (b - 0.45, cv0), 10.5, 18.1, 3.9)
+        P.window((b - 0.45, cv1), (a + 0.45, cv1), 10.5, 18.1, 3.9)
     mid = (cv0 + cv1) / 2
-    P.window((cu0, cv1 - 1.0), (cu0, mid + 0.7), 9.5, 17.0, 2.4)
-    P.window((cu0, mid - 0.7), (cu0, cv0 + 1.0), 9.5, 17.0, 2.4)
-    # the corner between it, the transept and the cloister's west gallery
-    P.block(cu1 - 0.9, CLOISTER_U[0] + 0.2, GARDEN_N - 2.6, cv0 + 0.5, z0, SW_CHAPEL_EAVE)
+    P.window((cu0, cv1 - 0.5), (cu0, mid + 0.4), 10.5, 18.6, 3.4)
+    P.window((cu0, mid - 0.4), (cu0, cv0 + 0.5), 10.5, 18.6, 3.4)
+    for v in (cv0 + 0.5, cv1 - 0.5):
+        P.pier((cu0, v), (-1, 0), z0, width=0.9, reach=0.7, top=e + PARAPET + 0.2, pinnacle=2.0)
+    # a brick ruin between it and the cloister's west wall, its top sloping down to the cloister
+    ru0, ru1 = cu1 - 0.9, CLOISTER_U[0] + 0.2
+    P.hull([(u, v, z) for v in (GARDEN_N - 2.6, cv0 + 0.5)
+            for u, z in ((ru0, z0), (ru0, e + PARAPET), (ru1, z0), (ru1, CLOISTER_EAVE[1]))], roof="stone")
+    # stubs of the nave's walls on the transept's west face: the north chapels' walls, the arcades
+    for v, w in ((NAVE_NORTH[1], 2.1), (NAVE_NORTH[2] - 0.35, 2.3)):
+        P.hull([(u, vv, z) for vv in (v - w / 2, v + w / 2)
+                for u, z in ((tu0 + 0.3, z0), (tu0 + 0.3, e + PARAPET), (tu0 - 2.8, z0), (tu0 - 2.8, e - 4.0))],
+               roof="stone")
+    for v in (NAVE_NORTH[0], vv1, vv0):
+        P.block(tu0 - 1.0, tu0 + 0.3, v - 0.6, v + 0.6, z0, AISLE_EAVE - 2.0)
 
     # south of the choir, along the cloister garden: a chapel out to the garden, then a courtyard with the glass
     # Domcafé (one storey, a rounded front under a metal band) and a glass link to the chapter house
@@ -333,39 +380,86 @@ def cloister(ground: float) -> Parts:
 
 
 def nave(ground: float) -> Parts:
-    """The nave as it stood until 1674: the high vessel with its roof up to the transept's ridge, aisles whose
-    bays each have a gable of their own, buttresses with pinnacles, flying buttresses."""
+    """The nave as it stood until 1674: the high vessel with its roof up to the transept's ridge and a west gable
+    between two stair turrets, a low portal to the tower. South: an aisle whose bays each have a gable of their own,
+    beside the eastern bays a second aisle and chapels behind a parapet (the third bay of the row that still stands).
+    North, along the full length: an aisle and, behind a parapet, a second aisle and chapels. Buttresses with
+    pinnacles, flying buttresses."""
     P = Parts()
     z0 = ground - SINK
     u0, u1 = NAVE_U
     vv0, vv1 = VESSEL_V
-    av0, av1 = AISLE_V
+    n_in, n_mid, n_out = NAVE_NORTH
+    e = SW_CHAPEL_EAVE
+    lines = list(np.linspace(u0, u1, NAVE_BAYS + 1))
+    nw = NAVE_BAYS - 3                                     # the western bays: one aisle on the south
+    bay = lines[1] - lines[0]
+    rise = bay / 2 * np.tan(np.radians(NAVE_GABLE))
+    clerestory = AISLE_EAVE + rise + 0.8
+
+    # the vessel: west gable with a great window, clerestory, two stair turrets; the portal to the tower
     P.block(u0, u1, vv0, vv1, z0, EAVE)
     P.gable(u0, (TRANSEPT_U[0] + TRANSEPT_U[1]) / 2, vv0, vv1, EAVE, RIDGE, along="u")
-    bay = (u1 - u0) / NAVE_BAYS
-    lines = [u0 + k * bay for k in range(NAVE_BAYS + 1)]
-    rise = bay / 2 * np.tan(np.radians(NAVE_GABLE))
-    for vo, vi in ((av0, vv0), (av1, vv1)):
-        sgn = -1 if vo < vi else 1
-        P.block(u0, u1, min(vo, vi), max(vo, vi), z0, AISLE_EAVE)
-        for a, b in zip(lines[:-1], lines[1:]):
-            P.gable(a, b, min(vo, vi), max(vo, vi), AISLE_EAVE, AISLE_EAVE + rise, along="v")
-            p, q = ((a, vo), (b, vo)) if sgn < 0 else ((b, vo), (a, vo))
-            P.window(p, q, 9.0, 20.5, 3.8)                                   # aisle, up into its gable
-            p, q = ((a, vi), (b, vi)) if sgn < 0 else ((b, vi), (a, vi))
-            P.window(p, q, AISLE_EAVE + rise + 0.8, 35.0, 3.8)               # clerestory
-        for u in lines[1:-1]:
-            P.pier((u, vo), (0, sgn), z0, (u, vi - sgn * 0.3))
-        # the west corners, beside the tower
-        P.block(u0, u0 + 2.2, min(vo, vo + sgn * 2.2), max(vo, vo + sgn * 2.2), z0, AISLE_EAVE + 4)
-        P.pinnacle(u0 + 1.1, vo + sgn * 1.1, AISLE_EAVE + 4, 1.6, 4.5)
+    P.window((u0, vv1 - 1.5), (u0, vv0 + 1.5), 24.0, 37.0, 6.0)
+    for a, b in zip(lines[:-1], lines[1:]):
+        P.window((a, vv0), (b, vv0), clerestory, 35.0, 3.8)
+        P.window((b, vv1), (a, vv1), clerestory, 35.0, 3.8)
+    for v in (vv0, vv1):
+        tur = [(u0 + 0.4 + 1.8 * np.cos(t), v + 1.8 * np.sin(t)) for t in np.radians(np.arange(0, 360, 45))]
+        P.prism(tur, z0, EAVE + 3.0)
+        P.hull([(u, vv, EAVE + 3.0) for u, vv in tur] + [(u0 + 0.4, v, EAVE + 9.0)])
+    P.block(TOWER_EAST, u0, vv0 + 1.5, vv1 - 1.5, z0, AISLE_EAVE)
+    P.parapet([(TOWER_EAST, vv0 + 1.5), (u0, vv0 + 1.5), (u0, vv1 - 1.5), (TOWER_EAST, vv1 - 1.5)], AISLE_EAVE)
+    P.window((TOWER_EAST, vv0 + 1.5), (u0, vv0 + 1.5), ground, ground + 4.5, 2.6)
+    P.window((u0, vv1 - 1.5), (TOWER_EAST, vv1 - 1.5), ground, ground + 4.5, 2.6)
+
+    # south: the aisle, its western bays each under a gable of its own, buttresses and flying buttresses
+    P.block(u0, u1, NAVE_SOUTH, vv0, z0, AISLE_EAVE)
+    for a, b in zip(lines[:nw], lines[1:nw + 1]):
+        P.gable(a, b, NAVE_SOUTH, vv0, AISLE_EAVE, AISLE_EAVE + rise, along="v")
+        P.window((a, NAVE_SOUTH), (b, NAVE_SOUTH), 9.0, 20.5, 3.8)
+    for u in lines[1:nw]:
+        P.pier((u, NAVE_SOUTH), (0, -1), z0, (u, vv0 + 0.3))
+    P.window((u0, vv0 - 0.8), (u0, NAVE_SOUTH + 0.8), 9.0, 18.0, 3.4)
+    P.block(u0, u0 + 2.2, NAVE_SOUTH - 2.2, NAVE_SOUTH, z0, AISLE_EAVE + 4)
+    P.pinnacle(u0 + 1.1, NAVE_SOUTH - 1.1, AISLE_EAVE + 4, 1.6, 4.5)
+    # beside the eastern bays a lean-to, then the second aisle and chapels: the bay that fell (the two east of it still
+    # stand, in the church), tall buttresses on its inner pier line with flying buttresses
+    P.hull([(u, v, z) for u in (lines[nw], u1) for v, z in ((NAVE_SOUTH, z0), (NAVE_SOUTH, AISLE_EAVE),
+                                                              (vv0, z0), (vv0, AISLE_TOP))])
+    cu0, (cv0, cv1) = SW_CHAPEL_U[0], SW_CHAPEL_V
+    P.chapels((lines[nw], cu0), cv0, cv1, z0, e)
+    for u in (lines[nw] + 0.5, cu0):
+        P.pier((u, cv0), (0, -1), z0, width=0.9, reach=0.7, top=e + PARAPET + 0.2, pinnacle=2.0)
+    P.window((lines[nw] + 0.95, cv0), (cu0 - 0.45, cv0), 10.5, 18.1, 3.9)
+    mid = (cv0 + cv1) / 2
+    P.window((lines[nw], cv1 - 0.5), (lines[nw], mid + 0.4), 10.5, 18.6, 3.4)
+    P.window((lines[nw], mid - 0.4), (lines[nw], cv0 + 0.5), 10.5, 18.6, 3.4)
+    for u in lines[nw:-1]:
+        P.pier((u, SOUTH_PIERS), (0, -1), z0, (u, vv0 + 0.3), reach=1.5)
+
+    # north: the aisle (a lean-to), the second aisle and chapels behind a parapet, a window to each bay; tall
+    # buttresses on the chapels' inner wall with flying buttresses, slender ones on the outer wall
+    P.hull([(u, v, z) for u in (u0, u1) for v, z in ((n_in, z0), (n_in, e), (vv1, z0), (vv1, AISLE_TOP))])
+    P.chapels(lines, n_in, n_out, z0, e)
+    for a, b in zip(lines[:-1], lines[1:]):
+        P.window((b - 0.45, n_out), (a + 0.45, n_out), 10.5, 18.1, 3.9)
+    for u in lines[1:-1]:
+        P.pier((u, n_out), (0, 1), z0, width=0.9, reach=0.7, top=e + PARAPET + 0.2, pinnacle=2.0)
+        P.pier((u, n_mid), (0, 1), z0, (u, vv1 - 0.3), reach=1.5)
+    P.window((u0, n_out - 0.8), (u0, n_mid + 0.4), 10.5, 18.6, 3.4)
+    P.window((u0, n_mid - 0.4), (u0, vv1 + 0.8), 10.5, 18.6, 3.4)
+    P.block(u0, u0 + 2.2, n_out, n_out + 2.2, z0, e + 4)
+    P.pinnacle(u0 + 1.1, n_out + 1.1, e + 4, 1.6, 4.5)
     return P
 
 
 def nave_footprint() -> Polygon:
     """The nave's outline with its piers (RD): trees in it are hidden while it is shown."""
-    u0, u1 = NAVE_U
-    return to_rd_poly(box(u0, AISLE_V[0] - PIER_OUT, u1, AISLE_V[1] + PIER_OUT))
+    from shapely.ops import unary_union
+    u1 = NAVE_U[1]
+    return to_rd_poly(unary_union([box(TOWER_EAST, NAVE_SOUTH - PIER_OUT, u1, NAVE_NORTH[2] + 2.2),
+                                   box(CHAPEL_ROW_U, SW_CHAPEL_V[0] - 0.7, SW_CHAPEL_U[0], NAVE_SOUTH)]))
 
 
 def cloister_footprint() -> Polygon:
@@ -387,7 +481,7 @@ def church_footprint() -> Polygon:
              box(CAFE_U[0], CAFE_FRONT, 91.0, AISLE_V[0]),
              Polygon([(CAFE_U[1] - CAFE_R + CAFE_R * np.cos(t), CAFE_FRONT + CAFE_R * np.sin(t))
                       for t in np.radians(np.linspace(180, 360, 9))]),
-             box(tu1 + 0.9, AISLE_V[1], 78.3, NORTH_END[0]),
+             box(tu1, AISLE_V[1], 78.3, NORTH_END[0]),
              box(78.3, AISLE_V[1], 85.2, NORTH_END[1])]
     return to_rd_poly(unary_union(parts))
 

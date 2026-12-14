@@ -263,7 +263,9 @@ Rollback: `sudo systemctl stop domstad-relay`; the Worker cron takes over within
 - Trees: [Gemeente Utrecht bomenkaart](https://data.overheid.nl/dataset/utrecht-utrecht-geo-bomenkaart-2026) (CC BY 4.0)
 - Dom tower model: [Domtoren / Dom Tower (Utrecht, The Netherlands)](https://www.thingiverse.com/thing:1868604) by [Infi](https://www.thingiverse.com/infi/about) (CC BY-NC-SA), see `pipeline/assets/README.md`
 - Domkerk and its nave (as it stood until 1674, `?nave=1`): our own model (`pipeline/church.py`), measured from
-  the [Netherlands3D](https://netherlands3d.eu) Utrecht model and photos
+  the [Netherlands3D](https://netherlands3d.eu) Utrecht model and photos; the nave's plan after the floor plan in
+  S. Muller Fz, *De Dom* ([Het Utrechts Archief](https://hetutrechtsarchief.nl), cat. 214423) and its outline in the
+  Domplein paving (BGT)
 - Ground: BGT © [PDOK](https://www.pdok.nl) / Kadaster (CC0)
 - Addresses: BAG (Kadaster) via the [PDOK](https://www.pdok.nl) BAG WFS and Locatieserver, looked up live (CC0)
 - Buses, trams and trains (realtime): [NDOV Loket](https://ndovloket.nl) best-effort streams (CC0) and [OVapi](https://ovapi.nl)
