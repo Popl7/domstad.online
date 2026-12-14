@@ -4,6 +4,14 @@ Every finished ticket, newest first. Versions: a minor step per feature, a patch
 Times are Europe/Amsterdam. Entries up to 0.30.1 were written afterwards from the git history and list
 their commits.
 
+## 0.50.3 · 2026-12-14 12:36
+
+**The README catches up, with new screenshots.** The feature list now also names the departure boards, riding along,
+the Dom and Domkerk (with the nave of before 1674), the pigeons, the calendar events and the ⓘ info button; the URL
+table gains `?nave=1`, `?lod0=`/`?lod1=`/`?block=` and `?debug=disruption`, and the file overview lists `church.py`,
+`fetch_trees.py`, `check_live.py` and the monitor workflow. The three screenshots are new (English interface, the
+December lights, the coloured and floodlit Dom). Nothing changes on the site.
+
 ## 0.50.2 · 2026-12-14 12:17
 
 **Domkerk: the cloister's entrance on the Domplein.** The cloister's brick west wall next to the Academiegebouw now has

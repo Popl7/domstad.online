@@ -7,7 +7,7 @@ that for Utrecht. With Claude Code I built a proof of concept (3DBAG buildings a
 looked good, and I could not find a similar live map for a Dutch city, so I kept going. Almost all of the code was written
 with Claude, with me steering, testing and deciding.
 
-![Utrecht Centraal with a live bus selected](docs/screenshot-bus.png)
+![A live bus selected near Vredenburg, with its route and next stops](docs/screenshot-bus.png)
 
 Every building in a 20 × 20 km square around the Dom tower (10 km out on each side: Utrecht, Zeist, Nieuwegein, De Bilt, Maarssen, Houten and the land between), rendered in a pixelated low-poly style,
 with public transport moving through it in (near) real time.
@@ -23,12 +23,21 @@ with public transport moving through it in (near) real time.
   driven fades to grey) and its next stops with expected times.
   A building shows its addresses (looked up live in the BAG), construction year, height and roof type,
   with a link to the BAG viewer.
+- **Departure boards**: every stop and station has a sign; click it for its next departures with live
+  delays, platforms and a countdown (on the train boards: NS's own delays, platforms and cut routes).
+- **Ride along**: pick a seat (left, driver, right) in a vehicle's front car and ride with it.
+- **The Dom**: a detailed model of the tower in its real colours, floodlit at night, and the Domkerk with
+  its cloister; a button in their cards brings back the nave that collapsed in 1674 (`?nave=1`).
+- **Other visitors**: everyone else looking at the city right now circles the Dom as a pigeon.
 - **Search**: a line, a stop or station, or an address or street on the map (PDOK Locatieserver); an
   address flies there and selects its building.
 - **Time and seasons**: the sun follows the real time of day (or untick *live* and pick an hour),
   windows light up at night, and the palette follows the current season (snow via `?season=snow`).
+- **Calendar events**: lights along the canals and a Christmas tree on Neude in December, fireworks on New
+  Year's Eve, and bunting, flags and a red, white and blue Dom on King's Day (`?event=` to try them).
 
 Controls: drag to pan, right-drag to rotate, scroll to zoom, click for info, *Dom* to reset the view.
+The ⓘ button in the corner explains the site, the controls (also under the `?` key) and the data sources.
 Keyboard: WASD or arrows to move, Q/E to turn, R/F to tilt, +/− to zoom (Shift for faster), Esc to close
 the panel, Home for the Dom view, N for north up (or tap the compass rose under the panel, which shows
 which way is north). *Eco* (remembered in the browser) saves battery on phones: 30 fps,
@@ -36,7 +45,7 @@ which way is north). *Eco* (remembered in the browser) saves battery on phones: 
 The site can be installed as an app (Chrome and Edge: the install icon in the address bar; Android: *Add
 to Home screen*): it then opens in its own window without browser bars. For a wall display, add `?kiosk`.
 
-<img src="docs/screenshot-day.png" width="49%" alt="Daytime view"> <img src="docs/screenshot-night.png" width="49%" alt="Night view with lit windows">
+<img src="docs/screenshot-day.png" width="49%" alt="Daytime view"> <img src="docs/screenshot-night.png" width="49%" alt="Night view with lit windows, the floodlit Dom and the December lights">
 
 ## How it works
 
@@ -49,13 +58,15 @@ to Home screen*): it then opens in its own window without browser bars. For a wa
 
 ```text
 pipeline/   Python + Node bake: fetch_3dbag.py, fetch_bgt.py, fetch_ahn.py, fetch_ortho.py, terrain.py, build_tiles.py, compress.mjs,
-            build_transit.py, build_day.py (daily timetable), build_lights.py (December canal lights),
-            build_dom.py (the Dom's lit windows), dom_parts.py (the Dom's walls, windows, railings, spire and tip); settings in config.py
+            fetch_trees.py, trees.py, build_transit.py, build_day.py (daily timetable), build_lights.py (December canal lights),
+            build_dom.py (the Dom's lit windows), dom_parts.py (the Dom's walls, windows, railings, spire and tip),
+            church.py (the Domkerk, its cloister and nave); settings in config.py
 web/        Svelte/Threlte app (static build -> web/dist)
 worker/     Cloudflare Worker: serves web/dist, cron -> R2 vehicles.json, /api/* fallback
-.github/    workflows/daily-timetable.yml: build_day.py -> R2, every night
+.github/    workflows/daily-timetable.yml: build_day.py -> R2, every night; monitor.yml: check_live.py every 15 minutes
 relay/      relay.py: NDOV + OVapi -> R2 vehicles.json every 5 s (runs on a VM; systemd unit included)
-tools/      ndov_probe.py: measures NDOV realtime (KV6, NS GPS) against the live site (needs pyzmq)
+tools/      check_live.py: fails when the site, vehicles.json or today's timetable is down or stale (GitHub emails the failure)
+            ndov_probe.py: measures NDOV realtime (KV6, NS GPS) against the live site (needs pyzmq)
 docs/       screenshots
 ```
 
@@ -135,8 +146,8 @@ Stop the local relay before a production relay connects: NDOV allows one connect
 
 ### URL parameters
 
-The address bar follows the view (`cam`, `v`, `b`, `t`, `s`, `modes`, `line`, and `hour` when *live* is
-off), so a reload or the *Deel* button gives a link to the same scene.
+The address bar follows the view (`cam`, `v`, `seat`, `b`, `t`, `s`, `modes`, `line`, `nave`, and `hour` when
+*live* is off), so a reload or the *Deel* button gives a link to the same scene.
 
 | Parameter | Effect |
 | --- | --- |
@@ -156,7 +167,9 @@ off), so a reload or the *Deel* button gives a link to the same scene.
 | `?t=<tile>:<tree number>` | select that tree (`<tile>:~<feature id>` for a tree only in the height data) |
 | `?modes=bus,tram` | draw only those modes (`bus`, `tram`, `train`) |
 | `?line=12` | draw only that line |
-| `?debug=1\|albedo\|noshadow` | debug views; exposes `window.__u` |
+| `?nave=1` | show the Domkerk's nave as it stood until 1674 |
+| `?lod0=800`, `?lod1=2000`, `?block=3000` | try other distances (metres, 200–8000) within which the detailed tiles, their simpler versions and the far-view blocks load |
+| `?debug=1\|albedo\|noshadow\|disruption` | debug views; exposes `window.__u` (`disruption` adds a test railway fault) |
 
 ## Deploy
 
