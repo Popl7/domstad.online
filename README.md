@@ -68,6 +68,7 @@ worker/     Cloudflare Worker: serves web/dist, cron -> R2 vehicles.json, /api/*
 relay/      relay.py: NDOV + OVapi -> R2 vehicles.json every 5 s (runs on a VM; systemd unit included)
 tools/      check_live.py: fails when the site, vehicles.json or today's timetable is down or stale (GitHub emails the failure)
             ndov_probe.py: measures NDOV realtime (KV6, NS GPS) against the live site (needs pyzmq)
+            deploy.sh: a release: checks, staging (a Workers Preview), then live, tagged `live`
 docs/       screenshots
 ```
 
@@ -225,10 +226,20 @@ The site runs on Cloudflare's free plan: a Worker for the site and cron, and an 
 ### Every release
 
 ```sh
-cd web && npm run build && cd ../worker && npx wrangler deploy
+tools/deploy.sh            # checks, builds once, uploads to staging, asks, then puts the same build live
+tools/deploy.sh --check    # only the checks: on develop, committed, pushed, tiles present, ci green on GitHub
+tools/deploy.sh --staging  # only staging, nothing goes live
 ```
 
-Deploy a commit whose `ci` run on GitHub is green (or run the checks above first).
+It runs from the machine with the tiles (they are not in git). Before anything goes out it checks that `develop` is
+committed and pushed and that its `ci` run on GitHub is green (`gh`; `--no-ci` skips that). Staging is a
+[Workers Preview](https://developers.cloudflare.com/workers/previews/) named `staging`, at
+`https://staging-domstad-live.<your subdomain>.workers.dev`: its own pigeons, no cron, and the live data from
+`data.domstad.online`, so it shows the real buses without fetching anything upstream. The first time, Wrangler may ask
+to switch on the account's workers.dev subdomain. After a release the commit is tagged `live` (pushed), and the script
+says when the relay needs a pull and restart. Back one version: `cd worker && npx wrangler rollback`.
+
+By hand, without staging: `cd web && npm run build && cd ../worker && npx wrangler deploy`.
 
 The production build reads the live data from `VITE_DATA_BASE` (`https://data.domstad.online`, set in
 `web/.env.production`), straight from R2 with no Worker requests. If that fails, it falls back to the

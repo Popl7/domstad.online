@@ -4,6 +4,13 @@ Every finished ticket, newest first. Versions: a minor step per feature, a patch
 Times are Europe/Amsterdam. Entries up to 0.30.1 were written afterwards from the git history and list
 their commits.
 
+## 0.60.0 · 2026-12-14 17:24
+
+**Releases go through staging first (#58).** `tools/deploy.sh` checks that `develop` is committed, pushed and green on
+GitHub, builds the site once, puts that build on a staging address (a Cloudflare Workers Preview with its own pigeons
+and no cron, showing the real live data), and only after a yes puts the same build live. The released commit is tagged
+`live`, and the script says when the relay needs a pull and restart. Nothing changes on the site itself.
+
 ## 0.59.1 · 2026-12-14 17:19
 
 **The privacy section mentions PDOK (#54).** The address search, and clicking a building, ask PDOK (Kadaster) for
