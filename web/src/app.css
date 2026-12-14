@@ -89,6 +89,9 @@ button.fold { display: none; flex: none; margin-top: 2px; padding: 0 6px; font-s
 .close { position: absolute; top: 4px; right: 6px; background: none; border: 0; color: var(--muted); font-size: 18px; cursor: pointer; }
 .row { display: flex; gap: 6px; align-items: center; }
 .muted { color: var(--muted); font-size: 12px; margin-top: 4px; }
+/* the city's loading bar, under the title panel's status lines */
+.loading .bar { height: 3px; margin-top: 3px; border-radius: 2px; background: rgba(255, 255, 255, 0.15); overflow: hidden; }
+.loading .bar > div { height: 100%; background: var(--fg); transition: width 0.3s; }
 .chip { border-radius: 999px; padding: 1px 8px; font-size: 12px; font-weight: 600; color: #111; }
 .chip.bus { background: var(--bus); }
 .chip.tram { background: var(--tram); color: var(--uov-yellow); }

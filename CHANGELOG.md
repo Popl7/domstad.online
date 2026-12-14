@@ -4,6 +4,15 @@ Every finished ticket, newest first. Versions: a minor step per feature, a patch
 Times are Europe/Amsterdam. Entries up to 0.30.1 were written afterwards from the git history and list
 their commits.
 
+## 0.55.0 · 2026-12-14 15:39
+
+**A loading bar while the city comes in (#57).** The tile counter under the status lines is now a bar, and on a first
+visit it says how much has come in and about how much is still to come ("stad laden… 12 / ~40 MB"; the total is a
+guess from the size of the first files). A returning visit, with the tiles in the browser's cache, shows only the
+bar. When the browser saves data (Chrome's data saver, `navigator.connection.saveData`), the site opens at Eco 2 unless
+an eco level was chosen: detailed tiles only close by, so less to download, and positions less often. A note says
+why for the first 15 seconds.
+
 ## 0.54.0 · 2026-12-14 15:23
 
 **Checks before every deploy.** Every push to `develop` now runs on GitHub: type checks and a production build of the

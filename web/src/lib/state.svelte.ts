@@ -67,6 +67,12 @@ export const disruptionState = $state({
  * again from full quality, so a device that turns out fast enough goes back up.
  */
 export type EcoLevel = 0 | 1 | 2;
+/**
+ * The browser's data saver is on (Chrome on Android, "Lite mode"; navigator.connection.saveData): without a choice the
+ * visit opens at Eco 2, which loads detailed tiles only close by (a smaller first load) and polls less often.
+ * Not remembered: the next visit asks the browser again.
+ */
+const saveData = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData === true;
 const ECO_KEY = 'eco';
 const HINT_KEY = 'ecoAuto';
 const ECO_HINT_DAYS = 7;
@@ -77,7 +83,8 @@ const ecoStored = (() => {
   try { return asLevel(localStorage.getItem(ECO_KEY)); } catch { return null; }
 })();
 let ecoPressed = ecoParam !== null || ecoStored !== null;
-const ecoHint = ecoPressed ? null : (() => {
+const dataSaver = !ecoPressed && saveData;
+const ecoHint = ecoPressed || dataSaver ? null : (() => {
   try {
     const h = JSON.parse(localStorage.getItem(HINT_KEY) ?? 'null') as EcoHint | null;
     const fresh = h && (h.level === 1 || h.level === 2) && Date.now() - h.at < ECO_HINT_DAYS * 86_400_000;
@@ -115,7 +122,7 @@ export const ui = $state({
   hour: 12,
   season: 'auto' as Season | 'auto',
   pixel: 1, // render-pixel size in CSS px (1 = off: native resolution, max 2x)
-  eco: (ecoParam ?? ecoStored ?? ecoHint?.level ?? 0) as EcoLevel, // low power, see EcoLevel
+  eco: (ecoParam ?? ecoStored ?? (dataSaver ? 2 : ecoHint?.level) ?? 0) as EcoLevel, // low power, see EcoLevel
   follow: false,
   /** the address the search box flew to; the building pane names it first while that building is selected */
   searchedAddress: null as { label: string; building: string } | null,
@@ -173,6 +180,12 @@ export const stats = $state({
   tilesLoaded: 0, // far versions in, of the tilesTotal the view wants
   tilesTotal: 100,
   tilesLoading: 0, // tiles the view still waits for
+  // the loading bar (tiles.ts): files of the view (detailed and far versions) in, of the ones it wants
+  filesLoaded: 0,
+  filesTotal: 0,
+  firstLoad: true, // until the first view is complete: the bar shows MB then
+  bytesIn: 0, // tile bytes over the network so far (not from the browser's cache)
+  bytesGuess: 0, // bytesIn plus the files still to come at their average size; 0: too early to say
   vehicles: { bus: 0, tram: 0, train: 0 } as Record<Mode, number>,
   scheduled: 0, // vehicles shown from the timetable only (no realtime for that trip)
   late: 0, // live vehicles running 3+ min behind (they get a halo)
@@ -183,6 +196,7 @@ export const stats = $state({
   idle: false, // no input for a while (idle.ts): no polling, no pigeons
   // an eco level switched on by itself, and why (a remembered hint: shown again when the page opens)
   autoEco: (ecoHint ? { level: ecoHint.level, fps: ecoHint.fps, at: Date.now() } : null) as EcoHint | null,
+  dataSaver: dataSaver ? Date.now() : 0, // when the data saver put Eco 2 on (ms epoch); 0: it didn't
 });
 
 export function currentSeason(): Season {

@@ -56,6 +56,23 @@ const BLOCK_SINK = 0.5;  // m: a block lies this far under the detailed tiles (i
 const MAX_PARALLEL = 4;
 const DOM_TILE = '19_20';   // the tile the Dom stands in (tiles keep their names whatever the map's size)
 
+// Bytes of tile files (the detailed and far versions the view waits for) that came over the network, for the
+// loading bar's "12 / ~40 MB". From the browser's resource timings: a file from the browser's cache has a
+// transferSize of 0, and a revalidated one (304) only its headers, less than its body: neither counts, so a
+// returning visit shows no MB at all. Browsers that leave transferSize out (Safari
+// before 16.4) show only the bar.
+const NEAR_FILE = /\/tiles\/\d+_\d+_lod[01]\.glb$/;
+const net = { bytes: 0, files: 0 };
+try {
+  new PerformanceObserver((list) => {
+    for (const e of list.getEntries() as PerformanceResourceTiming[]) {
+      if (e.encodedBodySize > 0 && e.transferSize >= e.encodedBodySize && NEAR_FILE.test(new URL(e.name).pathname)) { net.bytes += e.transferSize; net.files++; }
+    }
+  }).observe({ type: 'resource', buffered: true });
+} catch { /* no resource timings: the bar only */ }
+/** Files over the network before the total is guessed from their average size (a few first files can be odd). */
+const GUESS_AFTER = 6;
+
 export class TileManager {
   group = new Group();
   private tiles: Tile[] = [];
@@ -143,7 +160,7 @@ export class TileManager {
     const lean = this.lean;
     const lodIn = lean ? LEAN_LOD0_IN : LOD0_IN, lodOut = lean ? LEAN_LOD0_OUT : LOD0_OUT;
     const in1 = lean ? LEAN_LOD1_IN : LOD1_IN, out1 = lean ? LEAN_LOD1_OUT : LOD1_OUT;
-    let wanted1 = 0, loaded1 = 0;
+    let wanted1 = 0, loaded1 = 0, wanted0 = 0, loaded0 = 0;
     for (const t of this.tiles) {
       const flat = Math.hypot(cam.x - t.x, cam.z - t.z);
       const d = Math.max(0, flat - this.tileSize * 0.5) + Math.max(0, cam.y - 300) * 0.5;
@@ -153,6 +170,7 @@ export class TileManager {
       if (wants1) { wanted1++; if (t.lod1) loaded1++; }
       if (wants1 && !t.lod1 && !t.loading1) want.push({ tile: t, lod: 1, d: d + 200 });
       if (this.streamed && d1 > out1 && t.lod1) this.drop(t, 1);
+      if (d < lodIn) { wanted0++; if (t.lod0) loaded0++; }
       if (d < lodIn && !t.lod0 && !t.loading0) want.push({ tile: t, lod: 0, d });
       if (d > lodOut && t.lod0) this.drop(t, 0);
       const near = d < lodIn * 1.15;
@@ -184,6 +202,15 @@ export class TileManager {
     stats.tilesTotal = wanted1;
     // what the view needs now (the far blocks come in behind it, and are not waited for)
     stats.tilesLoading = this.activeNear + this.queue.filter((q) => q.lod < 2).length;
+    // the loading bar: detailed and far versions together
+    stats.filesLoaded = loaded0 + loaded1;
+    stats.filesTotal = wanted0 + wanted1;
+    // MB only on the first load: later, panning, the session's bytes would not match the bar for the new view
+    if (stats.firstLoad && stats.filesLoaded > 0 && stats.tilesLoading === 0) stats.firstLoad = false;
+    stats.bytesIn = net.bytes;
+    // the rest at the average size so far (the ones still to come are about as far out as these, on average)
+    const left = Math.max(0, stats.filesTotal - stats.filesLoaded);
+    stats.bytesGuess = net.files >= GUESS_AFTER ? net.bytes + (left * net.bytes) / net.files : 0;
   }
 
   private pump() {

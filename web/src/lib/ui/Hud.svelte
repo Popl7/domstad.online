@@ -21,6 +21,9 @@
     return () => clearInterval(t);
   });
 
+  /** bytes as whole MB (one decimal under 10) */
+  const mb = (b: number) => (b < 10e6 ? (b / 1e6).toFixed(1) : String(Math.round(b / 1e6)));
+
   const total = $derived(stats.vehicles.bus + stats.vehicles.tram + stats.vehicles.train);
 
   // Phones (app.css, the "compact" query) fold the title panel's extra status lines away behind a toggle,
@@ -283,7 +286,15 @@
     </div>
   {/if}
   {#if stats.tilesLoading > 0}
-    <div class="muted">{T.loadingCity} {stats.tilesLoaded}/{stats.tilesTotal}</div>
+    {@const done = stats.filesTotal ? Math.min(1, stats.filesLoaded / stats.filesTotal) : 0}
+    <div class="loading" role="progressbar" aria-label={T.loadingCity} aria-valuemin={0} aria-valuemax={100}
+      aria-valuenow={Math.round(done * 100)}>
+      <div class="muted">
+        {T.loadingCity}
+        {#if stats.firstLoad && stats.bytesIn > 0}{mb(stats.bytesIn)}{#if stats.bytesGuess} / ~{mb(stats.bytesGuess)}{/if} MB{:else}{Math.round(done * 100)}%{/if}
+      </div>
+      <div class="bar"><div style:width="{done * 100}%"></div></div>
+    </div>
   {/if}
 </header>
 
@@ -322,6 +333,9 @@
     </div>
   </div>
   {#if shared === 'view'}<div class="muted">{sharedMsg}</div>{/if}
+  {#if stats.dataSaver && ui.eco && now - stats.dataSaver < 15_000}
+    <div class="auto-eco">{T.dataSaver}</div>
+  {/if}
   {#if stats.autoEco && ui.eco && now - stats.autoEco.at < 15_000}
     <div class="auto-eco">{T.autoEco(stats.autoEco.level === 2 ? 'Eco 2' : 'Eco', stats.autoEco.fps)}</div>
   {/if}
