@@ -4,6 +4,16 @@ Every finished ticket, newest first. Versions: a minor step per feature, a patch
 Times are Europe/Amsterdam. Entries up to 0.30.1 were written afterwards from the git history and list
 their commits.
 
+## 0.49.0 · 2026-12-14 12:11
+
+**King's Day: the Dom lit red, white and blue, two flags on the spire, all-orange bunting.** On King's Day night the tower
+is no longer deep orange: as the real tower is lit then, the lower square stage is blue, the upper square stage (from the
+first balcony) white and the lantern (from the balcony round its foot) red, the floodlit stone and the glowing windows
+alike, and the lamp in the lantern burns red. The Domkerk next to it stays dark that night: only the tower is lit (on
+other nights it keeps its floodlight). The flag no longer stands on top of the cross: two poles slant out of the spire just
+above the gables round its foot, on the north-west and south-east sides, each with the national flag and the orange
+pennant along it, flying north-east. The bunting across the canals is all orange now, no more red, white and blue pennants.
+
 ## 0.48.1 · 2026-12-14 11:45
 
 **The Dom's lowest fence is light too.** The tower has three balconies, not two: besides the ones round the foot of the lantern

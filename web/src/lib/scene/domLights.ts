@@ -4,12 +4,26 @@ import {
 import { dataPath } from '../area';
 
 /** Light colours (linear) and strengths: every night pale warm light, in December brighter, orange, twinkling;
- *  on King's Day a deep, steady orange. */
+ *  on King's Day red, white and blue, one colour per stage, as the real tower is lit then. Each look has a colour
+ *  for each band of BANDS: from the foot to the first balcony, the upper square stage with that balcony, the
+ *  lantern from the balcony round its foot; the floodlight has a fourth, for the church (past CHURCH_FROM), which
+ *  stays dark on King's Day: only the tower is lit. */
+const one = (c: Color, n = 3) => Array.from({ length: n }, () => c.clone());
 const LOOK = {
-  normal: { glow: new Color(1.0, 0.8, 0.52), strength: 1.0, flood: new Color(0.5, 0.38, 0.25), twinkle: 0 },
-  december: { glow: new Color(1.0, 0.34, 0.05), strength: 1.35, flood: new Color(0.85, 0.38, 0.12), twinkle: 1 },
-  kingsday: { glow: new Color(1.0, 0.25, 0.0), strength: 1.5, flood: new Color(1.0, 0.3, 0.02), twinkle: 0 },
+  normal: { glow: one(new Color(1.0, 0.8, 0.52)), strength: 1.0, flood: one(new Color(0.5, 0.38, 0.25), 4), twinkle: 0 },
+  december: { glow: one(new Color(1.0, 0.34, 0.05)), strength: 1.35, flood: one(new Color(0.85, 0.38, 0.12), 4), twinkle: 1 },
+  kingsday: {
+    glow: [new Color(0.06, 0.12, 1.0), new Color(0.8, 0.84, 1.0), new Color(1.0, 0.05, 0.03)], strength: 1.5,
+    flood: [new Color(0.03, 0.07, 1.0), new Color(0.5, 0.52, 0.6), new Color(1.2, 0.1, 0.05), new Color(0, 0, 0)], twinkle: 0, // the church dark
+  },
 };
+/** m above the foot (scene y): where the second and the third band start (dom_parts.RAILS: the first balcony,
+ *  the balcony round the foot of the lantern) */
+export const BANDS = [40.2, 70.4];
+/** m from the tower's axis (DOM_AXIS, scene x and z) beyond which a floodlit face is the church's: the tower is
+ *  some 20 m square */
+export const CHURCH_FROM = 15;
+export const DOM_AXIS = [-2.53, -4.98]; // dom.json lantern
 export type DomLook = keyof typeof LOOK;
 
 const glowVertex = /* glsl */ `
@@ -23,7 +37,7 @@ const glowVertex = /* glsl */ `
   }
 `;
 const glowFragment = /* glsl */ `
-  uniform vec3 uColor;
+  uniform vec3 uColor[3];
   uniform float uOn;
   uniform float uTime;
   uniform float uTwinkle;
@@ -35,7 +49,8 @@ const glowFragment = /* glsl */ `
     float spark = pow(max(0.0, sin(uTime * (2.5 + vPhase * 3.0) + vPhase * 91.0)), 24.0);
     float tw = mix(1.0, 0.55 + 0.45 * slow + 0.8 * spark, uTwinkle);
     float lift = 1.1 - vY / 260.0; // floodlit from below
-    gl_FragColor = vec4(uColor * tw * lift, uOn);
+    vec3 c = vY < ${BANDS[0].toFixed(1)} ? uColor[0] : vY < ${BANDS[1].toFixed(1)} ? uColor[1] : uColor[2];
+    gl_FragColor = vec4(c * tw * lift, uOn);
     #include <colorspace_fragment>
   }
 `;
@@ -65,16 +80,16 @@ const lampFragment = /* glsl */ `
  * The Dom tower lit at night: its window niches and the inside of its open lantern glow
  * (pipeline/build_dom.py finds those faces in the tower model), a lamp hangs in the lantern, and the
  * stone is floodlit (city shader, uDomFlood). Pale warm light; in December brighter, orange, twinkling;
- * on King's Day deep orange.
+ * on King's Day blue, white and red from the foot up.
  */
 export class DomLights {
   readonly group = new Group();
-  private glow = { uColor: { value: new Color() }, uOn: { value: 0 }, uTime: { value: 0 }, uTwinkle: { value: 0 } };
+  private glow = { uColor: { value: [new Color(), new Color(), new Color()] }, uOn: { value: 0 }, uTime: { value: 0 }, uTwinkle: { value: 0 } };
   private lamp = { uColor: { value: new Color() }, uOn: { value: 0 }, uScale: { value: 800 } };
   private loading?: Promise<void>;
   private on = false;
 
-  constructor(private flood: Color) {
+  constructor(private flood: Color[]) {
     this.group.name = 'dom-lights';
     this.group.visible = false;
   }
@@ -85,12 +100,12 @@ export class DomLights {
     this.on = night > 0.01;
     this.group.visible = this.on;
     if (this.on) this.loading ??= this.load();
-    this.glow.uColor.value.copy(look.glow).multiplyScalar(look.strength);
+    look.glow.forEach((c, i) => this.glow.uColor.value[i].copy(c).multiplyScalar(look.strength));
     this.glow.uOn.value = night;
     this.glow.uTwinkle.value = look.twinkle;
-    this.lamp.uColor.value.copy(look.glow).multiplyScalar(look.strength * 0.9);
+    this.lamp.uColor.value.copy(look.glow[2]).multiplyScalar(look.strength * 0.9); // it hangs in the lantern
     this.lamp.uOn.value = night;
-    this.flood.copy(look.flood);
+    look.flood.forEach((c, i) => this.flood[i].copy(c));
   }
 
   update(time: number, pxPerMetre: number) {

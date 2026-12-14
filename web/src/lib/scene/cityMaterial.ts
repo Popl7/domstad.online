@@ -1,5 +1,6 @@
 import { Color, MeshLambertMaterial } from 'three';
 import { CLASSES } from './palette';
+import { BANDS, CHURCH_FROM, DOM_AXIS } from './domLights';
 
 /**
  * One shared material for every city tile. Geometry carries a uint8 vec4 `_attr`
@@ -13,7 +14,7 @@ export function createCityMaterial() {
     uNight: { value: 0 },
     uLit: { value: 0.58 },                               // windows lit at night: hash above this (December: more)
     uWinColor: { value: new Color(1.0, 0.78, 0.45) },    // their light (December: warmer)
-    uDomFlood: { value: new Color(0, 0, 0) },            // floodlight on the Dom tower's stone at night
+    uDomFlood: { value: [new Color(), new Color(), new Color(), new Color()] }, // floodlight on the Dom's stone at night: the tower's bands (domLights BANDS), the church
     uPhotoRoof: { value: 0 }, // 1: roofs take their colour from the aerial photo (_roof), as is
   };
   const mat = new MeshLambertMaterial({ flatShading: true });
@@ -49,7 +50,7 @@ uniform vec3 uPalette[${CLASSES.length}];
 uniform float uNight;
 uniform float uLit;
 uniform vec3 uWinColor;
-uniform vec3 uDomFlood;
+uniform vec3 uDomFlood[4];
 uniform float uPhotoRoof;
 varying vec4 vRoof;
 varying float vCls;
@@ -82,8 +83,13 @@ if ((cls == 9 || cls == 15) && uNight > 0.0 && vWorld.y > 1.2) {
     totalEmissiveRadiance += uWinColor * win * lit * uNight * 1.1;
   }
 }
-// the Dom: floodlit from below, brightest low on the tower (its walls and the railings)
-if (cls == 16 || cls == 21) totalEmissiveRadiance += base * uDomFlood * uNight * clamp(1.15 - vWorld.y / 200.0, 0.55, 1.0);
+// the Dom: floodlit from below, brightest low on the tower (its walls and the railings); a colour per stage
+// of the tower, one for the church
+if (cls == 16 || cls == 21) {
+  vec3 flood = length(vWorld.xz - vec2(${DOM_AXIS.map((v) => v.toFixed(2)).join(', ')})) > ${CHURCH_FROM.toFixed(1)} ? uDomFlood[3]
+    : vWorld.y < ${BANDS[0].toFixed(1)} ? uDomFlood[0] : vWorld.y < ${BANDS[1].toFixed(1)} ? uDomFlood[1] : uDomFlood[2];
+  totalEmissiveRadiance += base * flood * uNight * clamp(1.15 - vWorld.y / 200.0, 0.55, 1.0);
+}
 if (cls == 4) totalEmissiveRadiance += vec3(0.02, 0.05, 0.09) * (1.0 - uNight);`,
       );
     if (new URLSearchParams(location.search).get('debug') === 'albedo') {

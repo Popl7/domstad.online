@@ -1,28 +1,29 @@
 import {
   BufferGeometry, Color, CylinderGeometry, DoubleSide, Float32BufferAttribute, Group, type IUniform, LineBasicMaterial,
-  LineSegments, Mesh, MeshLambertMaterial, PlaneGeometry,
+  LineSegments, Matrix4, Mesh, MeshLambertMaterial, PlaneGeometry, Vector3,
 } from 'three';
 import { garlandEnds, garlandY, type Ground } from './festive';
 import { dataPath } from '../area';
+import { DOM_AXIS } from './domLights';
 
 // bunting across the canals, on the December garlands' lines (lights.json)
 const PENNANT_STEP = 1.1;   // m between pennants along the string
 const PENNANT_W = 0.9;      // m across the top
 const PENNANT_H = 1.1;      // m from the string to the tip
-// the flag on the Dom: on a pole from the top of the spire, the national flag with the orange pennant
-// above it, flying towards the north-east (the wind is mostly south-west)
-const DOM = { x: -2.53, z: -4.98, height: 112.32 + 4.0 }; // the tower's axis (dom.json lantern) and the top of its ball and cross (dom_parts.TIP_H)
-const POLE = 14;            // m above the spire
-const FLAG_W = 9, FLAG_H = 6;
-const WIMPEL_L = 16, WIMPEL_H = 1.4;
+// the flags on the Dom: two poles slanting out of the spire just above the gables round its foot, on opposite
+// sides (north-west and south-east), each with the national flag and the orange pennant above it, along the
+// pole, flying towards the north-east (the wind is mostly south-west)
+const POLE_FOOT = { y: 104.6, r: 4.0 }; // m: where a pole leaves the spire (an eight-sided cone, 6.8 m round at 99.9 m, its point at 112.3 m)
+const POLE = 9;             // m long
+const POLE_TILT = Math.PI / 4; // from upright, outwards
+const FLAG_W = 5, FLAG_H = 3.4;
+const WIMPEL_L = 9, WIMPEL_H = 0.8;
 
 // linear colours
 const ORANGE = new Color('#ff7a00').convertSRGBToLinear();
 const RED = new Color('#ae1c28').convertSRGBToLinear();
 const WHITE = new Color('#f4f4f4').convertSRGBToLinear();
 const BLUE = new Color('#21468b').convertSRGBToLinear();
-/** bunting: mostly orange, now and then red, white and blue */
-const BUNTING = [ORANGE, ORANGE, ORANGE, RED, WHITE, BLUE];
 
 /** Lambert with vertex colours that waves: `wave` is GLSL adding to `transformed` (uTime in s), and a glow
  *  of its own colours at night (lit by the floodlights and the street lamps). */
@@ -43,8 +44,8 @@ function wavingMaterial(uniforms: Record<string, IUniform>, declarations: string
 
 /**
  * King's Day (and Koningsnacht, the evening before): orange bunting across the Oudegracht and the
- * Nieuwegracht, and the national flag with the orange pennant flying from the top of the Dom.
- * The Dom's own orange light is in domLights.ts.
+ * Nieuwegracht, and two national flags with the orange pennant on poles slanting out of the Dom's spire.
+ * The Dom's own red, white and blue light is in domLights.ts.
  */
 export class KingsDay {
   readonly group = new Group();
@@ -74,7 +75,7 @@ export class KingsDay {
 
   private async build() {
     await this.groundReady();
-    this.buildFlag();
+    this.buildFlags();
     try {
       const r = await fetch(dataPath('lights.json'));
       if (!r.ok) throw new Error(`HTTP ${r.status}`);
@@ -86,7 +87,6 @@ export class KingsDay {
 
   private buildBunting(garlands: number[]) {
     const pos: number[] = [], col: number[] = [], sway: number[] = [], line: number[] = [];
-    let k = 0;
     for (const { a, b } of garlandEnds(garlands, this.ground)) {
       const span = Math.hypot(b.x - a.x, b.z - a.z);
       if (span < 2) continue;
@@ -99,7 +99,7 @@ export class KingsDay {
         const l = at(tc - dt), r = at(tc + dt), tip = at(tc);
         tip[1] -= PENNANT_H;
         pos.push(...l, ...r, ...tip);
-        const c = BUNTING[k++ % BUNTING.length];
+        const c = ORANGE;
         const phase = Math.random() * 6.283;
         for (let v = 0; v < 3; v++) {
           col.push(c.r, c.g, c.b);
@@ -124,52 +124,56 @@ export class KingsDay {
     this.group.add(mesh, new LineSegments(lg, new LineBasicMaterial({ color: '#2a2a2a' })));
   }
 
-  private buildFlag() {
-    const flag = new Group();
-    flag.name = 'dom-flag';
-    const top = this.ground(DOM.x, DOM.z) + DOM.height;
-    flag.position.set(DOM.x, top, DOM.z);
-    flag.rotation.y = Math.PI / 4; // local +x (the fly end) to the north-east (scene +x east, -z north)
-
-    const pole = new Mesh(new CylinderGeometry(0.12, 0.2, POLE, 6).translate(0, POLE / 2, 0),
-      new MeshLambertMaterial({ color: '#d9d9d9', flatShading: true }));
-    flag.add(pole);
-
+  private buildFlags() {
     // the cloth waves more towards the fly end: local x from the pole outwards
     const mat = wavingMaterial({ uTime: this.time, uGlow: this.flagGlow }, '',
-      'transformed.z += sin(transformed.x * 0.55 - uTime * 3.5) * 0.09 * transformed.x;');
+      'transformed.z += sin(transformed.x * 0.9 - uTime * 3.5) * 0.12 * transformed.x;');
+    const poleMat = new MeshLambertMaterial({ color: '#d9d9d9', flatShading: true });
+    const foot = this.ground(DOM_AXIS[0], DOM_AXIS[1]) + POLE_FOOT.y;
+    const fly = new Vector3(1, 0, -1).normalize(); // to the north-east (scene +x east, -z north)
+    for (const side of [-1, 1]) {
+      // outwards: north-west or south-east, square to the wind; the pole leans that way
+      const out = new Vector3(side, 0, side).normalize();
+      const along = out.clone().multiplyScalar(Math.sin(POLE_TILT)).setY(Math.cos(POLE_TILT));
+      const tip = new Vector3(DOM_AXIS[0], foot, DOM_AXIS[1]).addScaledVector(out, POLE_FOOT.r).addScaledVector(along, POLE);
+      // local frame at the tip of the pole: x the fly direction, y up along the pole, z across the cloth
+      const flag = new Group();
+      flag.name = 'dom-flag';
+      flag.position.copy(tip);
+      flag.quaternion.setFromRotationMatrix(new Matrix4().makeBasis(fly, along, fly.clone().cross(along)));
+      flag.add(new Mesh(new CylinderGeometry(0.1, 0.16, POLE, 6).translate(0, -POLE / 2, 0), poleMat));
 
-    // red, white and blue: one row of quads per stripe, so each stripe is one colour
-    const cloth = new PlaneGeometry(FLAG_W, FLAG_H, 16, 3).toNonIndexed()
-      .translate(FLAG_W / 2, POLE - WIMPEL_H - 0.6 - FLAG_H / 2, 0);
-    const p = cloth.getAttribute('position');
-    const col: number[] = [];
-    const y0 = POLE - WIMPEL_H - 0.6 - FLAG_H;
-    for (let t = 0; t < p.count; t += 3) {
-      const yc = (p.getY(t) + p.getY(t + 1) + p.getY(t + 2)) / 3 - y0;
-      const c = yc > (FLAG_H * 2) / 3 ? RED : yc > FLAG_H / 3 ? WHITE : BLUE;
-      for (let v = 0; v < 3; v++) col.push(c.r, c.g, c.b);
+      // red, white and blue, the hoist along the pole: one row of quads per stripe, so each stripe is one colour
+      const top = -WIMPEL_H - 0.5;
+      const cloth = new PlaneGeometry(FLAG_W, FLAG_H, 12, 3).toNonIndexed().translate(FLAG_W / 2, top - FLAG_H / 2, 0);
+      const p = cloth.getAttribute('position');
+      const col: number[] = [];
+      for (let t = 0; t < p.count; t += 3) {
+        const yc = top - (p.getY(t) + p.getY(t + 1) + p.getY(t + 2)) / 3;
+        const c = yc < FLAG_H / 3 ? RED : yc < (FLAG_H * 2) / 3 ? WHITE : BLUE;
+        for (let v = 0; v < 3; v++) col.push(c.r, c.g, c.b);
+      }
+      cloth.setAttribute('color', new Float32BufferAttribute(col, 3));
+      flag.add(new Mesh(cloth, mat));
+
+      // the orange pennant above it: long, tapering, drooping a little towards its tip
+      const S = 16, wp: number[] = [], wc: number[] = [];
+      const edge = (u: number) => {
+        const half = (WIMPEL_H / 2) * (1 - u), mid = -0.15 - WIMPEL_H / 2 - 0.8 * u * u;
+        return [[WIMPEL_L * u, mid + half, 0], [WIMPEL_L * u, mid - half, 0]];
+      };
+      for (let i = 0; i < S; i++) {
+        const [a, b] = edge(i / S), [c, d] = edge((i + 1) / S);
+        wp.push(...a, ...b, ...c, ...b, ...d, ...c);
+        for (let v = 0; v < 6; v++) wc.push(ORANGE.r, ORANGE.g, ORANGE.b);
+      }
+      const wimpel = new BufferGeometry();
+      wimpel.setAttribute('position', new Float32BufferAttribute(wp, 3));
+      wimpel.setAttribute('color', new Float32BufferAttribute(wc, 3));
+      flag.add(new Mesh(wimpel, mat));
+
+      for (const m of flag.children) { m.castShadow = true; m.frustumCulled = false; }
+      this.group.add(flag);
     }
-    cloth.setAttribute('color', new Float32BufferAttribute(col, 3));
-    flag.add(new Mesh(cloth, mat));
-
-    // the orange pennant above it: long, tapering, drooping a little towards its tip
-    const S = 20, wp: number[] = [], wc: number[] = [];
-    const edge = (u: number) => {
-      const half = (WIMPEL_H / 2) * (1 - u), mid = POLE - 0.2 - WIMPEL_H / 2 - 1.2 * u * u;
-      return [[WIMPEL_L * u, mid + half, 0], [WIMPEL_L * u, mid - half, 0]];
-    };
-    for (let i = 0; i < S; i++) {
-      const [a, b] = edge(i / S), [c, d] = edge((i + 1) / S);
-      wp.push(...a, ...b, ...c, ...b, ...d, ...c);
-      for (let v = 0; v < 6; v++) wc.push(ORANGE.r, ORANGE.g, ORANGE.b);
-    }
-    const wimpel = new BufferGeometry();
-    wimpel.setAttribute('position', new Float32BufferAttribute(wp, 3));
-    wimpel.setAttribute('color', new Float32BufferAttribute(wc, 3));
-    flag.add(new Mesh(wimpel, mat));
-
-    for (const m of flag.children) { m.castShadow = true; m.frustumCulled = false; }
-    this.group.add(flag);
   }
 }
