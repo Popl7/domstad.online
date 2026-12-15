@@ -4,6 +4,15 @@ Every finished ticket, newest first. Versions: a minor step per feature, a patch
 Times are Europe/Amsterdam. Entries up to 0.30.1 were written afterwards from the git history and list
 their commits.
 
+## 0.60.6 · 2026-12-15 11:07
+
+**The nave's north side as it was built.** The nave of before 1674 had a second aisle and a row of chapels along
+the whole north side, read from a planned outline in the old floor plan. Three more plans show that this second
+aisle stood only beside the three eastern bays, as on the south. Further west it was planned but never built (the
+Domplein paving marks its foundations). Now the north matches the south: a single aisle with a gable on each western
+bay, then the chapels with the north portal beside the transept. Trees north-west of the nave stay visible when it
+is shown, once their tiles are rebuilt.
+
 ## 0.60.5 · 2026-12-14 17:50
 
 **Staging shows the live buses.** The staging Preview (staging-domstad-live) could not read the live data from
