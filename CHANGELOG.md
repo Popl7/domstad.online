@@ -4,6 +4,14 @@ Every finished ticket, newest first. Versions: a minor step per feature, a patch
 Times are Europe/Amsterdam. Entries up to 0.30.1 were written afterwards from the git history and list
 their commits.
 
+## 0.60.7 · 2026-12-15 11:16
+
+**The start of the nave's north aisle.** Along the western bays on the north, the second aisle was begun but never
+finished, and that start now stands in the model. The aisle's outer wall is blind, with the piers of the arcade that
+was to open it standing out as half-columns. In front of it the outer wall stands only a few metres high, up to about
+the window sills of the chapels beside it, with stubs of its buttresses, and closed to the west. The trees stay
+outside it, as before.
+
 ## 0.60.6 · 2026-12-15 11:07
 
 **The nave's north side as it was built.** The nave of before 1674 had a second aisle and a row of chapels along

@@ -9,8 +9,9 @@ The nave collapsed in the storm of 1 August 1674. It ran from the transept to a 
 choir's high central vessel; its plan follows old floor plans (S. Muller Fz, De Dom, in Het Utrechts Archief, and
 three others) and the nave's outline in the Domplein paving (BGT): seven bays, on each side an aisle and, beside the
 three eastern bays, a second aisle and chapels (on the south two bays of them still stand, west of the transept).
-The nave was never finished: a second aisle on the north along the western bays was planned (the paving marks its
-foundations), but the plans draw it dashed or in outline, and one notes that the light parts were never built.
+The nave was never finished: a second aisle on the north along the western bays was begun but never built up (the
+plans draw it dashed or in outline, one notes that the light parts were never finished): the aisle's wall stayed
+blind, with the piers of the arcade that was to open it, and the outer wall stood only a few metres high.
 Buttresses and flying buttresses. The cloister (kloostergang) around the Pandhof
 garden south of the choir is a third model: 3DBAG has the buildings around it, but not its galleries.
 
@@ -68,8 +69,8 @@ PARAPET, HIP = 1.2, 3.0
 # face (TOWER_EAST) and joined to it by a portal, to the transept in NAVE_BAYS bays. South: one aisle out to NAVE_SOUTH,
 # beside the eastern bays (from CHAPEL_ROW_U) a second aisle and chapels out to SW_CHAPEL_V[0], with the inner pier
 # line SOUTH_PIERS. North, the same: the outer edges of the aisle (full length), and beside the eastern bays the
-# second aisle and the chapels (their inner pier line and outer wall; the paving runs them on along the western
-# bays, the foundations of a second aisle that was never built)
+# second aisle and the chapels (their inner pier line and outer wall; along the western bays the outer wall was
+# begun, up to NORTH_START, and the paving runs on there)
 NAVE_U = (13.0, TRANSEPT_U[0])
 NAVE_BAYS = 7
 TOWER_EAST = 9.2
@@ -78,6 +79,8 @@ SOUTH_PIERS = -13.1
 NAVE_NORTH = (18.75, 24.5, 29.5)
 CHAPEL_ROW_U = NAVE_U[0] + (NAVE_U[1] - NAVE_U[0]) / NAVE_BAYS * (NAVE_BAYS - 3)
 NAVE_GABLE = 50.0                    # degrees: the pitch of the south aisle bays' own roofs
+NORTH_START = 10.0                   # m NAP: the top of the north chapels' outer wall along the western bays (begun,
+                                     # never finished; about the built chapels' window sills)
 
 
 def to_rd(p: np.ndarray) -> np.ndarray:
@@ -387,7 +390,8 @@ def nave(ground: float) -> Parts:
     """The nave as it stood until 1674: the high vessel with its roof up to the transept's ridge and a west gable
     between two stair turrets, a low portal to the tower. On each side an aisle whose western bays each have a gable
     of their own, and beside the eastern bays a second aisle and chapels behind a parapet (on the south the third bay
-    of the row that still stands, on the north with the north portal). Buttresses with pinnacles, flying
+    of the row that still stands, on the north with the north portal). Along the north's western bays the start of
+    the second aisle: a blind wall with half-columns, a low outer wall. Buttresses with pinnacles, flying
     buttresses."""
     P = Parts()
     z0 = ground - SINK
@@ -442,17 +446,26 @@ def nave(ground: float) -> Parts:
     for u in lines[nw:-1]:
         P.pier((u, SOUTH_PIERS), (0, -1), z0, (u, vv0 + 0.3), reach=1.5)
 
-    # north, as the south: the aisle, its western bays each under a gable of its own, buttresses and flying buttresses
-    # (the second aisle planned along them was never built)
+    # north: the aisle, its western bays each under a gable of its own. The second aisle and chapels planned along
+    # them were begun, not finished: the aisle's outer wall is blind, the piers of the arcade that was to open it
+    # standing out as half-columns, and the chapels' outer wall stands only up to NORTH_START, with stubs of its
+    # buttresses, closed to the west (after a 3D reconstruction of the nave and the Domplein paving)
     P.block(u0, u1, vv1, n_in, z0, AISLE_EAVE)
     for a, b in zip(lines[:nw], lines[1:nw + 1]):
         P.gable(a, b, vv1, n_in, AISLE_EAVE, AISLE_EAVE + rise, along="v")
-        P.window((b, n_in), (a, n_in), 9.0, 20.5, 3.8)
     for u in lines[1:nw]:
-        P.pier((u, n_in), (0, 1), z0, (u, vv1 - 0.3))
+        col = [(u + 0.5 * np.cos(t), n_in + 0.25 + 0.5 * np.sin(t)) for t in np.radians(np.arange(0, 360, 45))]
+        P.prism(col, z0, AISLE_EAVE - 2.5)
+        P.block(u - 0.65, u + 0.65, n_in, n_in + 0.9, AISLE_EAVE - 2.5, AISLE_EAVE - 2.0, roof="stone")
     P.window((u0, n_in - 0.8), (u0, vv1 + 0.8), 9.0, 18.0, 3.4)
     P.block(u0, u0 + 2.2, n_in, n_in + 2.2, z0, AISLE_EAVE + 4)
     P.pinnacle(u0 + 1.1, n_in + 1.1, AISLE_EAVE + 4, 1.6, 4.5)
+    t = 1.0                                                # the unfinished walls' thickness
+    P.block(u0, lines[nw], n_out - t, n_out, z0, NORTH_START, roof="stone")
+    P.block(u0, u0 + t, n_in, n_out, z0, NORTH_START, roof="stone")
+    for u in lines[1:nw]:
+        P.block(u - 0.45, u + 0.45, n_out, n_out + 0.7, z0, NORTH_START + 0.5, roof="stone")
+    P.block(u0, u0 + 1.6, n_out - t, n_out + 0.7, z0, NORTH_START + 0.8, roof="stone")
     # beside the eastern bays a lean-to, then the second aisle and chapels behind a parapet (HUA plan p, q, r), a
     # window to each bay and the north portal in the middle one (q); tall buttresses on the chapels' inner wall with
     # flying buttresses, slender ones on the outer wall
@@ -477,9 +490,8 @@ def nave_footprint() -> Polygon:
     """The nave's outline with its piers (RD): trees in it are hidden while it is shown."""
     from shapely.ops import unary_union
     u1 = NAVE_U[1]
-    return to_rd_poly(unary_union([box(TOWER_EAST, NAVE_SOUTH - PIER_OUT, u1, NAVE_NORTH[0] + PIER_OUT),
-                                   box(CHAPEL_ROW_U, SW_CHAPEL_V[0] - 0.7, SW_CHAPEL_U[0], NAVE_SOUTH),
-                                   box(CHAPEL_ROW_U, NAVE_NORTH[0], u1, NAVE_NORTH[2] + 2.2)]))
+    return to_rd_poly(unary_union([box(TOWER_EAST, NAVE_SOUTH - PIER_OUT, u1, NAVE_NORTH[2] + 2.2),
+                                   box(CHAPEL_ROW_U, SW_CHAPEL_V[0] - 0.7, SW_CHAPEL_U[0], NAVE_SOUTH)]))
 
 
 def cloister_footprint() -> Polygon:
