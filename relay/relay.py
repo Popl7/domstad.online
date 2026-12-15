@@ -1,4 +1,4 @@
-"""Domstad Live relay: NDOV realtime -> vehicles.json, every few seconds.
+"""Domstad.online relay: NDOV realtime -> vehicles.json, every few seconds.
 
 Subscribes to the NDOV best-effort ZeroMQ streams (KV6 bus/tram positions, KV17 cancellations,
 NS GPS train positions, DVS departure boards of the scene's stations), adds OVapi GTFS-realtime every 2 minutes for operators KV6 misses

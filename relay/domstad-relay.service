@@ -1,9 +1,9 @@
-# systemd unit for the Domstad Live relay (see docs/deploy.md, "Relay (on a VM)").
+# systemd unit for the Domstad.online relay (see docs/deploy.md, "Relay (on a VM)").
 #   sudo cp relay/domstad-relay.service /etc/systemd/system/
 #   sudo systemctl daemon-reload && sudo systemctl enable --now domstad-relay
 # Adjust User and the /opt/domstad paths if the repo lives elsewhere.
 [Unit]
-Description=Domstad Live relay (NDOV realtime -> R2 vehicles.json)
+Description=Domstad.online relay (NDOV realtime -> R2 vehicles.json)
 After=network-online.target
 Wants=network-online.target
 

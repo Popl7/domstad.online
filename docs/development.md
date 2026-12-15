@@ -1,6 +1,6 @@
 # Development
 
-Part of [Domstad Live](../README.md).
+Part of [Domstad.online](../README.md).
 
 
 Requirements: Python 3.10+, Node 22.12+, about 5 GB of disk space (3 GB raw data, 2 GB built tiles) and, for the terrain stage of the tile build, about 10 GB of free memory.

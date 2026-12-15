@@ -1,4 +1,4 @@
-// Domstad Live Worker
+// Domstad.online Worker
 //  - serves the static site (Workers Static Assets)
 //  - cron (every minute): fetches OVapi GTFS-RT + NS Virtual Train API REFRESHES_PER_MINUTE
 //    times (default 2, so every 30 s), filters to the scene and writes vehicles.json to R2.

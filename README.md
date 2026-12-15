@@ -1,4 +1,4 @@
-# Domstad Live
+# Domstad.online
 
 **A low-poly 3D Utrecht with live buses, trams and trains — [domstad.online](https://domstad.online)**
 

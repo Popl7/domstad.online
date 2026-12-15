@@ -1,6 +1,6 @@
 # Deploy
 
-Part of [Domstad Live](../README.md).
+Part of [Domstad.online](../README.md).
 
 
 The site runs on Cloudflare's free plan: a Worker for the site and cron, and an R2 bucket served at
