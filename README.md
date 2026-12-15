@@ -3,9 +3,9 @@
 **A low-poly 3D Utrecht with live buses, trams and trains — [domstad.online](https://domstad.online)**
 
 I saw [helsinki.catjam.fi](https://helsinki.catjam.fi), a live low-poly 3D Helsinki, and wondered whether I could make
-that for Utrecht. With Claude Code I built a proof of concept (3DBAG buildings and live buses and trains); it worked and
-looked good, and I could not find a similar live map for a Dutch city, so I kept going. Almost all of the code was written
-with Claude, with me steering, testing and deciding.
+that for Utrecht. With Claude Code I built a proof of concept (3DBAG buildings and live buses and trains); it worked well,
+and since I couldn't find anything similar for a Dutch city, I kept going. Almost all of the code was written with
+Claude, with me steering, testing and deciding.
 
 ![A live bus selected near Vredenburg, with its route and next stops](docs/screenshot-bus.png)
 
@@ -13,8 +13,8 @@ Every building in a 20 × 20 km square around the Dom tower (10 km out on each s
 with public transport moving through it in (near) real time.
 
 - **Live vehicles**: buses and trains at their realtime positions, smoothly interpolated along their
-  route. Trips without realtime data (such as the U-OV trams) follow the timetable; their panel and the status line
-  say so.
+  route. Trips without realtime data (such as the U-OV trams) follow the timetable; their info panel and the status
+  bar note this.
 - **Railway disruptions**: NS faults, engineering works and calamities around Utrecht. A line in the
   panel opens the list with what is going on, why and until when.
 - **Click anything**: a vehicle shows line, destination, operator and delay, with an option to follow it.
@@ -35,14 +35,16 @@ with public transport moving through it in (near) real time.
 - **Calendar events**: lights along the canals and a Christmas tree on Neude in December, fireworks on New
   Year's Eve, and bunting, flags and a red, white and blue Dom on King's Day.
 
-Controls: drag to pan, right-drag to rotate, scroll to zoom, click for info, *Dom* to reset the view.
-The ⓘ button in the corner explains the site, the controls (also under the `?` key) and the data sources.
-Keyboard: WASD or arrows to move, Q/E to turn, R/F to tilt, +/− to zoom (Shift for faster), Esc to close
-the panel, Home for the Dom view, N for north up (or tap the compass rose under the panel, which shows
-which way is north). *Eco* (remembered in the browser) saves battery on phones: 30 fps,
-1x resolution, no shadows, new positions every 15 s.
-The site can be installed as an app (Chrome and Edge: the install icon in the address bar; Android: *Add
-to Home screen*): it then opens in its own window without browser bars.
+The ⓘ button in the corner explains the site, the controls and the data sources; the `?` key shows the keys.
+
+- Mouse: drag to pan, right-drag to rotate, scroll to zoom, click for info, *Dom* to reset the view. The
+  compass rose under the panel shows which way is north; tap it for north up.
+- Keyboard: WASD or arrows to move, Q/E to turn, R/F to tilt, +/− to zoom (Shift for faster), Esc to close
+  the panel, Home for the Dom view, N for north up.
+- Eco (remembered in the browser): saves battery on phones with 30 fps, 1x resolution, no shadows and new
+  positions every 15 s.
+- As an app: Chrome and Edge have an install icon in the address bar, Android has *Add to Home screen*. It
+  then opens in its own window without browser bars.
 
 A few URL parameters: `?eco=0|1|2` forces an eco level for that visit (`0` off, `2` for really slow devices),
 `?kiosk` keeps a wall display from going idle, `?pixel=2` … `6` gives the pixelated look, and `?lang=nl|en`
@@ -56,7 +58,7 @@ picks the language. The full list is in [docs/development.md](docs/development.m
 | --- | --- |
 | **City** | [3DBAG](https://3dbag.nl) buildings and [PDOK BGT](https://www.pdok.nl) ground (roads, water, green), baked offline into 1,600 tiles of 500 m (`.glb`, meshopt-compressed) and 64 coarser far-view blocks; the browser loads the detailed tiles near the camera. [AHN6](https://www.ahn.nl/dataroom) heights shape the terrain, bridges and canal levels, and roofs take their colour from the PDOK aerial photo ([Beeldmateriaal Nederland](https://www.beeldmateriaal.nl)). About 844,000 trees stand at their real place and size, from the municipal tree register and the AHN6 canopy, and change with the season. |
 | **Live positions** | The **relay** (`relay/relay.py`, on a small VM) subscribes to NDOV's realtime streams (KV6 bus positions, KV17 cancellations, NS train positions and departure boards), adds OVapi for the buses KV6 misses, and writes one `vehicles.json` to R2 every 5 s. If the relay stops, a Cloudflare Worker cron writes that file from the NS API and OVapi instead. Visitors only poll the cached file, never the sources; NS disruptions arrive the same way in `disruptions.json`. |
-| **Timetable** | A nightly GitHub Action bakes today's and tomorrow's timetable (`day-YYYYMMDD.json`) into R2. Vehicles drive along their trip by the timetable, shifted by their live delay, so they move smoothly between position updates. |
+| **Timetable** | A nightly GitHub Action bakes today's and tomorrow's timetable (`day-YYYYMMDD.json`) into R2. Vehicles follow their scheduled trip, offset by their live delay, so they move smoothly between position updates. |
 | **Client** | Svelte 5 + [Threlte](https://threlte.xyz) (three.js). Tiles stream in by distance, a palette shader handles season and time of day, and [suncalc](https://github.com/mourner/suncalc) places the sun. |
 
 ```text
