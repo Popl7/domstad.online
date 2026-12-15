@@ -4,6 +4,12 @@ Every finished ticket, newest first. Versions: a minor step per feature, a patch
 Times are Europe/Amsterdam. Entries up to 0.30.1 were written afterwards from the git history and list
 their commits.
 
+## 0.60.9 · 2026-12-15 11:24
+
+**The nave's unfinished north wall higher.** The unfinished outer wall along the nave's western bays on the north is
+taller. Its lower part, along the westernmost bay and the west end, is about 4.75 m high. Along the three bays next to
+the chapels it is twice that, about 9.5 m.
+
 ## 0.60.8 · 2026-12-15 11:21
 
 **The nave's unfinished north wall in two heights.** The outer wall begun along the nave's western bays on the north

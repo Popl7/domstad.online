@@ -79,9 +79,9 @@ SOUTH_PIERS = -13.1
 NAVE_NORTH = (18.75, 24.5, 29.5)
 CHAPEL_ROW_U = NAVE_U[0] + (NAVE_U[1] - NAVE_U[0]) / NAVE_BAYS * (NAVE_BAYS - 3)
 NAVE_GABLE = 50.0                    # degrees: the pitch of the south aisle bays' own roofs
-# m NAP: the north chapels' outer wall along the western bays, begun and never finished: up to about the built
-# chapels' window sills along the three bays next to them, only a low course along the westernmost bay and the west end
-NORTH_START = (10.0, 7.2)
+# m above the ground: the north chapels' outer wall along the western bays, begun and never finished: higher along
+# the three bays next to the built chapels, lower along the westernmost bay and the west end
+NORTH_START = (9.5, 4.75)
 
 
 def to_rd(p: np.ndarray) -> np.ndarray:
@@ -462,7 +462,7 @@ def nave(ground: float) -> Parts:
     P.block(u0, u0 + 2.2, n_in, n_in + 2.2, z0, AISLE_EAVE + 4)
     P.pinnacle(u0 + 1.1, n_in + 1.1, AISLE_EAVE + 4, 1.6, 4.5)
     t = 1.0                                                # the unfinished walls' thickness
-    hi, lo = NORTH_START
+    hi, lo = (ground + h for h in NORTH_START)
     P.block(lines[1], lines[nw], n_out - t, n_out, z0, hi, roof="stone")
     P.block(u0, lines[1], n_out - t, n_out, z0, lo, roof="stone")
     P.block(u0, u0 + t, n_in, n_out, z0, lo, roof="stone")
