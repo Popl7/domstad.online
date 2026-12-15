@@ -1,13 +1,14 @@
 # Checks the live site every 15 minutes (tools/check_live.py). A failed run sends GitHub's usual
 # "workflow failed" email: the site is down, vehicles.json is stale or not written by the relay,
 # or today's timetable (day-YYYYMMDD.json) is missing.
-# Scheduled runs are best effort (GitHub may delay them by several minutes) and are paused after
-# 60 days without repository activity.
+# Scheduled runs are best effort: GitHub delays them and drops many when its scheduler is busy, most
+# around the top of the hour, so the minutes below avoid :00/:15/:30/:45. Even so, expect gaps
+# (December 2026: 4 runs in 3 days on */15). Schedules pause after 60 days without repository activity.
 name: monitor
 
 on:
   schedule:
-    - cron: "*/15 * * * *"
+    - cron: "7,22,37,52 * * * *"
   workflow_dispatch:
 
 jobs:
