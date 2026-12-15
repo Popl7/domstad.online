@@ -29,22 +29,30 @@
     e.preventDefault();
   }
 
-  // what, then who (linked) and the licence where it asks for credit or says so; the same as README.md
+  // The Sources tab follows the order the city is built in: the layers of the scene from the ground up,
+  // then what comes in live, then what the licences ask. Who is linked, with the licence where there is one;
+  // the same as README.md.
   const src = (name: string, href: string, licence = '') => ({ name, href, licence });
-  const sources = $derived([
-    { what: T.src.buildings, by: [src('3DBAG', 'https://3dbag.nl', 'CC BY 4.0')] },
-    { what: T.src.heights, by: [src('AHN', 'https://www.ahn.nl')] },
-    { what: T.src.trees, by: [src('Gemeente Utrecht', 'https://data.overheid.nl/dataset/utrecht-utrecht-geo-bomenkaart-2026', 'CC BY 4.0')] },
-    { what: T.src.ground, by: [src('BGT, PDOK / Kadaster', 'https://www.pdok.nl', 'CC0'), src('Rijkswaterstaat', 'https://data.overheid.nl/dataset/83397-geografische-areaalregistratie-licht-punten', 'CC0')] },
-    { what: T.src.addresses, by: [src('BAG, Kadaster', 'https://www.kadaster.nl/zakelijk/registraties/basisregistraties/bag', 'CC0'), src('PDOK', 'https://www.pdok.nl')] },
-    ...(photoRoofs ? [{ what: T.src.roofs, by: [src('Beeldmateriaal Nederland', 'https://www.beeldmateriaal.nl', 'CC BY 4.0')] }] : []),
+  type Credit = ReturnType<typeof src>;
+  const layers = $derived([
+    { text: T.src.heights, by: [src('AHN', 'https://www.ahn.nl', 'CC0')] },
+    { text: T.src.ground, by: [src('BGT, PDOK / Kadaster', 'https://www.pdok.nl', 'CC0'), src('Rijkswaterstaat', 'https://data.overheid.nl/dataset/83397-geografische-areaalregistratie-licht-punten', 'CC0')] },
+    { text: T.src.buildings, by: [src('3DBAG', 'https://3dbag.nl', 'CC BY 4.0')] },
+    ...(photoRoofs ? [{ text: T.src.roofs, by: [src('Beeldmateriaal Nederland', 'https://www.beeldmateriaal.nl', 'CC BY 4.0')] }] : []),
+    { text: T.src.trees, by: [src('Gemeente Utrecht', 'https://data.overheid.nl/dataset/utrecht-utrecht-geo-bomenkaart-2026', 'CC BY 4.0')] },
+    { text: T.src.landmarks, by: [src(T.src.tower, 'https://www.thingiverse.com/thing:1868604', 'CC BY-NC-SA'), src(T.src.churchBy, 'https://netherlands3d.eu'), src(T.src.churchPlan, 'https://hetutrechtsarchief.nl')] },
+  ]);
+  const live = $derived([
     { what: T.src.live, by: [src('NDOV Loket', 'https://ndovloket.nl', 'CC0'), src('OVapi', 'https://ovapi.nl')] },
     { what: T.src.timetable, by: [src('OVapi', 'https://gtfs.ovapi.nl')] },
     { what: T.src.trains, by: [src('NS', 'https://apiportal.ns.nl')] },
-    { what: T.src.dom, by: [src('Infi', 'https://www.thingiverse.com/thing:1868604', 'CC BY-NC-SA')] },
-    { what: T.src.church, by: [src(T.src.churchBy, 'https://netherlands3d.eu'), src(T.src.churchPlan, 'https://hetutrechtsarchief.nl')] },
+    { what: T.src.addresses, by: [src('BAG, Kadaster', 'https://www.kadaster.nl/zakelijk/registraties/basisregistraties/bag', 'CC0'), src('PDOK', 'https://www.pdok.nl')] },
   ]);
 </script>
+
+{#snippet credits(by: Credit[])}
+  {#each by as b, i (b.name)}{#if i}{' · '}{/if}<a href={b.href} target="_blank" rel="noopener">{b.name}</a>{#if b.licence}{' '}({b.licence}){/if}{/each}
+{/snippet}
 
 {#snippet pairs(list: [string, string][])}
   <dl>
@@ -83,16 +91,19 @@
         {@render pairs(T.rideHelp)}
       {:else}
         <p>{T.sourcesIntro}</p>
-        <dl class="sources">
-          {#each sources as s (s.what)}
-            <dt>{s.what}</dt>
-            <dd>
-              {#each s.by as b, i (b.name)}{#if i}{', '}{/if}<a href={b.href} target="_blank" rel="noopener">{b.name}</a>{#if b.licence}{' '}({b.licence}){/if}{/each}
-            </dd>
+        <ol class="layers">
+          {#each layers as l (l.text[0])}
+            <li><b>{l.text[0]}</b>: {l.text[1]}<br><span class="muted">{@render credits(l.by)}</span></li>
           {/each}
-          <dt>{T.sourceCode}</dt>
-          <dd><a href={REPO} target="_blank" rel="noopener">GitHub</a></dd>
+        </ol>
+        <h3>{T.src.liveTitle}</h3>
+        <dl>
+          {#each live as s (s.what)}<dt>{s.what}</dt><dd>{@render credits(s.by)}</dd>{/each}
         </dl>
+        <h3>{T.licencesTitle}</h3>
+        <p>{T.licencesIntro}</p>
+        {@render pairs(T.licences)}
+        <p>{T.sourceCode} <a href={REPO} target="_blank" rel="noopener">GitHub</a>, {T.sourceCodeLicence}</p>
       {/if}
     </div>
   </div>

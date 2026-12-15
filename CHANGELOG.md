@@ -4,6 +4,13 @@ Every finished ticket, newest first. Versions: a minor step per feature, a patch
 Times are Europe/Amsterdam. Entries up to 0.30.1 were written afterwards from the git history and list
 their commits.
 
+## 0.61.0 · 2026-12-15 11:33
+
+**Sources tab explains the open data.** The ⓘ dialog's Sources tab now shows how this Utrecht is built, layer upon
+layer: heights, surface, buildings, roof colours, trees and the Dom, each with what it adds, who publishes it and its
+licence. Below that are the live data and search, and a short key to what the licences ask: CC0, CC BY and
+CC BY-NC-SA, and that OVapi and NS have no open licence. The code's MIT licence is mentioned with the GitHub link.
+
 ## 0.60.9 · 2026-12-15 11:24
 
 **The nave's unfinished north wall higher.** The unfinished outer wall along the nave's western bays on the north is

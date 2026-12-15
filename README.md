@@ -299,7 +299,7 @@ Rollback: `sudo systemctl stop domstad-relay`; the Worker cron takes over within
 ## Data and credits
 
 - Buildings: © [3DBAG](https://3dbag.nl) (CC BY 4.0)
-- Heights: [AHN](https://www.ahn.nl) (Rijkswaterstaat / Het Waterschapshuis, open data), AHN6 and AHN5 via the [AHN dataroom](https://www.ahn.nl/dataroom)
+- Heights: [AHN](https://www.ahn.nl) (Rijkswaterstaat / Het Waterschapshuis, CC0), AHN6 and AHN5 via the [AHN dataroom](https://www.ahn.nl/dataroom)
 - Trees: [Gemeente Utrecht bomenkaart](https://data.overheid.nl/dataset/utrecht-utrecht-geo-bomenkaart-2026) (CC BY 4.0)
 - Dom tower model: [Domtoren / Dom Tower (Utrecht, The Netherlands)](https://www.thingiverse.com/thing:1868604) by [Infi](https://www.thingiverse.com/infi/about) (CC BY-NC-SA), see `pipeline/assets/README.md`
 - Domkerk and its nave (as it stood until 1674, `?nave=1`): our own model (`pipeline/church.py`), measured from
