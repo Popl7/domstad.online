@@ -25,7 +25,7 @@
 		]
 	},
 	// vehicles.json (cron) and day-YYYYMMDD.json (daily GitHub Action).
-	// Public at https://data.domstad.online (R2 custom domain, see README).
+	// Public at https://data.domstad.online (R2 custom domain, see docs/deploy.md).
 	"r2_buckets": [
 		{
 			"binding": "DATA",

@@ -1,4 +1,4 @@
-# systemd unit for the Domstad Live relay (see README, "Relay").
+# systemd unit for the Domstad Live relay (see docs/deploy.md, "Relay (on a VM)").
 #   sudo cp relay/domstad-relay.service /etc/systemd/system/
 #   sudo systemctl daemon-reload && sudo systemctl enable --now domstad-relay
 # Adjust User and the /opt/domstad paths if the repo lives elsewhere.

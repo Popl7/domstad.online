@@ -1,6 +1,6 @@
 # Checks every push and pull request: types, tests and a production build of the site (web/), the Worker
 # (worker/, including a dry-run bundle of wrangler.jsonc) and the relay's parsers (relay/). Deploying stays
-# manual (README, Deploy); this only says whether what is on develop is fit to deploy. No secrets needed.
+# manual (docs/deploy.md); this only says whether what is on develop is fit to deploy. No secrets needed.
 name: ci
 
 on:
