@@ -31,6 +31,13 @@ const TRIP_SNAP = 120;        // m: a fix farther than this from its trip's line
 const TRIP_SNAP_RAIL = 200;   // m: same for trains (many parallel tracks around Utrecht Centraal)
 const DELAY_EASE = 0.5;       // s of delay correction per second (keeps vehicles moving forward)
 const DELAY_SNAP = 150;       // s: larger corrections jump instead of easing
+// A timetable-driven train is never drawn farther than it can have come since its last fix: standing
+// (below STAND_KMH) it stays there, moving it gets its speed plus room to accelerate. Older fixes don't hold it.
+const HOLD_AGE = 60;          // s: a fix older than this no longer holds the train back
+const STAND_KMH = 3;          // km/h: a fix this slow means standing
+const STAND_SLACK = 5;        // m a standing train may still be drawn past its fix
+const HOLD_ACCEL = 0.7;       // m/s²: room for a moving train to speed up after its fix
+const HOLD_SLACK = 30;        // m extra for a moving train (GPS and snapping to the track)
 const LATE = 180;             // s: a live vehicle this late counts as late in the chips
 const CULL_MARGIN = 60;       // m around a vehicle that still counts as in view: its beam, a long shadow
 /** riding along: eye height above the road (m), and how far ahead the view direction is taken from */
@@ -114,6 +121,8 @@ export interface LiveVehicle {
   partOf?: string;
   /** the last raw fix */
   fix?: { la: number; lo: number; ts: number; sp?: number; b?: number };
+  /** a timetable-driven train's last fix on its trip's line: distance along it, time (unix s), speed (km/h) */
+  hold?: { s: number; ts: number; sp: number };
 }
 
 /** A stop still ahead of a vehicle (or the one it stands at), with the time it is expected there. */
@@ -585,7 +594,8 @@ export class VehicleManager {
         const fixSec = this.serviceSec() - (Date.now() / 1000 - a.ts);
         v.delayTarget = Math.max(-600, Math.min(3600, trip.delayAt(proj.s, fixSec)));
         if (isNew || newTrip) v.delay = sched ? sched.delay : v.delayTarget;
-      }
+        v.hold = v.mode === 'train' && a.sp !== undefined ? { s: proj.s, ts: a.ts, sp: a.sp } : undefined;
+      } else v.hold = undefined;
       return;
     }
 
@@ -778,6 +788,15 @@ export class VehicleManager {
     v.sTarget = expected + v.dir * speed * RECKON_AHEAD;
   }
 
+  /** The latest timetable time a held train may be drawn at: when the trip is at the farthest point it can
+   *  have reached since its fix (at a stop: its departure there). Undefined once the fix is too old. */
+  private holdTime(trip: Trip, hold: { s: number; ts: number; sp: number }): number | undefined {
+    const age = Math.max(0, Date.now() / 1000 - hold.ts);
+    if (age > HOLD_AGE) return undefined;
+    const reach = hold.sp < STAND_KMH ? STAND_SLACK : (hold.sp / 3.6) * age + 0.5 * HOLD_ACCEL * age * age + HOLD_SLACK;
+    return trip.timesAt(hold.s + reach)[1];
+  }
+
   /** Seconds after midnight of the loaded service day (continues past 24h until the next day loads). */
   private serviceSec() { return this.serviceSecAt(Date.now()); }
 
@@ -900,7 +919,18 @@ export class VehicleManager {
       if (v.trip) {
         const diff = v.delayTarget - v.delay;
         v.delay = Math.abs(diff) > DELAY_SNAP ? v.delayTarget : v.delay + Math.max(-DELAY_EASE * dt, Math.min(DELAY_EASE * dt, diff));
-        const t = sec - v.delay;
+        let t = sec - v.delay;
+        if (v.hold) {
+          const tMax = this.holdTime(v.trip, v.hold);
+          if (tMax === undefined) v.hold = undefined;
+          else if (t > tMax) {
+            // ahead of where its fix allows (standing at a platform past its departure, say): wait there,
+            // and count the wait as delay at once, so it is not eased in while the train creeps on
+            v.delay = sec - tMax;
+            v.delayTarget = Math.max(v.delayTarget, v.delay);
+            t = tMax;
+          }
+        }
         // Timetable-only vehicles exist only while their trip runs; live ones wait at a
         // terminus. Off the line (s < 0 or > length: the trip's stops just outside the
         // scene) the vehicle hasn't entered the scene yet or has left it.

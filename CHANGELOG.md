@@ -4,6 +4,13 @@ Every finished ticket, newest first. Versions: a minor step per feature, a patch
 Times are Europe/Amsterdam. Entries up to 0.30.1 were written afterwards from the git history and list
 their commits.
 
+## 0.62.3 · 2026-12-15 15:35
+
+**A train that stands still stays put.** Trains followed the timetable between position updates, so one still at the
+platform after its departure time drove off on the map and jumped back later. Now a train whose last position says it
+is standing waits there, and a moving one is never drawn farther than it can have come since then. The wait counts as
+delay right away, in its panel and its next stops.
+
 ## 0.62.2 · 2026-12-15 13:37
 
 **No more glowing track for railway disruptions.** The red and orange lines over the track that an NS fault or
