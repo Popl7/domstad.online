@@ -4,6 +4,15 @@ Every finished ticket, newest first. Versions: a minor step per feature, a patch
 Times are Europe/Amsterdam. Entries up to 0.30.1 were written afterwards from the git history and list
 their commits.
 
+## 0.62.0 · 2026-12-15 11:44
+
+**Parked cars (#66).** About 210,000 parked cars stand in the parking spaces the BGT maps (wegdeel `parkeervlak`):
+lengthwise in a narrow strip, following its curve, side by side in a wider one, and in double rows with aisles in a car
+park. Four in five spaces are taken. Small cars to vans, mostly grey, black, white and blue, each with dark windows;
+they cast shadows, darken at night and get snow on the roof and bonnet. Where they stand within a parking space is made
+up (the BGT only says where parking is), the same on every bake, and never on a tree or a lamp post. They are in the
+detailed tiles only (`pipeline/cars.py`), about 135 bytes a car after compression: the tiles grow by 29 MB, 3.4%.
+
 ## 0.61.0 · 2026-12-15 11:33
 
 **Sources tab explains the open data.** The ⓘ dialog's Sources tab now shows how this Utrecht is built, layer upon

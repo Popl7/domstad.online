@@ -74,6 +74,8 @@ CLS = {
     "crown_nave": 24,
     "conifer_nave": 25,
     "trunk_nave": 26,
+    "car": 27,        # parked cars (cars.py): body and roof, in the car's own colour (_roof)
+    "car_glass": 28,  # their windows
 }
 
 # The Dom tower: its 3DBAG block is replaced by a detailed model (pipeline/assets/domtoren.stl,

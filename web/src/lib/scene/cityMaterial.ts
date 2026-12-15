@@ -78,7 +78,7 @@ ${BAYER}`,
       .replace(
         'vec4 diffuseColor = vec4( diffuse, opacity );',
         `int cls = int(vCls + 0.5);
-if (cls >= 24) { if (uNave > 0.5) discard; cls -= 7; } // trees where the nave stood: crown, conifer, trunk
+if (cls >= 24 && cls <= 26) { if (uNave > 0.5) discard; cls -= 7; } // trees where the nave stood: crown, conifer, trunk
 if (cls == 17 && bayer4(gl_FragCoord.xy) < uBare) discard; // bare broadleaf crowns: see-through
 vec3 base = uPalette[cls];
 if (cls == 9 && fract(vShade * 37.0) > 0.55) { cls = 15; base = uPalette[15]; }
@@ -90,6 +90,8 @@ if (cls == 17 && uAutumn > 0.5) base = uAutumnCols[int(fract(vShade * 29.0) * ${
 if (cls == 8 && fract(vShade * 53.0) > 0.6) base = mix(base, vec3(0.22, 0.23, 0.25), 0.7);
 base *= 0.88 + (vShade - 0.5) * 0.9;
 if (uPhotoRoof > 0.5 && (cls == 8 || cls == 14) && vRoof.a > 0.5) base = pow(vRoof.rgb, vec3(2.2)); // sRGB -> linear
+if (cls == 27 && vRoof.a > 0.5) base = pow(vRoof.rgb, vec3(2.2)) * (0.92 + (vShade - 0.5) * 0.4); // a parked car: its own colour
+if (cls == 27 && uSnowTop > 0.5 && normalize(cross(dFdx(vWorld), dFdy(vWorld))).y > 0.5) base = uCrownSnow; // snow on its roof and bonnet
 vec4 diffuseColor = vec4(base, opacity);`,
       )
       .replace(
@@ -126,7 +128,7 @@ if (cls == 4) totalEmissiveRadiance += vec3(0.02, 0.05, 0.09) * (1.0 - uNight);`
       );
     }
   };
-  mat.customProgramCacheKey = () => 'utrecht-city-v9';
+  mat.customProgramCacheKey = () => 'utrecht-city-v10';
 
   // the shadow pass: the trees hidden under the nave cast no shadow either (for the detailed tiles, which cast
   // them), and bare crowns are as see-through as on screen, so their shadow is lighter
@@ -140,10 +142,10 @@ if (cls == 4) totalEmissiveRadiance += vec3(0.02, 0.05, 0.09) * (1.0 - uNight);`
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>\nuniform float uNave;\nuniform float uBare;\nvarying float vCls;\n${BAYER}`)
       .replace('void main() {', `void main() {
-\tif (uNave > 0.5 && vCls > 23.5) discard;
+\tif (uNave > 0.5 && vCls > 23.5 && vCls < 26.5) discard;
 \tint cls = int(vCls + 0.5);
 \tif ((cls == 17 || cls == 24) && bayer4(gl_FragCoord.xy) < uBare) discard;`);
   };
-  depth.customProgramCacheKey = () => 'utrecht-city-depth-v2';
+  depth.customProgramCacheKey = () => 'utrecht-city-depth-v3';
   return { material: mat, depth, uniforms };
 }

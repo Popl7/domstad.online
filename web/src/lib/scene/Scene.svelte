@@ -278,7 +278,8 @@
   function drawn(h: Intersection) {
     if (!ui.nave || !h.face) return true;
     const attr = (h.object as Mesh).geometry.getAttribute('_attr') as BufferAttribute | undefined;
-    return !attr || attr.getX(h.face.a) < 24;
+    const cls = attr?.getX(h.face.a) ?? 0;
+    return cls < 24 || cls > 26;
   }
   const ray = new Raycaster();
   const ndc = new Vector2();

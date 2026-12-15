@@ -16,7 +16,8 @@ The Dom tower's 3DBAG block is swapped for a detailed model (pipeline/assets/dom
 a mesh of its own: data/build/tiles/dom.glb (left out of the tiles and far blocks). The Domkerk is our own
 model (church.py): domkerk.glb, its nave that collapsed in 1674 schip.glb and its cloister kloostergang.glb
 (index.json "landmarks"; the nave and the cloister have info rows of their own, after the tile's trees).
-Trees (trees.py) come after a tile's buildings, with ids following theirs.
+Trees (trees.py) come after a tile's buildings, with ids following theirs. Parked cars (cars.py) are in the detailed
+tiles only, without an id (nothing to click).
 
   build_tiles.py [--only 4_5,5_5]   rebuild only these tiles (index.json is left alone)
 """
@@ -41,6 +42,7 @@ from config import (BBOX, BUILD, CELL_ORIGIN, BLOCK, CLS, DOM_BAG_ID, DOM_BLOCKS
                     DOM_ROT_OFFSET, DOMKERK_BAG_ID, CLOISTER_BUILT, CLOISTER_ID, GROUND_BASE, I0, J0, LANDMARKS,
                     NAVE_BUILT, NAVE_ID, NAVE_TREES, NX, NY, OUT_DATA, OUT_TILES, OX, OY, RAW, SPIRES, TILE, TILES, tile_bbox,
                     tile_of)
+import cars
 import church
 import dom_parts
 import spires
@@ -772,6 +774,34 @@ def on_border(x0, y0, x1, y1, b, eps=0.01):
 CTX = {}  # what a worker needs, set before the pool forks (read-only from then on)
 
 
+def lamp_posts():
+    """Every lamp post and mast in lamps.json (build_lamps.py) as RD x, y, to keep parked cars off them."""
+    fp = OUT_DATA / "lamps.json"
+    if not fp.exists():
+        print("no lamps.json yet (build_lamps.py): parked cars may stand on lamp posts")
+        return np.zeros((0, 2))
+    d = json.loads(fp.read_text())
+    xz = np.concatenate([np.asarray(d.get(k, []), dtype=float).reshape(-1, n)[:, :2]
+                         for k, n in (("lamps", 3), ("tall", 4), ("rws", 6))]) / 10  # whole dm of scene space
+    return np.column_stack([xz[:, 0] + OX, OY - xz[:, 1]])
+
+
+def park_cars(i, j, trees, terrain):
+    """The parked cars of a tile (cars.py), standing on the ground."""
+    fp = RAW / "bgt" / "wegdeel" / f"{i}_{j}.json"
+    if not fp.exists():
+        return []
+    x0, y0, x1, y1 = tile_bbox(i, j)
+    posts = CTX["posts"]
+    posts = posts[(posts[:, 0] > x0 - 10) & (posts[:, 0] < x1 + 10) & (posts[:, 1] > y0 - 10) & (posts[:, 1] < y1 + 10)]
+    parked = cars.park(json.loads(fp.read_text()), (x0, y0, x1, y1), [(t["x"], t["y"]) for t in trees], posts)
+    if parked:
+        xy = np.array([[c["x"], c["y"]] for c in parked])
+        for c, g in zip(parked, terrain.ground_at(xy)):
+            c["sx"], c["sz"], c["ground"] = c["x"] - OX, -(c["y"] - OY), float(g)
+    return parked
+
+
 def build_tile(ij):
     """Bake one tile: its two GLBs and its info file. Returns (index entry, log line)."""
     i, j = ij
@@ -791,6 +821,7 @@ def build_tile(ij):
             t["sx"], t["sz"], t["ground"] = t["x"] - OX, -(t["y"] - OY), float(g)
             t["nave"] = under_nave(t)
     assert len(bl) + len(trees) + 2 < 65536, "ids are 16 bit"
+    parked = park_cars(i, j, trees, terrain)
     far_only = CTX.get("far_only", False)  # --far-only: only the far-view parts of the blocks (b*.glb) change
     for lod, simp in (("lod0", 0.0), ("lod1", 0.8), ("lod2", 4.0)):
         if far_only and lod != "lod2":
@@ -810,6 +841,11 @@ def build_tile(ij):
                 if t["nave"]:
                     cls = NAVE_TREE.get(cls, cls)
                 mb.add(v, f, cls, shade_of(f"{t['x']},{t['y']}"), 0 if far else len(bl) + k + 1)
+        if lod == "lod0":
+            for c in parked:
+                for part, v, f in cars.car_parts(c, c["sx"], c["sz"], c["ground"]):
+                    glass = part == "glass"
+                    mb.add(v, f, CLS["car_glass" if glass else "car"], c["shade"], 0, None if glass else c["rgb"])
         if far:  # merged into a block of tiles afterwards (build_blocks)
             if not mb.empty:
                 np.savez(BUILD / "lod2" / f"{i}_{j}.npz", *mb.arrays())
@@ -839,7 +875,7 @@ def build_tile(ij):
     info += extra
     (OUT_TILES / f"{i}_{j}.json").write_text(json.dumps(info, separators=(",", ":")))
     n_reg = sum(t["rec"] is not None for t in trees)
-    return entry, f"tile {i}_{j}: {len(bl)} buildings, {n_reg} + {len(trees) - n_reg} trees, {len(items)} ground polys"
+    return entry, f"tile {i}_{j}: {len(bl)} buildings, {n_reg} + {len(trees) - n_reg} trees, {len(items)} ground polys, {len(parked)} cars"
 
 
 def build_blocks(wanted):
@@ -902,7 +938,7 @@ def main():
         if (k := tile_of(t["x"], t["y"])) is not None:
             register[k].append(t)
     CTX.update(buildings=buildings, unbuilt=unbuilt, register=register, terrain=terrain, area_of=area_of,
-               far_only=args.far_only)
+               far_only=args.far_only, posts=lamp_posts())
     todo = [t for t in TILES if not only or f"{t[0]}_{t[1]}" in only]
     index = []
     if args.jobs > 1:

@@ -7,6 +7,8 @@ export const CLASSES = [
   'roof', 'wall', 'cycle', 'unpaved', 'busway', 'yard', 'roof_flat', 'wall2',
   'stone', 'crown', 'conifer', 'trunk',
   'dom_niche', 'dom_rail', 'dom_roof', 'dom_gold',
+  'crown_nave', 'conifer_nave', 'trunk_nave', // drawn as crown, conifer, trunk (the shader maps them)
+  'car', 'car_glass',
 ] as const;
 type Cls = (typeof CLASSES)[number];
 
@@ -35,6 +37,9 @@ const BASE: Record<Cls, string> = {
   dom_rail: '#ece5d3',   // ... the railings of both balconies, lighter than its walls
   dom_roof: '#44474d',   // ... the spire, dark grey (and the cross)
   dom_gold: '#d6a929',   // ... the ball on its point
+  crown_nave: '#5f8f45', conifer_nave: '#3f6a45', trunk_nave: '#6b5544', // (not used: see crown, conifer, trunk)
+  car: '#8a8d91',        // parked cars: each its own colour from the tile (_roof); this only without one
+  car_glass: '#2b3036',  // ... their windows
 };
 
 const SEASON: Record<Season, Partial<Record<Cls, string>>> = {
