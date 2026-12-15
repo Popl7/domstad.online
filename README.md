@@ -15,9 +15,8 @@ with public transport moving through it in (near) real time.
 - **Live vehicles**: buses and trains at their realtime positions, smoothly interpolated along their
   route. Trips without realtime data (such as the U-OV trams) follow the timetable; their panel and the status line
   say so.
-- **Railway disruptions**: NS faults, engineering works and calamities around Utrecht. The affected
-  track glows on the map (red for a fault, orange for works), and a line in the panel opens the list
-  with what is going on, why and until when (`?debug=disruption` adds a test fault).
+- **Railway disruptions**: NS faults, engineering works and calamities around Utrecht. A line in the
+  panel opens the list with what is going on, why and until when (`?debug=disruption` adds a test fault).
 - **Click anything**: a vehicle shows line, destination, operator and delay, with an option to follow it.
   Its route is drawn as a dashed line in the line's colour, with a disc at every stop (the part already
   driven fades to grey) and its next stops with expected times.

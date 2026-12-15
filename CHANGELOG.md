@@ -4,6 +4,12 @@ Every finished ticket, newest first. Versions: a minor step per feature, a patch
 Times are Europe/Amsterdam. Entries up to 0.30.1 were written afterwards from the git history and list
 their commits.
 
+## 0.62.2 · 2026-12-15 13:37
+
+**No more glowing track for railway disruptions.** The red and orange lines over the track that an NS fault or
+engineering works affects are gone from the map, and with them the "Show on the map" button in the list. The line in the
+panel and the list of disruptions (what, why, until when, NS's advice) stay.
+
 ## 0.62.1 · 2026-12-15 11:50
 
 **The Sources tab says what we make up (#67).** Under the layers, a short "Added by us" section names what does not

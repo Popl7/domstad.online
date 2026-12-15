@@ -144,7 +144,6 @@ button.share svg path { vector-effect: non-scaling-stroke; }
 .inspect .disruption { padding: 6px 0 8px; border-top: 1px solid rgba(255, 255, 255, 0.08); }
 .inspect .disruption p { margin: 4px 0; }
 .inspect .d-kind { display: inline-block; padding: 0 6px; border-radius: 4px; background: var(--c); color: #1e222a; font-size: 11px; font-weight: 600; margin-right: 4px; }
-.inspect .d-show { margin-top: 4px; }
 .inspect .d-source { margin: 6px 0 0; font-size: 11px; }
 .late-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #ff8a1f; box-shadow: 0 0 5px #ff8a1f; margin-right: 6px; vertical-align: middle; }
 .sched-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; box-sizing: border-box; border: 1.5px solid var(--muted); margin-right: 6px; vertical-align: middle; }

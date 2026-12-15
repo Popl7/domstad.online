@@ -55,7 +55,6 @@ export type Selection = BuildingSel | VehicleSel | TreeSel | StopSel | Disruptio
 /** NS disruptions (faults, works, calamities) touching the scene or a station next to it, newest poll. */
 export const disruptionState = $state({
   list: [] as Disruption[],
-  onMap: [] as string[], // ids of those with affected track in the scene (drawn, and "show" flies there)
 });
 
 /**

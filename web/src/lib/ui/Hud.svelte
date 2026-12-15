@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount, tick } from 'svelte';
   import { currentSeason, disruptionState, sceneDate, setEco, stats, ui, view } from '../state.svelte';
-  import { disruptionColor } from '../scene/disruptionLayer';
+  import { disruptionColor } from '../live/disruptions';
   import { countdown, happyNewYear, kingsDay } from '../calendar';
   import { world } from '../world';
   import { shareView } from '../url';
@@ -630,9 +630,6 @@
           {#if d.cause}<div class="muted">{T.cause}: {d.cause}</div>{/if}
           {#if d.until}<div class="muted">{d.until}</div>{:else if d.end}<div class="muted">{T.untilDate(d.end)}</div>{/if}
           {#if d.advice}<p class="muted">{d.advice}</p>{/if}
-          {#if disruptionState.onMap.includes(d.id)}
-            <button class="d-show" onclick={() => world.focusDisruption?.(d.id)}>{T.showOnMap}</button>
-          {/if}
         </div>
       {:else}
         <p class="muted">{T.noDisruptions}</p>
