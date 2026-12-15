@@ -44,6 +44,10 @@ which way is north). *Eco* (remembered in the browser) saves battery on phones: 
 The site can be installed as an app (Chrome and Edge: the install icon in the address bar; Android: *Add
 to Home screen*): it then opens in its own window without browser bars.
 
+A few URL parameters: `?eco=0|1|2` forces an eco level for that visit (`0` off, `2` for really slow devices),
+`?kiosk` keeps a wall display from going idle, `?pixel=2` … `6` gives the pixelated look, and `?lang=nl|en`
+picks the language. The full list is in [docs/development.md](docs/development.md#url-parameters).
+
 <img src="docs/screenshot-day.png" width="49%" alt="Daytime view"> <img src="docs/screenshot-night.png" width="49%" alt="Night view with lit windows, the floodlit Dom and the December lights">
 
 ## How it works
