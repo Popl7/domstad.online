@@ -1,0 +1,41 @@
+name: Map mistake
+description: Something on the map is wrong or missing, such as a building, tree, road, stop or vehicle.
+title: "Map mistake: "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for checking your street! English or Dutch, both are fine (Nederlands mag ook).
+  - type: input
+    id: where
+    attributes:
+      label: Where
+      description: An address, or a link from the site's Share button (it opens the same view).
+      placeholder: Oudegracht 1, Utrecht, or https://domstad.online/?cam=...
+    validations:
+      required: true
+  - type: dropdown
+    id: what
+    attributes:
+      label: What is it
+      options:
+        - Building
+        - Tree
+        - Road, water or ground
+        - Bus, tram or train
+        - Stop, station or departure board
+        - Something else
+    validations:
+      required: true
+  - type: textarea
+    id: wrong
+    attributes:
+      label: What is wrong, and what it should be
+      description: A screenshot or a photo helps; you can drop it in here.
+    validations:
+      required: true
+  - type: markdown
+    attributes:
+      value: |
+        Some things are made up on purpose, so they are not mistakes: which parked car stands where, the lit windows
+        at night and the wall colours. The U-OV trams have no live data and follow the timetable.
