@@ -4,6 +4,12 @@ Every finished ticket, newest first. Versions: a minor step per feature, a patch
 Times are Europe/Amsterdam. Entries up to 0.30.1 were written afterwards from the git history and list
 their commits.
 
+## 0.60.8 · 2026-12-15 11:21
+
+**The nave's unfinished north wall in two heights.** The outer wall begun along the nave's western bays on the north
+now stands in two heights, as in the reconstruction. Along the three bays next to the chapels it is up to about their
+window sills. Along the westernmost bay and the west end it is only a low course.
+
 ## 0.60.7 · 2026-12-15 11:16
 
 **The start of the nave's north aisle.** Along the western bays on the north, the second aisle was begun but never

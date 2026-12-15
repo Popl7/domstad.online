@@ -70,7 +70,7 @@ PARAPET, HIP = 1.2, 3.0
 # beside the eastern bays (from CHAPEL_ROW_U) a second aisle and chapels out to SW_CHAPEL_V[0], with the inner pier
 # line SOUTH_PIERS. North, the same: the outer edges of the aisle (full length), and beside the eastern bays the
 # second aisle and the chapels (their inner pier line and outer wall; along the western bays the outer wall was
-# begun, up to NORTH_START, and the paving runs on there)
+# begun, in two heights (NORTH_START), and the paving runs on there)
 NAVE_U = (13.0, TRANSEPT_U[0])
 NAVE_BAYS = 7
 TOWER_EAST = 9.2
@@ -79,8 +79,9 @@ SOUTH_PIERS = -13.1
 NAVE_NORTH = (18.75, 24.5, 29.5)
 CHAPEL_ROW_U = NAVE_U[0] + (NAVE_U[1] - NAVE_U[0]) / NAVE_BAYS * (NAVE_BAYS - 3)
 NAVE_GABLE = 50.0                    # degrees: the pitch of the south aisle bays' own roofs
-NORTH_START = 10.0                   # m NAP: the top of the north chapels' outer wall along the western bays (begun,
-                                     # never finished; about the built chapels' window sills)
+# m NAP: the north chapels' outer wall along the western bays, begun and never finished: up to about the built
+# chapels' window sills along the three bays next to them, only a low course along the westernmost bay and the west end
+NORTH_START = (10.0, 7.2)
 
 
 def to_rd(p: np.ndarray) -> np.ndarray:
@@ -448,8 +449,8 @@ def nave(ground: float) -> Parts:
 
     # north: the aisle, its western bays each under a gable of its own. The second aisle and chapels planned along
     # them were begun, not finished: the aisle's outer wall is blind, the piers of the arcade that was to open it
-    # standing out as half-columns, and the chapels' outer wall stands only up to NORTH_START, with stubs of its
-    # buttresses, closed to the west (after a 3D reconstruction of the nave and the Domplein paving)
+    # standing out as half-columns, and the chapels' outer wall stands only in two heights (NORTH_START), with stubs
+    # of its buttresses, closed to the west (after a 3D reconstruction of the nave and the Domplein paving)
     P.block(u0, u1, vv1, n_in, z0, AISLE_EAVE)
     for a, b in zip(lines[:nw], lines[1:nw + 1]):
         P.gable(a, b, vv1, n_in, AISLE_EAVE, AISLE_EAVE + rise, along="v")
@@ -461,11 +462,13 @@ def nave(ground: float) -> Parts:
     P.block(u0, u0 + 2.2, n_in, n_in + 2.2, z0, AISLE_EAVE + 4)
     P.pinnacle(u0 + 1.1, n_in + 1.1, AISLE_EAVE + 4, 1.6, 4.5)
     t = 1.0                                                # the unfinished walls' thickness
-    P.block(u0, lines[nw], n_out - t, n_out, z0, NORTH_START, roof="stone")
-    P.block(u0, u0 + t, n_in, n_out, z0, NORTH_START, roof="stone")
+    hi, lo = NORTH_START
+    P.block(lines[1], lines[nw], n_out - t, n_out, z0, hi, roof="stone")
+    P.block(u0, lines[1], n_out - t, n_out, z0, lo, roof="stone")
+    P.block(u0, u0 + t, n_in, n_out, z0, lo, roof="stone")
     for u in lines[1:nw]:
-        P.block(u - 0.45, u + 0.45, n_out, n_out + 0.7, z0, NORTH_START + 0.5, roof="stone")
-    P.block(u0, u0 + 1.6, n_out - t, n_out + 0.7, z0, NORTH_START + 0.8, roof="stone")
+        P.block(u - 0.45, u + 0.45, n_out, n_out + 0.7, z0, hi + 0.5, roof="stone")
+    P.block(u0, u0 + 1.6, n_out - t, n_out + 0.7, z0, lo + 0.3, roof="stone")
     # beside the eastern bays a lean-to, then the second aisle and chapels behind a parapet (HUA plan p, q, r), a
     # window to each bay and the north portal in the middle one (q); tall buttresses on the chapels' inner wall with
     # flying buttresses, slender ones on the outer wall
