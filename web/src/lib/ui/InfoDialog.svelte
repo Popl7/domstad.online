@@ -96,6 +96,9 @@
             <li><b>{l.text[0]}</b>: {l.text[1]}<br><span class="muted">{@render credits(l.by)}</span></li>
           {/each}
         </ol>
+        <h3>{T.src.oursTitle}</h3>
+        <p>{T.src.oursIntro}</p>
+        {@render pairs(T.src.ours)}
         <h3>{T.src.liveTitle}</h3>
         <dl>
           {#each live as s (s.what)}<dt>{s.what}</dt><dd>{@render credits(s.by)}</dd>{/each}

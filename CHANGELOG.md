@@ -4,6 +4,12 @@ Every finished ticket, newest first. Versions: a minor step per feature, a patch
 Times are Europe/Amsterdam. Entries up to 0.30.1 were written afterwards from the git history and list
 their commits.
 
+## 0.62.1 · 2026-12-15 11:50
+
+**The Sources tab says what we make up (#67).** Under the layers, a short "Added by us" section names what does not
+come from data: the parked cars (real parking spaces, random cars), the lit windows at night (the windows are not in the
+data, only the walls) and the wall colours (brick or plaster, picked per building).
+
 ## 0.62.0 · 2026-12-15 11:44
 
 **Parked cars (#66).** About 210,000 parked cars stand in the parking spaces the BGT maps (wegdeel `parkeervlak`):
