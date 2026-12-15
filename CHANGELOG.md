@@ -4,6 +4,13 @@ Every finished ticket, newest first. Versions: a minor step per feature, a patch
 Times are Europe/Amsterdam. Entries up to 0.30.1 were written afterwards from the git history and list
 their commits.
 
+## 0.62.4 · 2026-12-15 16:17
+
+**Trains leave Utrecht's stations on time again.** Since 0.62.3 a train waited at the platform until a position showed
+it moving, and positions arrive 15–25 s late, so every train pulled out late on the map and then trailed behind. At the
+five Utrecht stations NS's departure board now decides: a train leaves at the time the board expects, and one NS reports
+as late waits until then. A train still seen standing well after that time keeps waiting. Elsewhere it works as before.
+
 ## 0.62.3 · 2026-12-15 15:35
 
 **A train that stands still stays put.** Trains followed the timetable between position updates, so one still at the

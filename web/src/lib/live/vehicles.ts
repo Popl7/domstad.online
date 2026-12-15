@@ -38,6 +38,7 @@ const STAND_KMH = 3;          // km/h: a fix this slow means standing
 const STAND_SLACK = 5;        // m a standing train may still be drawn past its fix
 const HOLD_ACCEL = 0.7;       // m/s²: room for a moving train to speed up after its fix
 const HOLD_SLACK = 30;        // m extra for a moving train (GPS and snapping to the track)
+const BOARD_TRUST = 30;       // s: a train seen standing this long after NS's expected departure is held anyway
 const LATE = 180;             // s: a live vehicle this late counts as late in the chips
 const CULL_MARGIN = 60;       // m around a vehicle that still counts as in view: its beam, a long shadow
 /** riding along: eye height above the road (m), and how far ahead the view direction is taken from */
@@ -789,12 +790,29 @@ export class VehicleManager {
   }
 
   /** The latest timetable time a held train may be drawn at: when the trip is at the farthest point it can
-   *  have reached since its fix (at a stop: its departure there). Undefined once the fix is too old. */
+   *  have reached since its fix (at a stop: its departure there). Undefined once the fix is too old, or
+   *  when NS's departure board says the train standing at a station has left by now. */
   private holdTime(trip: Trip, hold: { s: number; ts: number; sp: number }): number | undefined {
-    const age = Math.max(0, Date.now() / 1000 - hold.ts);
+    const now = Date.now() / 1000, age = Math.max(0, now - hold.ts);
     if (age > HOLD_AGE) return undefined;
-    const reach = hold.sp < STAND_KMH ? STAND_SLACK : (hold.sp / 3.6) * age + 0.5 * HOLD_ACCEL * age * age + HOLD_SLACK;
+    if (hold.sp < STAND_KMH) {
+      // Positions arrive 15–25 s late, so the last one before a train leaves still says standing. At a
+      // station with a departure board, NS's expected departure decides when it goes, unless the train
+      // was seen standing well after that (the board is behind).
+      const leaves = this.expectedDeparture(trip, hold.s);
+      if (leaves !== undefined && hold.ts < leaves + BOARD_TRUST) return now >= leaves ? undefined : trip.timesAt(hold.s)[1];
+      return trip.timesAt(hold.s + STAND_SLACK)[1];
+    }
+    const reach = (hold.sp / 3.6) * age + 0.5 * HOLD_ACCEL * age * age + HOLD_SLACK;
     return trip.timesAt(hold.s + reach)[1];
+  }
+
+  /** NS's expected departure (epoch s) of a train from the station at distance x of its trip, when x is at
+   *  one with a departure board and the board has the train. */
+  private expectedDeparture(trip: Trip, x: number): number | undefined {
+    const k = trip.stopIndexAt(x);
+    const stop = k >= 0 ? trip.stops?.[k] : undefined;
+    return stop ? this.board(trip, stop, trip.dep[k])?.a : undefined;
   }
 
   /** Seconds after midnight of the loaded service day (continues past 24h until the next day loads). */

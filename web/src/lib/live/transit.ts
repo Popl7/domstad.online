@@ -305,17 +305,30 @@ export class Trip {
     const n = s.length;
     if (x <= s[0]) return [-Infinity, dep[0]];
     if (x >= s[n - 1]) return [arr[n - 1], Infinity];
-    let lo = 0, hi = n - 1;
-    while (hi - lo > 1) { const m = (lo + hi) >> 1; if (s[m] <= x) lo = m; else hi = m; }
-    // Standing at a stop inside the scene? (Stops outside it have s < 0 or s > length.)
-    const at = (k: number) => s[k] >= 0 && s[k] <= this.line.length && Math.abs(x - s[k]) < this.stopZone;
-    const near = x - s[lo] <= s[hi] - x ? [lo, hi] : [hi, lo];
-    for (const k of near) {
-      if (at(k)) return [k === 0 || this.route.t === 2 ? -Infinity : arr[k], k === n - 1 ? Infinity : dep[k]];
-    }
+    const k = this.stopIndexAt(x);
+    if (k >= 0) return [k === 0 || this.route.t === 2 ? -Infinity : arr[k], k === n - 1 ? Infinity : dep[k]];
+    const [lo, hi] = this.around(x);
     const u = (x - s[lo]) / Math.max(1e-6, s[hi] - s[lo]);
     const t = dep[lo] + invEase(u) * (arr[hi] - dep[lo]);
     return [t, t];
+  }
+
+  /** The stop a vehicle at distance x stands at (within stopZone, the nearer of the two around it), or -1.
+   *  Only stops inside the scene count (stops outside it have s < 0 or s > length). */
+  stopIndexAt(x: number): number {
+    const s = this.s;
+    const [lo, hi] = this.around(x);
+    const at = (k: number) => s[k] >= 0 && s[k] <= this.line.length && Math.abs(x - s[k]) < this.stopZone;
+    for (const k of x - s[lo] <= s[hi] - x ? [lo, hi] : [hi, lo]) if (at(k)) return k;
+    return -1;
+  }
+
+  /** The stops just before and after distance x: [last with s <= x, the next] (clamped to the ends). */
+  private around(x: number): [number, number] {
+    const s = this.s;
+    let lo = 0, hi = s.length - 1;
+    while (hi - lo > 1) { const m = (lo + hi) >> 1; if (s[m] <= x) lo = m; else hi = m; }
+    return [lo, hi];
   }
 
   /** Delay (s) of a vehicle seen at distance x at timetable time `when`. At a stop it is on time
