@@ -4,6 +4,12 @@ Every finished ticket, newest first. Versions: a minor step per feature, a patch
 Times are Europe/Amsterdam. Entries up to 0.30.1 were written afterwards from the git history and list
 their commits.
 
+## 0.63.0 · 2026-12-16 12:48
+
+**Frozen canals in the snow.** With the snow season on, the canals and other water are no longer blue but frozen:
+pale frosted ice, lighter and darker in places, with patches of clear dark ice, thin white cracks, and snow lying on
+it in drifts.
+
 ## 0.62.4 · 2026-12-15 16:17
 
 **Trains leave Utrecht's stations on time again.** Since 0.62.3 a train waited at the platform until a position showed

@@ -73,6 +73,13 @@ varying float vCls;
 varying float vShade;
 varying vec3 vWorld;
 float h13(vec3 p) { p = fract(p * 0.1031); p += dot(p, p.yzx + 33.33); return fract((p.x + p.y) * p.z); }
+// smooth value noise 0..1 over the ground plane (k picks an independent pattern)
+float vn(vec2 p, float k) {
+  vec2 i = floor(p), f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(h13(vec3(i, k)), h13(vec3(i + vec2(1.0, 0.0), k)), f.x),
+             mix(h13(vec3(i + vec2(0.0, 1.0), k)), h13(vec3(i + 1.0, k)), f.x), f.y);
+}
 ${BAYER}`,
       )
       .replace(
@@ -88,6 +95,19 @@ if (cls == 17 && uSnowTop > 0.5 && normalize(cross(dFdx(vWorld), dFdy(vWorld))).
 if (uSnowTop > 0.5 && (cls == 16 || (cls >= 20 && cls <= 22)) && normalize(cross(dFdx(vWorld), dFdy(vWorld))).y > 0.3) base = uCrownSnow;
 if (cls == 17 && uAutumn > 0.5) base = uAutumnCols[int(fract(vShade * 29.0) * ${AUTUMN_CROWNS.length}.0)]; // per tree, apart from its brightness
 if (cls == 8 && fract(vShade * 53.0) > 0.6) base = mix(base, vec3(0.22, 0.23, 0.25), 0.7);
+// snow: the water is frozen. Frosted ice (the palette's water colour), lighter and darker over tens of metres, with
+// patches of clear dark ice, thin white cracks, and snow lying on it in drifts
+float iceSnow = 0.0;
+if (cls == 4 && uSnowTop > 0.5) {
+  vec2 q = vWorld.xz;
+  base *= 0.9 + 0.2 * vn(q / 23.0, 3.0);
+  base *= 1.0 - 0.28 * smoothstep(0.6, 0.66, vn(q / 9.0, 5.0));                                // clear ice
+  float crack = 1.0 - smoothstep(0.0, 0.018, abs(vn(q / 6.0, 11.0) - 0.5));
+  base = mix(base, uCrownSnow, 0.55 * crack);
+  float drift = 0.55 * vn(q / 15.0, 7.0) + 0.3 * vn(q / 5.0, 13.0) + 0.15 * vn(q / 1.7, 17.0);
+  iceSnow = smoothstep(0.5, 0.54, drift);
+  base = mix(base, uCrownSnow, iceSnow);
+}
 base *= 0.88 + (vShade - 0.5) * 0.9;
 if (uPhotoRoof > 0.5 && (cls == 8 || cls == 14) && vRoof.a > 0.5) base = pow(vRoof.rgb, vec3(2.2)); // sRGB -> linear
 if (cls == 27 && vRoof.a > 0.5) base = pow(vRoof.rgb, vec3(2.2)) * (0.92 + (vShade - 0.5) * 0.4); // a parked car: its own colour
@@ -119,7 +139,7 @@ if (cls == 16 || cls == 21) {
 } else if ((cls == 22 || cls == 23) && vWorld.y > ${SPIRE_FROM.toFixed(1)} && domR < ${CHURCH_FROM.toFixed(1)}) {
   totalEmissiveRadiance += 0.45 * uDomFlood[4] * uNight * 0.6;
 }
-if (cls == 4) totalEmissiveRadiance += vec3(0.02, 0.05, 0.09) * (1.0 - uNight);`,
+if (cls == 4) totalEmissiveRadiance += vec3(0.02, 0.05, 0.09) * (1.0 - uNight) * (1.0 - uSnowTop * (0.6 + 0.4 * iceSnow)); // ice: less of the water's blue, snow none`,
       );
     if (new URLSearchParams(location.search).get('debug') === 'albedo') {
       shader.fragmentShader = shader.fragmentShader.replace(
@@ -128,7 +148,7 @@ if (cls == 4) totalEmissiveRadiance += vec3(0.02, 0.05, 0.09) * (1.0 - uNight);`
       );
     }
   };
-  mat.customProgramCacheKey = () => 'utrecht-city-v10';
+  mat.customProgramCacheKey = () => 'utrecht-city-v11';
 
   // the shadow pass: the trees hidden under the nave cast no shadow either (for the detailed tiles, which cast
   // them), and bare crowns are as see-through as on screen, so their shadow is lighter
