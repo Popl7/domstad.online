@@ -46,7 +46,7 @@ const SEASON: Record<Season, Partial<Record<Cls, string>>> = {
   spring: { green: '#86c45a', earth: '#a8ad78', crown: '#7fb357' },
   summer: {},
   autumn: { green: '#b7893f', earth: '#a99a6c', crown: '#c08a3a' },
-  winter: { green: '#7f8f62', earth: '#9d9a7f', water: '#55819f', crown: '#8a7f6e' }, // bare twigs
+  winter: { green: '#7f8f62', earth: '#9d9a7f', water: '#45565e', crown: '#8a7f6e' }, // bare twigs; slate-grey water with thin ice (cityMaterial)
   snow: {
     green: '#eef2f5', earth: '#e9edf0', unpaved: '#e4e8ec', yard: '#dfe3e6',
     roof: '#e8ecef', roof_flat: '#f1f4f6', paving: '#cfd3d6', rail: '#d6d8da',

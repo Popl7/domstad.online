@@ -73,6 +73,7 @@
   const canvasSize = new Vector2();
   const vehicles = new VehicleManager();
   const env = new Environment(scene);
+  uniforms.uSky.value = env.sky; // the same Color: the winter water mirrors the sky as it changes
   const DEBUG = new URLSearchParams(location.search).get('debug');
   if (DEBUG) Object.assign(window, { __u: { scene, camera, controls, env, tiles, vehicles, renderer, ui, stats } });
   // Disabled: the 'DEVS PLZ INFI' window letters (facadeText.ts). Re-enable the four commented facadeText lines.
@@ -172,6 +173,7 @@
     uniforms.uBare.value = 1 - LEAVES[currentSeason()]; // thin or leafless crowns: you see through them
     uniforms.uSnowTop.value = currentSeason() === 'snow' ? 1 : 0;
     uniforms.uAutumn.value = currentSeason() === 'autumn' ? 1 : 0;
+    uniforms.uWinter.value = currentSeason() === 'winter' ? 1 : 0;
     uniforms.uCrownSnow.value.copy(CROWN_SNOW);
   });
 

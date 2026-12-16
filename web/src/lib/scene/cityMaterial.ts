@@ -25,6 +25,8 @@ export function createCityMaterial() {
     uCrownSnow: { value: new Color() }, // snow on the upper half of broadleaf crowns ...
     uSnowTop: { value: 0 },             // ... when 1 (and on the Dom and the church)
     uAutumn: { value: 0 },              // 1: each broadleaf crown its own autumn colour (AUTUMN_CROWNS)
+    uWinter: { value: 0 },              // 1: still, slate-grey water that mirrors the sky, with plates of thin ice
+    uSky: { value: new Color() },       // the sky's colour, for that mirror (Scene shares the environment's)
     uAutumnCols: { value: AUTUMN_CROWNS },
   };
   const mat = new MeshLambertMaterial({ flatShading: true });
@@ -67,6 +69,8 @@ uniform float uBare;
 uniform vec3 uCrownSnow;
 uniform float uSnowTop;
 uniform float uAutumn;
+uniform float uWinter;
+uniform vec3 uSky;
 uniform vec3 uAutumnCols[${AUTUMN_CROWNS.length}];
 varying vec4 vRoof;
 varying float vCls;
@@ -79,6 +83,18 @@ float vn(vec2 p, float k) {
   f = f * f * (3.0 - 2.0 * f);
   return mix(mix(h13(vec3(i, k)), h13(vec3(i + vec2(1.0, 0.0), k)), f.x),
              mix(h13(vec3(i + vec2(0.0, 1.0), k)), h13(vec3(i + 1.0, k)), f.x), f.y);
+}
+// a jittered grid's nearest and second-nearest point: x is F2 - F1 (small near the straight edge between two
+// cells), y a random number per cell. Plates of ice with straight, broken edges
+vec2 plates(vec2 p) {
+  vec2 i = floor(p), f = fract(p);
+  float d1 = 8.0, d2 = 8.0, id = 0.0;
+  for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
+    vec2 c = i + vec2(x, y);
+    float d = length(vec2(x, y) + vec2(h13(vec3(c, 21.0)), h13(vec3(c, 23.0))) - f);
+    if (d < d1) { d2 = d1; d1 = d; id = h13(vec3(c, 29.0)); } else if (d < d2) d2 = d;
+  }
+  return vec2(d2 - d1, id);
 }
 ${BAYER}`,
       )
@@ -107,6 +123,20 @@ if (cls == 4 && uSnowTop > 0.5) {
   float drift = 0.55 * vn(q / 15.0, 7.0) + 0.3 * vn(q / 5.0, 13.0) + 0.15 * vn(q / 1.7, 17.0);
   iceSnow = smoothstep(0.5, 0.54, drift);
   base = mix(base, uCrownSnow, iceSnow);
+}
+// winter: still, slate-grey water that mirrors the (greyed) sky, the more the flatter you look at it; on it sheets
+// of thin grey ice with straight, broken edges (plates that touch make one sheet), glassy, a little lighter and
+// matter; some stretches open, some half covered
+float thinIce = 0.0;
+if (cls == 4 && uWinter > 0.5) {
+  vec2 q = vWorld.xz;
+  vec2 pl = plates(q / 6.0);
+  float cover = 0.65 * smoothstep(0.3, 0.8, vn(q / 45.0, 31.0));
+  thinIce = step(pl.y, cover);
+  float up = clamp(normalize(cameraPosition - vWorld).y, 0.0, 1.0);
+  vec3 sky = mix(vec3(dot(uSky, vec3(0.3, 0.59, 0.11))), uSky, 0.4) * 0.85;
+  base = mix(base, sky, (1.0 - thinIce * 0.6) * (0.08 + 0.5 * pow(1.0 - up, 3.0)));
+  base = mix(base, vec3(0.34, 0.39, 0.42) * (0.93 + 0.14 * vn(q / 3.0, 37.0)), 0.8 * thinIce);
 }
 base *= 0.88 + (vShade - 0.5) * 0.9;
 if (uPhotoRoof > 0.5 && (cls == 8 || cls == 14) && vRoof.a > 0.5) base = pow(vRoof.rgb, vec3(2.2)); // sRGB -> linear
@@ -139,7 +169,7 @@ if (cls == 16 || cls == 21) {
 } else if ((cls == 22 || cls == 23) && vWorld.y > ${SPIRE_FROM.toFixed(1)} && domR < ${CHURCH_FROM.toFixed(1)}) {
   totalEmissiveRadiance += 0.45 * uDomFlood[4] * uNight * 0.6;
 }
-if (cls == 4) totalEmissiveRadiance += vec3(0.02, 0.05, 0.09) * (1.0 - uNight) * (1.0 - uSnowTop * (0.6 + 0.4 * iceSnow)); // ice: less of the water's blue, snow none`,
+if (cls == 4) totalEmissiveRadiance += vec3(0.02, 0.05, 0.09) * (1.0 - uNight) * (1.0 - uSnowTop * (0.6 + 0.4 * iceSnow)) * (1.0 - uWinter); // ice: less of the water's blue, snow none; winter none (slate grey)`,
       );
     if (new URLSearchParams(location.search).get('debug') === 'albedo') {
       shader.fragmentShader = shader.fragmentShader.replace(
@@ -148,7 +178,7 @@ if (cls == 4) totalEmissiveRadiance += vec3(0.02, 0.05, 0.09) * (1.0 - uNight) *
       );
     }
   };
-  mat.customProgramCacheKey = () => 'utrecht-city-v11';
+  mat.customProgramCacheKey = () => 'utrecht-city-v14';
 
   // the shadow pass: the trees hidden under the nave cast no shadow either (for the detailed tiles, which cast
   // them), and bare crowns are as see-through as on screen, so their shadow is lighter

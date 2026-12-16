@@ -4,6 +4,12 @@ Every finished ticket, newest first. Versions: a minor step per feature, a patch
 Times are Europe/Amsterdam. Entries up to 0.30.1 were written afterwards from the git history and list
 their commits.
 
+## 0.64.0 · 2026-12-16 12:52
+
+**First ice on the canals in winter.** In the winter season (without snow) the water is no longer blue but a still,
+slate grey that mirrors the sky, more so the flatter you look across it. Sheets of thin grey ice with straight, broken
+edges float on it: some stretches are open, some half covered.
+
 ## 0.63.0 · 2026-12-16 12:48
 
 **Frozen canals in the snow.** With the snow season on, the canals and other water are no longer blue but frozen:
